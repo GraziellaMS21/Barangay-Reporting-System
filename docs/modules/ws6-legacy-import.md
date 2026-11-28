@@ -1,4 +1,6 @@
-# Workstream 6 (WS6, Stretch): Legacy Excel/CSV File Import
+# Workstream 6 (WS6, Stretch): Legacy Excel/CSV File Import *(Historical Workstream Summary)*
+
+> **Historical Context (`2026-11-28`)**: Records the completed `WS6` historical import module merged into `dev`. Under [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](../BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md), formal-record reconciliation (`TR5`: separating **Blotter Entry**, **Complaint**, and **Barangay Case** after `TR5.1 [AUDIT FIRST]`) must evaluate compatibility with `LegacyImportService` and `import_batches`.
 
 ## 1. Scope & Ownership
 - **Branch**: `feature/ws6-legacy-import`

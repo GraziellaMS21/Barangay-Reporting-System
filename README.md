@@ -10,7 +10,7 @@ Core principle: *"The AI suggests, the rules route, the officials decide."*
 - **Database**: SQLite (local development & testing) / MySQL (production prototype target)
 - **Frontend**: Blade templates, Tailwind CSS v4 via `@tailwindcss/vite`, FontAwesome Free 7
 - **Mapping & Charts**: Leaflet.js 1.9 (OpenStreetMap), Chart.js 4.6
-- **AI Integration**: Google Gemini API (`gemini-2.5-flash`) via Laravel `Http` client
+- **AI Integration**: Google Gemini API (default `gemini-3.1-flash-lite`, configurable via `GEMINI_MODEL` / admin settings) via Laravel `Http` client
 - **Testing & Tooling**: PHPUnit 12, Laravel Pint 1.27
 
 ## Quick-Start Setup
@@ -83,16 +83,18 @@ If an expected email does not appear in `storage/logs/laravel.log`, verify that 
 
 ## Documentation
 
-Full project documentation is organized in [`docs/`](file:///C:/githubFiles/Barangay-Reporting-System-1/docs):
+Full project documentation is organized in [`docs/`](docs/):
 
-- [**`docs/PROJECT.md`**](file:///C:/githubFiles/Barangay-Reporting-System-1/docs/PROJECT.md): Overview, problem statement, roles, scope, privacy, and deferred features.
-- [**`docs/ARCHITECTURE.md`**](file:///C:/githubFiles/Barangay-Reporting-System-1/docs/ARCHITECTURE.md): System architecture, service layer map, data flow, trust boundaries, and external APIs.
-- [**`docs/WORKFLOW.md`**](file:///C:/githubFiles/Barangay-Reporting-System-1/docs/WORKFLOW.md): **Canonical source of truth** for lifecycle stages, 12 statuses, transition table, reason codes, and SLA rules.
-- [**`docs/CURRENT-STATE.md`**](file:///C:/githubFiles/Barangay-Reporting-System-1/docs/CURRENT-STATE.md): Implementation status, verified features, and code gap analysis.
-- [**`docs/DECISIONS.md`**](file:///C:/githubFiles/Barangay-Reporting-System-1/docs/DECISIONS.md): Architectural Decision Records (ADRs 1–50 plus new decisions 1–8).
-- [**`docs/CONVENTIONS.md`**](file:///C:/githubFiles/Barangay-Reporting-System-1/docs/CONVENTIONS.md): Coding standards, strict typing, naming, and design tokens.
-- [**`docs/TASKS.md`**](file:///C:/githubFiles/Barangay-Reporting-System-1/docs/TASKS.md): Ordered implementation roadmap for pending code updates.
-- [**`docs/DATABASE.md`**](file:///C:/githubFiles/Barangay-Reporting-System-1/docs/DATABASE.md): Entities, tables, foreign keys, cascade rules, and JSON schemas.
-- [**`docs/API.md`**](file:///C:/githubFiles/Barangay-Reporting-System-1/docs/API.md): Route table, parameters, payload schemas, and middleware.
-- [**`docs/TESTING.md`**](file:///C:/githubFiles/Barangay-Reporting-System-1/docs/TESTING.md): Test commands, testing conventions, and 10-step client demo script.
-- [**`AGENTS.md`**](file:///C:/githubFiles/Barangay-Reporting-System-1/AGENTS.md): Operational manual and execution protocol for AI coding agents.
+- [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md): **Authoritative master specification** for intended workflows, terminology, formal-record boundaries, `TR1–TR9` roadmap status, dependencies, and the continuous 4-member team allocation.
+- [**`docs/PROJECT.md`**](docs/PROJECT.md): System overview, problem statement, roles, privacy safeguards, and scope reference (subordinate to the Master Specification where intended behavior is updated).
+- [**`docs/ARCHITECTURE.md`**](docs/ARCHITECTURE.md): System architecture, service layer map, data flow, GIS/AI pipelines, and trust boundaries.
+- [**`docs/WORKFLOW.md`**](docs/WORKFLOW.md): Detailed lifecycle state machines, transition tables, reason codes, and SLA rules aligned with the Master Specification.
+- [**`docs/CURRENT-STATE.md`**](docs/CURRENT-STATE.md): Verified implementation status, code-vs-spec discrepancies, and changelog.
+- [**`docs/TASKS.md`**](docs/TASKS.md): Active `TR1–TR9` implementation roadmap, approval gates, and 4-member ownership.
+- [**`docs/DECISIONS.md`**](docs/DECISIONS.md): Chronological Architectural Decision Records (Decisions 1–95), including superseded historical notes.
+- [**`docs/CONVENTIONS.md`**](docs/CONVENTIONS.md): Coding standards, strict typing, naming rules, and design tokens.
+- [**`docs/UI_UX_SPEC.md`**](docs/UI_UX_SPEC.md): Layout patterns, responsive rules, component contracts, and page wireframes.
+- [**`docs/DATABASE.md`**](docs/DATABASE.md): Verified database schema, foreign keys, snapshot columns, and `[AUDIT FIRST]` formal-record notes.
+- [**`docs/API.md`**](docs/API.md): HTTP route reference, request/response contracts, and permission middleware.
+- [**`docs/TESTING.md`**](docs/TESTING.md): Test commands, feature test coverage, and client demonstration runbook.
+- [**`AGENTS.md`**](AGENTS.md): Tool-independent operational manual and guardrails for contributors and coding agents.

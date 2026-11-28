@@ -1,7 +1,9 @@
-# WS2 Module Notes — People, Access, Signatories & Reports Center
+# WS2 Module Notes — People, Access, Signatories & Reports Center *(Historical Workstream Summary)*
+
+> **Historical Context (`2026-11-28`)**: Records the completed `WS2` deliverables merged into `dev`. Ongoing administration, permissions (`22` slugs including `reports.assign`, `6` presets), and analytics/reporting enhancements are governed by [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](../BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) under `TR6` (Member 3) and `TR8` (Member 4).
 
 **Branch:** `feature/ws2-people-reports`  
-**Owner:** WS2
+**Owner:** WS2 (Historical)
 
 ## Implemented Deliverables
 

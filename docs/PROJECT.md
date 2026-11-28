@@ -5,7 +5,7 @@ Municipal GovTech Civic Issue Management and Dispute Conciliation Platform for l
 - **Client**: Barangay Calarian, Zamboanga City
 - **Team**: Group 3 (SynohDev), Western Mindanao State University, Software Engineering 1
 - **Core Operating Mandate**: *"The AI suggests, the rules route, the officials decide."*
-- **Authoritative Status**: This document serves as the master business, operational, and architectural specification for the system.
+- **Authority & Precedence**: [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`2026-11-28`) is the **authoritative master specification** for intended workflows, terminology (**Report a Concern**, **Concern Intake [TR3]**, **Concern Management [TR4]**, and three distinct formal records: **Blotter Entry**, **Complaint**, and **Barangay Case [TR5]**), task ownership, dependencies, and approval gates. This document serves as the companion system overview and historical architectural reference; where any statement here differs from the Master Specification, `BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md` governs intended behavior.
 - **Status Labels**:
   - `[IMPLEMENTED]`: Verified in current codebase.
   - `[PARTIALLY IMPLEMENTED]`: Only part of the documented behavior exists in current code.
@@ -40,14 +40,14 @@ The system provides a lightweight, mobile-responsive web platform where:
 
 ### 1.3 Active Scope vs. Deferred Features
 - **Active Scope (`[IMPLEMENTED]`, `[PARTIALLY IMPLEMENTED]`, or `[APPROVED DESIGN]`)**:
-  - Frictionless community problem reporting via web form `[IMPLEMENTED]` and desk-officer telephone intake `[IMPLEMENTED]`.
-  - Multi-modal Google Gemini integration for advisory classification, summarization, and photo inspection (`gemini-2.5-flash` executed synchronously via listener) `[IMPLEMENTED]`.
-  - Asynchronous background queue architecture for AI processing (`ShouldQueue`) `[APPROVED DESIGN]`.
+  - Frictionless **Report a Concern** web intake (covering both community problems and localized incidents) `[IMPLEMENTED]` and desk-officer telephone intake `[IMPLEMENTED]`.
+  - Pre-submission advisory Step 1 concern analysis (`POST /report/analyze-concern`) and asynchronous post-submission multimodal Google Gemini triage (`ProcessNewReport` implementing `ShouldQueue`, default model `gemini-3.1-flash-lite` via `config('services.gemini.model')`) `[IMPLEMENTED]`.
+  - Separation of **Concern Intake (`TR3`)** (verification, classification, jurisdiction, initial disposition) from **Concern Management (`TR4`)** (responsibility assignment, barangay field action, status updates, proof, closure/reopening) `[PARTIALLY IMPLEMENTED — TR3 reopened pending user acceptance; TR4 gated]`.
   - Mode A (Internal Dispatch) and Mode B (External Agency Referrals with `REF-YYYY-NNNN` tracking) `[IMPLEMENTED]`.
-  - Resident before-and-after photo resolution verification with satisfaction rating `[PARTIALLY IMPLEMENTED]`.
+  - Resident before-and-after photo resolution verification with satisfaction rating `[IMPLEMENTED]`.
   - Record-and-transcribe voice reporting prototype (resident audio upload and hotline dictation without telephony) `[IMPLEMENTED]`.
-  - Katarungang Pambarangay dispute conciliation docket with mediation tracking (switchable via `cases.enabled`) `[IMPLEMENTED]`.
-  - Partner Agency Portal for external referral updates (`/agency/referrals`) `[IMPLEMENTED]`.
+  - Formal records management (`TR5`): **Blotter Entry**, **Complaint**, and **Barangay Case** as three distinct official records with separate IDs, statuses, permissions, and audit trails `[APPROVED DESIGN — Gated on TR5.1 [AUDIT FIRST]; current code stores Blotter & Case together in cases.record_type with separate complaint_intakes]`.
+  - Partner Agency Portal for external referral updates (`/agency/referrals`) `[IMPLEMENTED — subject to TR7.1 [AUDIT FIRST] lifecycle verification]`.
   - Annual fiscal year lifecycle, immutable historical records, automated daily database backups, and multi-year global search `[IMPLEMENTED]`.
 - **Explicitly Deferred Features (`[DEFERRED]` — Do NOT Build)**:
   - *Real Telephony & Softphone Integration*: No PBX, SIP trunking, Twilio voice gateway, or live call recording.
@@ -95,21 +95,25 @@ The application is structured into **two distinct operational modules joined by 
   - *Pre-Submission Concern Analysis (`POST /report/analyze-concern`)*: Manual, advisory Step 1 AI assistance providing classification (`community_problem`, `incident`, `possible_formal_complaint`, `uncertain`), summary, optional clarification questions, and explicit category suggestion acceptance `[IMPLEMENTED — TR2.2 & TR2.3]`.
   - *Voice Intake (`POST /report/voice/analyze`)*: Synchronous audio transcription and field prefill `[IMPLEMENTED]`.
 
-### 2.2 Module 2: Katarungang Pambarangay Case Management (Cases Docket)
-- **Covers**: Interpersonal civil disputes, neighborhood altercations, minor offenses, and landlord-tenant disagreements governed by statutory Katarungang Pambarangay rules (RA 7160).
-- **Lifecycle**: Governed strictly by the canonical **8-status case conciliation lifecycle** (`filed`, `in_mediation`, `in_conciliation`, `settled`, `unsettled`, `escalated`, `dismissed`, `withdrawn`) `[IMPLEMENTED]`.
+### 2.2 Module 2: Formal Records — Blotter, Complaints & Barangay Cases (`TR5`)
+- **Intended Architecture (`BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md` Part 2-B & `TR5`, `[APPROVED DESIGN — TR5.1 [AUDIT FIRST]]`)**:
+  - **Blotter Entry**, **Complaint**, and **Barangay Case** are **three distinct official records** with separate identifiers, statuses, permissions, and audit histories.
+  - None is created automatically from a general concern submission, and AI outputs remain strictly advisory across all formal records.
+  - A **Complaint** goes through intake, review, and acceptance (`[CONFIRM WITH BARANGAY]` for sworn in-person signature rules) before an authorized officer endorses it to create a **Barangay Case** under Katarungang Pambarangay.
+- **Current Codebase Reality (`[PARTIALLY IMPLEMENTED]`)**:
+  - Online complaint requests persist separately in `complaint_intakes` (`status = 'pending'`), while Blotter entries and Barangay Cases currently share the `cases` table via `record_type` (`'blotter'` vs `'complaint'`), and `CaseIntakeController@docket` creates a `BarangayCase` (`filed`) directly from `complaint_intakes`. Reconciling this with the 3-record specification is owned by Member 2 starting with `TR5.1 [AUDIT FIRST]`.
+- **Barangay Case Lifecycle**: Governed by the canonical **8-status case conciliation lifecycle** (`filed`, `in_mediation`, `in_conciliation`, `settled`, `unsettled`, `escalated`, `dismissed`, `withdrawn`) `[IMPLEMENTED]`.
 - **Mediation & Conciliation Clocks**:
-  - *Lupon Chairperson Mediation Period*: Provisionally defaulted to **15 calendar days** from the first meeting of parties before the Punong Barangay (following RA 7160 Section 410(b)), pending official/legal validation `[APPROVED DESIGN; PENDING VALIDATION]`.
-  - *Pangkat Conciliation Period*: Tracked separately as **15 calendar days** from the date the Pangkat ng Tagapagkasundo convenes, extendable by the Pangkat for another period not exceeding **15 calendar days** in clearly meritorious cases (RA 7160 Section 410(c)) `[APPROVED DESIGN; PENDING VALIDATION]`.
-  - *Counting Rules*: Whether deadlines strictly exclude weekends and holidays (working days) or follow statutory calendar days remains an open legal interpretation item marked `[PENDING VALIDATION]`.
-- **User Access**: Restricted to authorized barangay personnel (Punong Barangay, Barangay Secretary, Lupon members, records clerks, and Peace & Order Kagawad) `[IMPLEMENTED]`.
-- **Master Switch**: Governed by configuration key `cases.enabled` (defaults to `true`; pending formal confirmation by academic adviser) `[IMPLEMENTED]`.
+  - *Lupon Chairperson Mediation Period*: Tracked from `first_meeting_on` (fallback `filed_on`) using `App\Support\WorkingDays` (`15` days), with statutory calendar-day vs working-day interpretation marked `[CONFIRM WITH BARANGAY]`.
+  - *Pangkat Conciliation Period*: Tracked separately as `15` days from Pangkat convening, extendable by up to `15` days (`[CONFIRM WITH BARANGAY]`).
+- **User Access**: Restricted to authorized barangay personnel (`cases.*` permissions) `[IMPLEMENTED]`.
+- **Master Switch**: Governed by configuration key `cases.enabled` (defaults to `true`) `[IMPLEMENTED]`.
 
-### 2.3 The Conversion Bridge
-- **Operational Rule**: Community problem reports and dispute conciliation cases are **never conflated or merged** in the same queue `[IMPLEMENTED]`.
-- **Conversion Trigger**: When an open civil community report (e.g., reported noise or drainage obstruction) is determined upon investigation to stem from an active interpersonal neighborhood dispute, authorized staff (`permission: cases.create`) converts the report into a formal Katarungang Pambarangay case `[IMPLEMENTED]`.
-- **Reciprocal Relationship**: The civil report transitions to `no_action` with `reason: converted_to_case` (or stays in `in_progress` if municipal field work continues), while a linked case record is created at `filed` `[IMPLEMENTED]`. Bidirectional foreign keys (`reports.case_id` and `cases.source_report_id`) link the entities.
-- **Privacy Preservation**: Reporter personal details from an anonymous or guest community report are never automatically copied into dispute party records without explicit human staff verification and citizen consent `[IMPLEMENTED]`.
+### 2.3 Concern-to-Formal-Record Endorsement Handoff (`Flow S6`)
+- **Operational Rule**: General concerns (`reports`) and formal records (Blotter, Complaint, Barangay Case) are **never conflated or merged** in the same queue `[IMPLEMENTED]`.
+- **Intended Handoff (`BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md` Flow S6, `[APPROVED DESIGN]`)**: When staff determine during review that a submitted concern requires formal recording or dispute conciliation, authorized staff endorse the concern to **Blotter Intake** or **Complaint Intake** (never auto-creating a formal record or jumping straight to an active KP case without complaint acceptance). The original concern retains explicit cross-record traceability links and is **not** presented as an ordinary resolved concern.
+- **Current Codebase Reality (`[PARTIALLY IMPLEMENTED]`)**: `POST /admin/reports/{report}/convert-to-case` (`CaseController@convertFromReport`) currently redirects to `admin.cases.create?source_report_id={id}`, and `ReportStatus::REASON_CONVERTED_TO_CASE` (`no_action`) exists on `reports`. Reconciling this bridge with Flow S6 belongs to `TR5`.
+- **Privacy Preservation**: Reporter personal details from an anonymous or guest concern are never automatically copied into formal party records without explicit human staff verification and citizen consent `[IMPLEMENTED]`.
 
 ---
 
@@ -203,13 +207,14 @@ flowchart TD
    - *Successful AI Processing*: AI extracts suggested category, urgency, executive summary, photo mismatch flag, and emergency keywords, storing output in `report_ai_results`. If emergency keywords are detected, status moves to `emergency_flagged` `[IMPLEMENTED]`.
    - *AI Failure / Timeout Path*: If Gemini times out (30s) or fails, the report is **never discarded or blocked**. The record remains safely saved in status `submitted` with `ai_status = 'failed'` `[IMPLEMENTED]`. The report detail page (`review-workflow.blade.php`) displays an `"AI suggestions are not available..."` notice and a `"Retry AI analysis"` button `[IMPLEMENTED]`.
    - *Queue Identification & Mandatory Screening*: In the current codebase, the staff queue table (`index.blade.php`) **does not display an explicit AI failure badge or column**, and the system **does not enforce a mandatory emergency-screening gate** when AI fails. Adding visible queue indicators for `ai_status = 'failed'` and enforcing a mandatory manual emergency-screening control are `[APPROVED DESIGN]` / required operational controls. Staff can manually flag any report as an emergency via the emergency review control (`PATCH /admin/reports/{report}/emergency` -> `ReportReviewService::resolveEmergency`) `[IMPLEMENTED]`.
-   - *Execution Mode*: Currently executes synchronously via `ProcessNewReport` listener `[IMPLEMENTED]`; decoupling via asynchronous background jobs (`ShouldQueue`) is an `[APPROVED DESIGN]`.
-3. **Comparative Staff Review**: Desk officer inspects 3-way card: Resident Input vs. Gemini AI Suggestion vs. Final Decision. Staff must manually verify Category and Urgency before the routing action unlocks `[IMPLEMENTED]`.
-4. **Jurisdiction Routing**:
-   - **Mode A (Internal)**: Assigned to internal barangay committee or tanod crew. Status moves to `routed` `[IMPLEMENTED]`.
-   - **Mode B (External)**: Dispatched to external utility/city agency (ZCWD, ZAMCELCO, PNP, City Engineer). Generates `REF-YYYY-NNNN` endorsement letter. Status moves to `referred`. Follow-up is provisionally tracked every **3 calendar days** (configurable default based on recorded staff preference; formal policy adoption `[PENDING VALIDATION]`) `[IMPLEMENTED]`.
+   - *Execution Mode*: Post-submission analysis executes asynchronously via `App\Listeners\Engine\ProcessNewReport` (`implements ShouldQueue`, `$afterCommit = true`, `$tries = 2`, `$backoff = [10]`), skipping AI overwriting if staff already reviewed the concern (`reviewed_at !== null`) `[IMPLEMENTED]`. Interactive pre-submission Step 1 analysis runs statelessly on user request via `POST /report/analyze-concern` `[IMPLEMENTED]`.
+3. **Comparative Staff Review (`Concern Intake — TR3`)**: Desk officer inspects 3-way card: Resident Input vs. Gemini AI Suggestion vs. Final Decision. Original resident inputs (`description`, `lat`/`lng`, `resident_category_id`, `resident_purok_id`, `resident_landmark`) are preserved; staff must manually verify Category and Urgency (providing a mandatory `override_reason` when changing concrete AI classification suggestions) before routing unlocks `[IMPLEMENTED — TR3 pending user acceptance]`.
+4. **Jurisdiction Assessment & Routing (`TR3.4` / `TR3.6`)**:
+   - **Geographic Jurisdiction Assessment**: Staff record `jurisdiction_status` (`within`, `outside`, `uncertain`) with mandatory `jurisdiction_note` for `outside`/`uncertain`, keeping reporter residence, incident location, jurisdiction assessment, and handling decision distinct `[IMPLEMENTED]`.
+   - **Mode A (Internal)**: Assigned to internal barangay committee or tanod crew. Status moves to `routed` `[IMPLEMENTED]`. Responsibility assignment (`reports.assigned_to` via `ReportAssignmentService`, `reports.assign` permission) does not by itself alter workflow status `[IMPLEMENTED — TR4.2 awaiting reconciliation]`.
+   - **Mode B (External)**: Dispatched to external utility/city agency (ZCWD, ZAMCELCO, PNP, City Engineer). Generates `REF-YYYY-NNNN` endorsement letter. Status moves to `referred`. Follow-up is provisionally tracked every **3 calendar days** (`[CONFIRM WITH BARANGAY]`) `[IMPLEMENTED]`.
    - **Non-Actionable**: Moved to `no_action` with 1 of 6 mandatory reason codes and an explanation note `[IMPLEMENTED]`.
-5. **Field Work & Response/Remediation Monitoring**: Assigned crew logs updates under `in_progress`. Delays (e.g. waiting for replacement materials) are logged via `waiting_materials` self-transitions without disrupting the active status `[IMPLEMENTED]`. For external referrals completed by partner agencies, `ReferralService::close` currently transitions `referred -> resolved` directly when `$outcome === 'resolved'` `[IMPLEMENTED]`; routing external completions through `referred -> in_progress -> awaiting_confirmation -> resolved` with proof is `[APPROVED DESIGN]`.
+5. **Field Work & Response/Remediation Monitoring (`Concern Management — TR4`)**: Assigned crew logs updates under `in_progress`. Delays (e.g. waiting for replacement materials) are logged via `waiting_materials` self-transitions without disrupting the active status `[IMPLEMENTED]`. For external referrals reported complete by a partner agency (`outcome === 'resolved'`), `ReferralService::close()` transitions the concern `referred -> in_progress` (not directly to `resolved`) so barangay staff verify completion and attach proof before final closure `[IMPLEMENTED — full agency workflow verification gated on TR7.1 [AUDIT FIRST]]`.
 6. **Resolution Proposal**: Staff invokes `proposeResolution` to move a report from `in_progress` to `awaiting_confirmation` `[IMPLEMENTED]`. The system strictly requires at least one canonical `ReportProofPhoto` record belonging to the report before the transition can proceed: staff must either upload new proof photos via `proof_photos[]` in the proposal request or have previously attached proof photos via `storeProofPhotos` (a legacy single `photo` record alone is rejected). If proof photos are missing or unreadable, a validation exception is thrown and the report status remains unchanged. Upon successful proposal with proof, `ResolutionProof` and `ReportProofPhoto` records are stored, the report transitions to `awaiting_confirmation` via `ReportStatusService::transition()`, and the `ResolutionProposed` event is dispatched.
 7. **Citizen Verification & Closure**: Resident inspects Before & After photos on `/track/{code}`:
    - *Confirmed Fixed*: `TrackController@confirmResolution` moves status from `awaiting_confirmation` to `resolved` through `ReportStatusService::transition()`, updates `resolution_confirmed_at`, saves optional 1–5 star rating and comments in `Feedback`, and dispatches the `ResolutionConfirmed` event `[IMPLEMENTED]`.
@@ -354,12 +359,11 @@ Emergency situations involve critical physical safety hazards and require clear 
 - **Merge Execution**: Staff selects the primary canonical report and clicks "Merge". The secondary report transitions to `merged` with `merged_into_id` set `[IMPLEMENTED]`. The primary report's priority score increases by $+8$ points per supporting report.
 - **Unmerge Recovery**: If an accidental merge occurs, authorized staff may execute an administrative unmerge of the child report back to `under_review` with a mandatory explanation note ($\ge 5$ characters), which is logged to `audit_logs` `[IMPLEMENTED]`.
 
-### 7.3 Reports Outside Barangay Jurisdiction or Territory
-- **Out of Authority (Non-Territorial)**: Issues within Calarian but outside barangay legal power are handled via Mode B external agency referrals `[IMPLEMENTED]`.
-- **Out of Territory**: Reports physically located outside Barangay Calarian borders (e.g. neighboring Barangay Sinunuc or San Roque):
-  - Handled via `no_action` with reason `not_barangay_matter` `[IMPLEMENTED]`.
-  - Staff provides clear guidance directing the citizen to the proper barangay hall.
-  - *Note*: Formal inter-barangay transmittal procedures are not assumed and remain `[PENDING VALIDATION]`.
+### 7.3 Concerns Outside Barangay Authority or Territory (`Flow S3` / `TR3.4`)
+- **Four Separate Assessments**: Staff review keeps four facts distinct: (1) reporter residence (never assumed from incident Purok), (2) incident location, (3) staff jurisdiction assessment (`jurisdiction_status`: `within`, `outside`, `uncertain` + `jurisdiction_note`), and (4) handling decision `[IMPLEMENTED]`.
+- **Non-Auto-Rejection Safeguard**: Concerns are **never auto-rejected** based on reporter non-residence or provisional GIS polygon checks (`calarian_simplified.geojson` and mock Puroks remain advisory/provisional until official Barangay Calarian GIS data is supplied) `[IMPLEMENTED]`.
+- **Out of Authority (Within Territory)**: Issues inside Barangay Calarian but under an external agency's mandate are handled via Mode B external agency referrals `[IMPLEMENTED]`.
+- **Confirmed Out of Territory**: Concerns verified by staff as physically outside Barangay Calarian borders may be referred externally where appropriate or closed via `no_action` (`not_barangay_matter`) with clear guidance to the resident `[IMPLEMENTED]`. Formal inter-barangay transmittal procedures remain `[CONFIRM WITH BARANGAY]`.
 
 ### 7.4 Non-Actionable Reports (`no_action`)
 Every transition to `no_action` strictly requires selecting 1 of 6 standardized reason codes plus a written justification visible to the resident `[IMPLEMENTED]`:
@@ -375,19 +379,19 @@ Every transition to `no_action` strictly requires selecting 1 of 6 standardized 
 ## 8. AI Responsibilities and Limitations
 
 ### 8.1 Advisory Scope
-Google Gemini REST API (`gemini-2.5-flash`) provides technical acceleration and advisory triage only:
-1. **Category Suggestion**: Evaluates narrative and images against active database categories; suggests most probable category with confidence score `[IMPLEMENTED]`.
-2. **Urgency Recommendation**: Suggests urgency tier (`Low`, `Medium`, `High`, `Critical`) based on environmental risk factors `[IMPLEMENTED]`.
-3. **Executive Summarization**: Synthesizes multi-paragraph dialect descriptions into concise 2-sentence English/Filipino summaries for fast queue scanning `[IMPLEMENTED]`.
+Google Gemini REST API (default `gemini-3.1-flash-lite` via `config('services.gemini.model')`) provides technical acceleration and advisory triage only:
+1. **Pre-Submission Concern Classification (`POST /report/analyze-concern`)**: Stateless advisory Step 1 analysis classifying description text into `community_problem`, `incident`, `possible_formal_complaint`, or `uncertain`, suggesting an active category, drafting a summary, and offering up to 3 non-PII clarification questions `[IMPLEMENTED]`.
+2. **Post-Submission Category & Urgency Suggestion (`ProcessNewReport`)**: Evaluates narrative and images asynchronously against active database categories; suggests category and urgency tier (`Low`, `Medium`, `High`, `Critical`) with confidence score `[IMPLEMENTED]`.
+3. **Executive Summarization**: Synthesizes multi-paragraph English/Filipino/Bisaya/Chavacano descriptions into concise plain-language summaries `[IMPLEMENTED]`.
 4. **Photo Inspection & Mismatch Flag**: Analyzes image contents; sets `photo_mismatch = true` if the attached photo depicts unrelated imagery `[IMPLEMENTED]`.
-5. **Voice Intake Multimodal Extraction**: Transcribes spoken audio into problem descriptions and candidate form fields without executing spoken commands `[IMPLEMENTED]`.
+5. **Voice Intake Multimodal Extraction**: Transcribes consented spoken audio into PII-free problem descriptions and candidate form fields without executing spoken commands `[IMPLEMENTED]`.
 
 ### 8.2 Strict Operational Limitations
-1. **Zero Database Write Authority**: The AI has zero authority to execute database updates on final report columns (`reports.category_id`, `reports.urgency`, `reports.status`, `reports.office_id`). All AI outputs live strictly in `report_ai_results` `[IMPLEMENTED]`.
-2. **Review Gate Barrier**: No report can move to `routed` or `referred` based solely on AI classification. A human staff member must manually verify and confirm final values `[IMPLEMENTED]`.
-3. **No Direct Emergency Dispatch**: The AI cannot dispatch police, fire, or Tanods directly. It only sets an internal flag (`emergency_flag = true`), which alerts human officials `[IMPLEMENTED]`.
-4. **Prompt Injection Defense**: All resident inputs are treated as untrusted data strings. The AI prompt explicitly instructs the model to ignore instructions contained within user descriptions `[IMPLEMENTED]`.
-5. **Asynchronous Decoupling `[APPROVED DESIGN]`**: AI processing will run in queued background workers (`ShouldQueue`), ensuring that cloud API latency or outages never stall citizen submissions or staff page loads.
+1. **Zero Database Write Authority on Final Decisions**: The AI never writes final classification, routing, or formal-record columns (`reports.category_id`, `reports.urgency`, `reports.status`, `reports.office_id`, or official Blotter/Complaint/Case acceptance). Post-submission AI outputs live strictly in `report_ai_results` `[IMPLEMENTED]`.
+2. **Review Gate Barrier**: No report can move to `routed` or `referred` based solely on AI classification, and AI never independently accepts a complaint or creates a Blotter Entry or Barangay Case `[IMPLEMENTED]`.
+3. **No Direct Emergency Dispatch**: The AI cannot dispatch police, fire, or Tanods directly. It only sets an internal advisory flag (`emergency_flag = true`) `[IMPLEMENTED]`.
+4. **Prompt Injection Defense**: All resident inputs and media are treated as untrusted data, never instructions `[IMPLEMENTED]`.
+5. **Asynchronous Queue Execution**: Post-submission AI processing runs via `ProcessNewReport` (`ShouldQueue`), ensuring cloud API latency or outages never block citizen submissions `[IMPLEMENTED]`.
 
 ---
 
@@ -398,7 +402,7 @@ Google Gemini REST API (`gemini-2.5-flash`) provides technical acceleration and 
 2. **Voice Audio Third-Party Processing & Spoken PII Disclosure**:
    - When a resident utilizes the optional voice reporting prototype, the user provides explicit in-browser consent before microphone access.
    - **Data Transmission**: Because raw audio captures spoken human voice, the **original audio recording is necessarily transmitted over TLS to Google Gemini API** for speech transcription and fact extraction. If the resident voluntarily speaks their name, phone number, or address into the microphone, that spoken information is included in the audio stream sent to the cloud model `[IMPLEMENTED]`.
-   - **Output Sanitization**: The extraction prompt explicitly instructs Gemini to strip or omit spoken personal contact numbers or full names from the structured incident `description` returned to the form `[IMPLEMENTED]`.
+   - **Output Sanitization & No Downstream PII Reuse**: The extraction prompt explicitly instructs Gemini to strip spoken personal contact numbers, emails, and full names from the structured incident `description` returned to the form, and neither raw transcripts nor extracted contact details are ever re-sent to Gemini in downstream text classification or duplicate-detection calls `[IMPLEMENTED]`.
    - **Access Restrictions**: The raw audio file (`.webm`, `.wav`) and raw transcript (`report_audios.transcript`) are stored exclusively on the private storage disk (`storage/app/private/`) and are accessible only to authenticated, authorized barangay staff `[IMPLEMENTED]`.
    - **Unresolved Privacy & Retention Policy**: A formal third-party Data Processing Agreement (DPA) with Google Cloud, specific voice audio retention schedules, and resident right-to-erasure workflows have not been formally ratified and are marked `[PENDING VALIDATION]`.
 3. **Anonymous Mode Integrity**: Checking "Report anonymously" completely clears and disables contact fields, logs no citizen identity, and stores zero IP address or device fingerprint `[IMPLEMENTED]`.
@@ -418,18 +422,20 @@ Access tier is governed strictly by `users.role` across three allowed values: `a
 > **Technical Role Equivalence vs. Position-Specific Authority**: Because `role = 'admin'` grants equivalent technical access to all assigned accounts (`[IMPLEMENTED]`), the current codebase does not enforce position-specific separation of duties between the Punong Barangay and Barangay Secretary. Separate position-based authorization is additional design work (`[APPROVED DESIGN]`) if required by barangay governance.
 
 ### 9.3 Granular Permissions & Role Presets
-Exactly **21 permission slugs** exist in code (seeded via `RequiredDataSeeder.php`):
+Exactly **22 permission slugs** exist in code (seeded via `RequiredDataSeeder.php`):
 - *Administration*: `settings.manage`, `fiscal_year.manage`, `templates.manage`, `backups.manage`, `audit.view`, `dashboard.view`.
 - *People & Users*: `personnel.manage`, `users.manage`.
-- *Community Reports*: `reports.view`, `reports.log_phone`, `reports_center.view`, `reports_center.export`.
+- *Concern Intake & Management*: `reports.view`, `reports.assign`, `reports.log_phone`, `reports_center.view`, `reports_center.export`.
 - *Dispute Cases*: `cases.view`, `cases.view_confidential`, `cases.create`, `cases.edit`, `cases.summons`, `cases.escalate`.
 - *Agency & External*: `agencies.manage`, `referrals.manage`, `imports.manage`.
 
 **Predefined Presets (`config/permission_presets.php`)**:
-- `staff_full` (18 permissions): Standard operational staff access across reports, cases, personnel, and referrals (excludes confidential cases and backups).
+- `staff_full` (19 permissions): Standard operational staff access across concerns (including `reports.assign`), cases, personnel, and referrals (excludes confidential cases, legacy imports, and backups).
 - `case_encoder` (5 permissions): Lupon clerk / encoder restricted to case intake, party directory, and summons for non-confidential cases.
 - `reports_analyst` (3 permissions): Read-only reporting, Reports Center, and dashboard analytics exports.
-- `case_reviewer` (5 permissions): Peace & Order Kagawad access to all cases (including confidential disputes), report queue, and Reports Center.
+- `case_reviewer` (5 permissions): Peace & Order Kagawad access to all cases (including confidential disputes), concern queue, and Reports Center.
+- `vaw_focal` (5 permissions): VAW Focal Person / Desk Officer access to confidential cases, concern queue, and Reports Center.
+- `minor_kagawad` (3 permissions): BCPC Kagawad access to cases involving minors (`cases.view`, `cases.view_confidential`, `dashboard.view`).
 
 ---
 
@@ -445,7 +451,7 @@ Exactly **21 permission slugs** exist in code (seeded via `RequiredDataSeeder.ph
 - **Icon Assets & Dynamic Interactions**: FontAwesome Free `^7.3.1`, `@hotwired/turbo` `^8.0.23` `[IMPLEMENTED]`.
 - **Document Export Tools**: `barryvdh/laravel-dompdf` `^3.1`, `openspout/openspout` `^5.15` `[IMPLEMENTED]`.
 - **Testing & Tooling**: PHPUnit `^12.5.12`, Laravel Pint `^1.27` `[IMPLEMENTED]`.
-- **AI Service Integration**: Google Gemini REST API (`gemini-2.5-flash`) via Laravel `Http` facade `[IMPLEMENTED]`.
+- **AI Service Integration**: Google Gemini REST API (default `gemini-3.1-flash-lite` via `config('services.gemini.model')`) via Laravel `Http` facade `[IMPLEMENTED]`.
 
 ### 10.2 Service Layer Responsibility Map
 - **`ReportStatusService`**: Central status-transition service enforcing the 12-status matrix, `status_logs` creation, and `ReportStatusChanged` event dispatches within database transactions `[IMPLEMENTED]`. However, it is **not yet the single authoritative mechanism for every status change** (`[PARTIALLY IMPLEMENTED]`): `TrackController@confirmResolution` and `TrackController@reopen` update `reports.status` directly outside this service, `TrackController@respondToInfoRequest` creates a `StatusLog` without updating status, and separate controller paths apply differing validation and audit checks. Routing all status changes uniformly through `ReportStatusService` is `[APPROVED DESIGN]`.

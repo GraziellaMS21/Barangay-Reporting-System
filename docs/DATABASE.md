@@ -1,9 +1,11 @@
 # Database Architecture & Entity Specifications
 
-Complete relational schema specification for the SQLite (development) and MySQL (production target) databases of **Barangay-Reporting-System-1**.
+Complete relational schema specification for the SQLite (development) and MySQL (production target) databases of **Barangay Problem Reporting and Management System**.
 
-> [!NOTE]
-> Fields marked with **`(planned, Task N)`** represent target refactoring items defined in [**`docs/TASKS.md`**](file:///C:/githubFiles/Barangay-Reporting-System-1/docs/TASKS.md) that do not yet exist in the committed migrations. All other fields reflect the current active schema.
+> [!IMPORTANT]
+> **Authority & `[AUDIT FIRST]` Rule**:
+> - Intended domain entities and formal-record separation (**Blotter Entry**, **Complaint**, and **Barangay Case** as three distinct official records) are governed by [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`2026-11-28`).
+> - Tables and columns below reflect the **verified migrations committed on `dev` (`29b038d`)**. No formal-record schema changes may be introduced before completing **`TR5.1 [AUDIT FIRST]`** (`docs/TASKS.md`).
 
 ---
 
@@ -55,7 +57,10 @@ erDiagram
 
 ### `puroks`
 - `id` (bigint unsigned, PK)
+- `code` (string, unique, nullable) — Stable slug (`purok-1`..`purok-7`; `mock-purok-1`..`mock-purok-7` for simulated prototype polygons in `local`/`testing` only)
 - `name` (string, unique)
+- `boundary_geometry` (json, nullable) — GeoJSON `Polygon`/`MultiPolygon` (`[PROVISIONAL]` for mock Puroks; official Barangay Calarian Purok boundaries pending)
+- `is_active` (boolean, default: true)
 - `timestamps`
 
 ### `categories`
@@ -88,21 +93,27 @@ erDiagram
 - `jurisdiction_note` (text, nullable)
 - `timestamps`
 
-### `reports` (Primary Aggregate)
+### `reports` (Primary Concern Aggregate)
 - `id` (bigint unsigned, PK)
+- `fiscal_year_id` (foreignId `fiscal_years`, nullable)
 - `tracking_code` (string, unique, indexed) — Format: `BRG-XXXXXX`
-- `description` (text)
-- `staff_description` (text, nullable) — Staff edited text
+- `source` (string(20), default: `web`) — `web`, `voice`, `phone_log`
+- `description` (text) — Immutable resident-submitted description
+- `staff_description` (text, nullable) — Staff-reviewed/edited operational description
 - `category_id` (foreignId `categories`, nullable)
-- `resident_category_id` (foreignId `categories`, nullable) — Original snapshot
+- `resident_category_id` (foreignId `categories`, nullable) — Original resident snapshot
 - `purok_id` (foreignId `puroks`, nullable)
-- `resident_purok_id` (foreignId `puroks`, nullable) — Original snapshot
+- `resident_purok_id` (foreignId `puroks`, nullable) — Original resident snapshot
 - `landmark` (string, nullable)
-- `resident_landmark` (string, nullable) — Original snapshot
-- `lat` (decimal 10,7, nullable)
-- `lng` (decimal 10,7, nullable)
+- `resident_landmark` (string, nullable) — Original resident snapshot
+- `lat` (decimal 10,7, nullable) — Original resident-pinned latitude
+- `lng` (decimal 10,7, nullable) — Original resident-pinned longitude
+- `jurisdiction_status` (string(20), nullable) — Staff assessment (`within`, `outside`, `uncertain`) (`TR3.4`)
+- `jurisdiction_note` (text, nullable) — Mandatory justification when `outside` or `uncertain` (`TR3.4`)
+- `jurisdiction_assessed_by` (foreignId `users`, nullable) — Reviewing officer (`TR3.4`)
+- `jurisdiction_assessed_at` (timestamp, nullable) — Assessment timestamp (`TR3.4`)
 - `status` (string, indexed) — Canonical 12 statuses: `submitted`, `under_review`, `routed`, `in_progress`, `needs_info`, `awaiting_confirmation`, `resolved`, `reopened`, `emergency_flagged`, `referred`, `merged`, `no_action`.
-- `no_action_reason` (string, indexed, nullable) — Reason code for `no_action` (`not_barangay_matter`, `emergency_redirected`, `cannot_resolve`, `invalid_report`, `resident_unreachable`, `converted_to_case` [Planned code alignment in `Report::NO_ACTION_REASONS`]).
+- `no_action_reason` (string, indexed, nullable) — Reason code for `no_action` (`not_barangay_matter`, `emergency_redirected`, `cannot_resolve`, `invalid_report`, `resident_unreachable`, `converted_to_case`).
 - `urgency` (enum: `Low`, `Medium`, `High`, `Critical`, nullable)
 - `priority_score` (integer, default: 0, indexed)
 - `summary` (text, nullable)
@@ -124,13 +135,14 @@ erDiagram
 - `assigned_to` (foreignId `users`, nullable)
 - `reviewed_by` (foreignId `users`, nullable)
 - `reviewed_at` (timestamp, nullable)
+- `review_note` (text, nullable)
 - `due_at` (timestamp, nullable) — SLA deadline
 - `escalated_at` (timestamp, nullable)
 - `resolved_at` (timestamp, nullable)
 - `resolution_confirmed_at` (timestamp, nullable)
 - `reopened_count` (unsigned integer, default: 0)
 - `merged_into_id` (foreignId `reports`, nullable)
-- `ai_status` (enum: `pending`, `done`, `failed`, default: `pending`)
+- `ai_status` (string: `pending`, `processing`, `done`, `failed`, default: `pending`)
 - `timestamps`
 
 ### `report_ai_results`
@@ -582,9 +594,12 @@ This enables the 5-step interactive setup wizard (`/setup`) to audit, highlight,
 
 ---
 
-## 5. Planned Schema Changes (Revision 2, not yet migrated)
+## 5. Migrated Revision 2 & Workstream Schema Additions (`dev`)
 
-Applied by the lead as migrations `2026_11_23_0002NN_` before workstreams branch (`docs/TASKS.md` / `docs/DECISIONS.md`), and by WS6 later.
+> [!NOTE]
+> All tables and columns listed in Sections 5, 6, and 7 (`complaint_intakes`, `referral_attachments`, `import_batches`, `import_rows`, `report_audios`, `cases.record_type`, `cases.first_meeting_on`, `cases.mediation_started_at`, `cases.eligibility_checklist`, `summons.service_result`, `summons.superseded_at`) **have already been migrated on `dev`** (`2026_11_23_000201` through `2026_12_05_000001`).
+
+Applied across Phase 0.5 and `WS3–WS6` migrations:
 
 | Table | Planned Column / Schema Change | Target Type & Rules | Task Alignment |
 | :--- | :--- | :--- | :--- |
@@ -664,10 +679,13 @@ Stores voice recording files, technical audio metadata, transcription state, and
 
 ---
 
-## 7. Planned Schema: Resident Complaint Intake & Case Enhancements (WS3 / WS4)
+## 7. Complaint Intake Schema (`dev` Baseline) & `TR5` Three-Record Reconciliation Note
 
 > [!IMPORTANT]
-> The schema elements below are **Planned** and do not exist in the active migrations or database yet. New migrations must strictly utilize WS3 (`2026_12_01_30NNNN_`) or WS4 (`2026_12_01_40NNNN_`) prefixes per CONVENTIONS.md.
+> **Migrated Baseline vs. Master Specification (`TR5.1 [AUDIT FIRST]`)**:
+> - `complaint_intakes` (`2026_12_01_300002_create_complaint_intakes_table.php` and `2026_12_05_000001_add_ai_and_narrative_fields_to_complaint_intakes_table.php`) is **already migrated on `dev`**.
+> - However, the current schema reflects the legacy WS3 model where Blotter entries and Barangay Cases share `cases` (`record_type = 'blotter' | 'complaint'`) and `complaint_intakes.case_id` links directly to `cases` upon `"Docket this"`.
+> - Under [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`Part 2-B` & `TR5`), **Blotter Entry**, **Complaint**, and **Barangay Case** must be represented as **three distinct official records** with explicit linkage and separate lifecycles. Any schema additions or refactoring for `TR5` must wait until **`TR5.1 [AUDIT FIRST]`** is completed and approved.
 
 ### `complaint_intakes` (New Table, Planned, WS3 Prefix `2026_12_01_30NNNN_`)
 Stores citizen-initiated dispute complaint requests prior to staff review and official docketing:

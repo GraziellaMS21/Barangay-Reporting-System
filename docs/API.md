@@ -3,9 +3,9 @@
 Reference documentation for web endpoints, RESTful parameters, authentication middleware, and payload schemas in **Barangay-Reporting-System-1**.
 
 > [!NOTE]
-> All endpoints documented in Sections 1 through 13 reflect active routes registered in the application (273 routes total, snapshotted in `docs/ROUTES.snapshot.json`).
-> Planned endpoints documented in Section 14 reflect upcoming features (WS3/WS4/Resident Complaint Intake) and are **not** yet registered in code or in the snapshot.
-> To regenerate the route snapshot from the live application routing table when new routes are implemented, run:
+> Intended endpoint behavior is governed by [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`2026-11-28`).
+> `docs/ROUTES.snapshot.json` currently captures **306 registered routes** on `dev`, including `TR2` pre-submission AI/GIS endpoints, `TR3` intake/duplicate/jurisdiction routes, `TR4.2` assignment routes, and the initial `/complaint` + `/admin/cases/intakes/*` baseline.
+> To regenerate the route snapshot from the live application routing table when authorized route changes are implemented, run:
 > ```sh
 > php artisan route:list --json > docs/ROUTES.snapshot.json
 > ```
@@ -127,7 +127,7 @@ Routing is modularized under `routes/` and registered via `routes/web.php`:
   - `consent` (accepted, required)
 - **Location Validation & Integrity Rules**:
   - At least one location method is required (`lat/lng` pair, `purok_id`, or `landmark`).
-  - Coordinate/Purok mismatches are intentionally non-blocking and preserved for human-in-the-loop staff jurisdiction review (TR2.5). Submissions outside the provisional Calarian boundary are accepted and saved for staff evaluation.
+  - Coordinate/Purok mismatches are intentionally non-blocking and preserved for backend Point-in-Polygon detection (`TR2.5`) and human-in-the-loop staff geographic/jurisdiction verification (`TR3.4`; `TR2` is resident-side only). Submissions outside the provisional Calarian boundary are accepted and saved for staff evaluation.
   - The resident form dropdown in `GET /reports/create` deduplicates options to 7 clean choices (`Purok 1`–`Purok 7`), preferring geometry-backed prototype records so Leaflet polygon highlights and detection confirmation synchronize seamlessly.
 - **Response**: Redirects to `/report/success/{tracking_code}`.
 
@@ -190,12 +190,18 @@ Protected by `auth` and `role:staff`.
 | `GET` | `/admin/reports` | `Admin\ReportController@index` | Main priority triage queue with filters and pagination. | Built | Baseline / WS1 (Year filter) |
 | `GET` | `/admin/my-cases` | `Admin\ReportController@myCases` | Legacy alias issuing 302 redirect to `/admin/reports?my_cases=1`. | Built | Baseline |
 | `GET` | `/admin/reports/{id}` | `Admin\ReportController@show` | 3-way comparative review page (Resident vs AI vs Final). | Built | Baseline |
-| `POST` | `/admin/reports/{id}/review` | `Admin\ReportReviewController@saveReview` | Confirms review values and routes Mode A / Mode B. | Built | Baseline |
-| `POST` | `/admin/reports/{id}/status` | `Admin\ReportController@updateStatus` | Manual status transition with mandatory note and reason code for `no_action`. | Built | Baseline |
-| `POST` | `/admin/reports/{id}/unmerge` | `Admin\ReportController@unmerge` | Unlinks accidental duplicate and returns report to `under_review`. | Built | Baseline |
-| `POST` | `/admin/reports/{id}/info-request` | `Admin\ReportController@requestInfo` | Posts clarification inquiry (`needs_info`). | Built | Baseline |
-| `POST` | `/admin/reports/{id}/proof-photos` | `Admin\ReportController@storeProofPhotos` | Uploads up to 5 multi-image resolution proofs. | Built | Baseline |
-| `POST` | `/admin/reports/{id}/notes` | `Admin\ReportController@storeInternalNote` | Appends staff-only internal discussion note. | Built | Baseline |
+| `POST\|PATCH` | `/admin/reports/{report}/review` | `Admin\ReportController@saveReview` | Confirms review values, AI override reason, `jurisdiction_status`/`jurisdiction_note` (`TR3.4`), and routes Mode A / Mode B. | Built | `TR3` |
+| `PATCH` | `/admin/reports/{report}/assign` | `Admin\ReportController@assign` | Assigns or reassigns staff responsibility (`permission:reports.assign`) without changing status (`TR4.2`). | Built | `TR4.2` |
+| `PATCH` | `/admin/reports/{report}/status` | `Admin\ReportController@updateStatus` | Manual status transition with mandatory note and reason code for `no_action`. | Built | Baseline |
+| `PATCH` | `/admin/reports/{report}/emergency` | `Admin\ReportController@resolveEmergencyFlag` | Confirms or clears emergency flag (`ReportReviewService::resolveEmergency`). | Built | `TR3` |
+| `PATCH` | `/admin/reports/{report}/duplicate` | `Admin\ReportController@markDuplicate` | Merges duplicate concern into canonical report (blocked for emergencies). | Built | `TR3` |
+| `PATCH` | `/admin/reports/{report}/duplicate-suggestions/{suggestion}/dismiss` | `Admin\ReportController@dismissDuplicate` | Dismisses pending duplicate suggestion with audit log. | Built | `TR3` |
+| `PATCH` | `/admin/reports/{report}/unmerge` | `Admin\ReportController@unmerge` | Unlinks accidental duplicate and returns report to `under_review`. | Built | Baseline |
+| `POST` | `/admin/reports/{report}/info-requests` | `Admin\ReportController@storeInfoRequest` | Posts clarification inquiry (`needs_info`). | Built | Baseline |
+| `POST` | `/admin/reports/{report}/proof-photos` | `Admin\ReportController@storeProofPhotos` | Uploads up to 5 multi-image resolution proofs. | Built | Baseline |
+| `POST` | `/admin/reports/{report}/resolve` | `Admin\ReportController@proposeResolution` | Proposes resolution (`awaiting_confirmation`) with proof photos. | Built | `TR4` |
+| `POST` | `/admin/reports/{report}/close` | `Admin\ReportController@closeManually` | Manual administrative closure (`role:admin` required). | Built | `TR4` |
+| `POST` | `/admin/reports/{report}/internal-notes` | `Admin\ReportController@storeInternalNote` | Appends staff-only internal discussion note. | Built | Baseline |
 | `GET` | `/admin/referrals` | `Admin\ReferralController@index` | Unified directory for internal dispatch and external agency referrals. | Built | WS5 |
 | `GET` | `/admin/referrals/{id}` | `Admin\ReferralController@show` | Referral details, letter, and external agency tracking. | Built | WS5 |
 | `GET` | `/admin/referrals/{id}/letter` | `Admin\ReferralController@letter` | Printable formal agency endorsement letter. | Built | WS5 |
@@ -489,10 +495,12 @@ Protected by `auth`, `role:staff`, `permission:imports.manage`.
 
 ---
 
-## 14. Planned Endpoints (Resident Complaint Intake & Case Enhancements)
+## 14. Complaint Intake & Formal-Record Endpoints (Current `dev` Baseline vs. `TR5` Reconciliation)
 
 > [!IMPORTANT]
-> The endpoints in this section are **Planned**. They are not yet present in the application routing table or in `docs/ROUTES.snapshot.json`. Once implemented in code, the snapshot must be regenerated with `php artisan route:list --json > docs/ROUTES.snapshot.json`.
+> **Verified Code Status vs. Master Specification (`TR5.1 [AUDIT FIRST]`)**:
+> - The resident complaint intake routes (`GET /complaint`, `POST /complaint`, `GET /complaint/received`) and staff intake/procedural routes (`GET /admin/cases/intakes/{intake}`, `POST /admin/cases/intakes/{intake}/docket`, `POST /admin/cases/intakes/{intake}/reject`, `POST /admin/cases/intakes/{intake}/retry-ai`, `POST /admin/cases/{case}/first-meeting`, `POST /admin/cases/{case}/eligibility`) **are already registered in `routes/resident.php` and `routes/cases.php`** on `dev`.
+> - However, the current implementation (`CaseIntakeController@docket`) still follows the legacy WS3 "two numbers, one record" pattern by creating a `BarangayCase` (`cases`, `status = 'filed'`) directly from `complaint_intakes`. Under [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`TR5`), **Blotter Entry**, **Complaint**, and **Barangay Case** must be maintained as **three distinct official records**, gated first on **`TR5.1 [AUDIT FIRST]`**.
 
 ### 14.1 Public Resident Complaint Intake (`routes/resident.php`, Planned)
 
@@ -589,4 +597,4 @@ All printable endpoints resolve signatories dynamically via `SignatoryResolver::
 - `GET /admin/cases/{case}/print/cfa`: Printable Certification to File Action (Pangkat Chairman signed per C3).
 
 > [!NOTE]
-> **Permission Slugs Stability**: All planned endpoints strictly reuse the existing **21 permission slugs** seeded in `RequiredDataSeeder.php` (`cases.view`, `cases.create`, `cases.edit`, `cases.summons`, `cases.escalate`, etc.). No new permission slugs are required.
+> **Permission Slugs**: Currently **22 permission slugs** are seeded in `RequiredDataSeeder.php` (including `reports.assign` added in `TR4.2`). Any formal-record permission adjustments for separating Blotter, Complaint, and Barangay Case are subject to `TR5.1 [AUDIT FIRST]` and `TR6.2`.

@@ -2,45 +2,48 @@
 
 Architectural specification, service layer boundaries, data flow pipelines, and security trust models for the **Barangay Problem Reporting and Management System**.
 
+> **Authority Note**: [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`2026-11-28`) is the authoritative master specification for intended workflows, terminology, formal-record boundaries, and roadmap dependencies.
+
 ---
 
 ## 1. Architectural Overview
 
-The application follows a **Modular Monolithic MVC Pattern** built on Laravel 13, augmented with an explicit Domain Service Layer. Controller actions remain thin, delegating domain decisions, state transitions, external AI queries, and routing logic to dedicated service classes.
+The application follows a **Modular Monolithic MVC Pattern** built on Laravel 13, augmented with an explicit Domain Service Layer. Controller actions remain thin, delegating domain decisions, state transitions, GIS checks, external AI queries, and routing logic to dedicated service classes.
 
-### Two Distinct Modules Joined by Conversion Bridge ([DECIDED, D1])
-The system architecture separates civic municipal problem reports from statutory Katarungang Pambarangay dispute conciliations. The two modules maintain distinct state machines, database records, and administrative queues, joined explicitly by the Report-to-Case Conversion bridge:
+### Concern Workflows (`TR2–TR4`) vs. Formal Records (`TR5`)
+The architecture separates general resident concerns (**Report a Concern** -> **Concern Intake [`TR3`]** -> **Concern Management [`TR4`]**) from formal barangay records (**Blotter Entry**, **Complaint**, and **Barangay Case [`TR5`]**), connected only through explicit staff-reviewed endorsement handoffs (`Flow S6`):
 
 ```
-       +-------------------------------------------------------------+
-       |                     Resident / Public UI                   |
-       |  [Entry Screen: Emergency | Community Problem | Complaint]  |
-       +------------------------------+------------------------------+
-                                      | HTTP Requests / CSRF
-                                      v
-       +-------------------------------------------------------------+
-       |                  Laravel Routing & Middleware               |
-       |  (routes/resident.php, routes/staff.php, routes/cases.php)  |
-       +------------------------------+------------------------------+
-                                      |
-                                      v
-       +-------------------------------------------------------------+
-       |                 Controller Presentation Layer               |
-       |        (ReportController, TrackController, CaseController)  |
-       +---------------+------------------------------+--------------+
-                       |                              |
-                       v                              v
-       +-------------------------------+  +-------------------------------+
-       |   MODULE 1: Community Reports |  |  MODULE 2: Cases & Blotter    |
-       |   - Report Queue (12 Statuses)|  |  - Cases Docket (8 Statuses)  |
-       |   - Gemini AI Triage          |  |  - Mediation & Conciliation   |
-       |   - SLA & Agency Referrals    |  |  - Summons & Hearings (KP)    |
-       +---------------+---------------+  +---------------+---------------+
-                       │                                  ▲
-                       └─── [Report-to-Case Conversion] ──┘
+       +-----------------------------------------------------------------+
+       |                       Resident / Public UI                      |
+       |   [Entry Screen: Emergency | Report a Concern | File Complaint] |
+       +--------------------------------+--------------------------------+
+                                        | HTTP Requests / CSRF
+                                        v
+       +-----------------------------------------------------------------+
+       |                    Laravel Routing & Middleware                 |
+       |   (routes/resident.php, engine.php, staff.php, cases.php, ...)  |
+       +--------------------------------+--------------------------------+
+                                        |
+                                        v
+       +-----------------------------------------------------------------+
+       |                   Controller Presentation Layer                 |
+       |      (ReportController, ComplaintController, CaseController)    |
+       +-----------------+------------------------------+----------------+
+                         |                              |
+                         v                              v
+       +---------------------------------+  +------------------------------------+
+       | MODULE 1: Concerns (reports)    |  | MODULE 2: Formal Records (TR5)     |
+       | - Concern Intake (TR3)          |  | - Target: 3 Distinct Records       |
+       | - Concern Management (TR4)      |  |   (Blotter, Complaint, Brgy Case)  |
+       | - 12 Statuses, GIS & Gemini AI  |  | - Current: complaint_intakes +     |
+       | - SLA & External Referrals      |  |   cases (8 KP Statuses)            |
+       +-----------------+---------------+  +-----------------+------------------+
+                         │                                    ▲
+                         └── [Staff Endorsement Handoff S6] ──┘
 ```
 
-The presentation layer includes a resident entry screen with three buttons ([DECIDED, D2]) and planned UI page renames (e.g. Report Queue -> "Community reports", Barangay Cases -> "Cases & Blotter") which affect Blade views only, without altering underlying routes or permission slugs.
+*(Note: Underlying model/table/route identifiers such as `Report`, `reports`, and `/report` remain unchanged; legacy admin sidebar labels `"Community reports"` and `"Cases & Blotter"` in `config/navigation.php` are recorded discrepancies scheduled for alignment under `TR3–TR5`).*
 
 ---
 
@@ -48,7 +51,11 @@ The presentation layer includes a resident entry screen with three buttons ([DEC
 
 | Service Class | Location | Primary Responsibilities |
 | :--- | :--- | :--- |
-| **`GeminiService`** | `app/Services/GeminiService.php` | Handles prompt serialization, HTTP timeouts (30s), fallback model failover, photo description, and response sanitization. Planned: `transcribeAudio()` for audio transcription (audio in, text out; strictly untrusted data, no PII). |
+| **`GeminiService`** | `app/Services/GeminiService.php` | Advisory Google Gemini wrapper (default `gemini-3.1-flash-lite`): stateless Step 1 concern classification (`classifyConcernText`), queued post-submission multimodal report triage (`analyze`), voice transcription/extraction (`transcribeAudio`, `analyzeVoice`), and complaint intake extraction (`analyzeComplaint`) with prompt-injection defenses and timeout fallbacks. |
+| **`BoundaryService`** | `app/Services/BoundaryService.php` | Pure-PHP Ray-Casting Point-in-Polygon engine evaluating coordinates against the provisional Barangay Calarian GeoJSON (`resources/gis/calarian_simplified.geojson`) and active/mock Purok polygons. |
+| **`ReportReviewService`** | `app/Services/ReportReviewService.php` | Executes staff review saves, preserves `resident_*` snapshots, enforces AI classification `override_reason` and `jurisdiction_status`/`jurisdiction_note` rules (`TR3.4`), and coordinates Mode A / Mode B routing. |
+| **`ReportAssignmentService`** | `app/Services/ReportAssignmentService.php` | Centralizes concern responsibility assignment (`reports.assign` permission), reassignment reasons, and `assign_report`/`reassign_report` audit logs without mutating workflow status (`TR4.2`). |
+| **`WorkloadService`** | `app/Services/WorkloadService.php` | Computes active concern workload counts across staff, internal offices, and unassigned items. |
 | **`VoiceService`** | `app/Services/Voice/VoiceService.php` | Manages voice recording storage on private disk, retention purge calculation (90 days from report closure), unverified draft tracking, and staff verification audit logging. |
 | **`VoiceAnalyzeService`** | `app/Services/Voice/VoiceAnalyzeService.php` | Shared backend for voice intake analysis across resident and staff channels: validates real audio MIME types/durations, coordinates single-call Gemini extraction, normalizes fields (phone, name, purok, category, urgency), enforces channel-specific PII/transcript privacy rules, and provides mock modes and abuse fallbacks. |
 | **`ReportStatusService`** | `app/Services/ReportStatusService.php` | Enforces state transition matrix integrity, database transactions, and dispatches `ReportStatusChanged` events. |
@@ -74,16 +81,12 @@ The presentation layer includes a resident entry screen with three buttons ([DEC
 | **`GlobalSearchService`** | `app/Services/GlobalSearchService.php` | Cross-entity universal search indexing reports, cases, parties, and referrals. |
 | **`PartyMatchingService`** | `app/Services/Cases/PartyMatchingService.php` | Duplicate party detection and merge assistance. |
 | **`LegacyImportService`** | `app/Services/Imports/LegacyImportService.php` | Chunked CSV/Excel legacy file ingestion with validation and rollback. |
-| **`ComplaintIntakeService`** | `app/Services/Cases/ComplaintIntakeService.php` | *(Planned, WS3)* Handles resident complaint submission, pending intake queue management, and the atomic "Docket this" transaction. |
-| **`EligibilityCheckService`** | `app/Services/Cases/EligibilityCheckService.php` | *(Planned, WS3)* Assists staff in evaluating pre-summons statutory criteria (same-barangay residents, KP legal scope, non-confidentiality, residency verification). |
-| **`PrintableDocumentService`** | `app/Services/Cases/PrintableDocumentService.php` | *(Planned, WS4)* Maps case, blotter, summons, hearing, settlement, and CFA data to printable templates, resolving signatories dynamically via `SignatoryResolver`. |
+| **`KatarungangPambarangayService`** | `app/Services/KatarungangPambarangayService.php` | Computes 15-working-day mediation/conciliation clocks and procedural milestone indicators (`[CONFIRM WITH BARANGAY]` for statutory counting interpretations). |
+| **`CaseIntakeController` & `CaseController`** | `app/Http/Controllers/Admin/` | Currently manage `complaint_intakes` review/rejection and legacy docketing into `cases` (`TR5.1 [AUDIT FIRST]` precedes refactoring into distinct Blotter, Complaint, and Barangay Case services). |
 
 > [!IMPORTANT]
 > **Strict Human Governance Rule**:
-> None of these services transition status automatically. Neither intake submission, summons delivery results, non-appearance in hearings, nor deadline expiration triggers automated state mutations. All status transitions require explicit authorized official action and execute through `ReportStatusService::transition()` or `CaseStatusService::transition()` strictly within an atomic `DB::transaction()`.
-> 
-> **Presentation-Only UI Enhancements**:
-> The "Pending intake" tab on the Cases Docket and planned page renames ("Community reports" / "Cases & Blotter") are presentation-layer enhancements affecting Blade templates and navigation labels only. They require zero changes to underlying route paths, controller endpoints, database tables, or permission slugs.
+> None of these services transition status or create official records automatically. Neither intake submission, AI output, GIS boundary detection, summons delivery results, non-appearance in hearings, nor deadline expiration triggers automated state mutations. All status transitions require explicit authorized official action inside `DB::transaction()`.
 
 ---
 
@@ -107,18 +110,20 @@ Numbering sequences are tracked in `number_sequences` with a composite unique ke
 
 Security is layered across three tiers:
 1. **Roles**: Coarse access tier governed strictly by `users.role` with three allowed values: `admin`, `staff`, and `agency` (`personnel` is NOT a role; it is an assignable directory of people).
-2. **Granular Permissions**: Exactly **21 permission slugs** are registered and seeded in code (`RequiredDataSeeder.php`):
+2. **Granular Permissions**: Exactly **22 permission slugs** are registered and seeded in code (`RequiredDataSeeder.php`):
    - `settings.manage`, `fiscal_year.manage`, `templates.manage`, `backups.manage`
    - `personnel.manage`, `users.manage`
-   - `reports.view`, `reports.log_phone`, `reports_center.view`, `reports_center.export`
+   - `reports.view`, `reports.assign`, `reports.log_phone`, `reports_center.view`, `reports_center.export`
    - `cases.view`, `cases.view_confidential`, `cases.create`, `cases.edit`, `cases.summons`, `cases.escalate`
    - `agencies.manage`, `referrals.manage`, `imports.manage`
    - `dashboard.view`, `audit.view`
 3. **Role Presets**: Pre-configured permission bundles defined in `config/permission_presets.php`:
-   - `staff_full`: Complete staff operational rights across cases, reports, and referrals without confidential case access or system backups (18 permissions).
+   - `staff_full`: Complete staff operational rights across concerns (including `reports.assign`), cases, and referrals without confidential case access, legacy imports, or system backups (19 permissions).
    - `case_encoder`: Lupon clerk role restricted to dispute case docketing and summons issuance for non-confidential cases (5 permissions).
    - `reports_analyst`: Read-only reporting and dashboard analytics access (3 permissions).
-   - `case_reviewer`: Review of all dispute cases including confidential cases, reports queue, and Reports Center (5 permissions).
+   - `case_reviewer`: Review of all dispute cases including confidential cases, concern queue, and Reports Center (5 permissions).
+   - `vaw_focal`: VAW Focal Person / Desk Officer access to confidential cases, concern queue, and Reports Center (5 permissions).
+   - `minor_kagawad`: BCPC Kagawad access to cases involving minors and dashboard metrics (3 permissions).
 4. **Admin Exemption**: Users with role `admin` implicitly satisfy all permission checks via `User::hasPermission()`. Positions do not grant permissions on their own.
 
 ---

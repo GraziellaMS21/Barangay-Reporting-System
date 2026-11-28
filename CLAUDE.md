@@ -1,4 +1,7 @@
 <laravel-boost-guidelines>
+> **Note — Optional Tool-Specific Adapter (Subordinate to Project Specification):**
+> This file configures optional Laravel Boost / MCP / local skill helpers for environments that provide them. Repository workflows, testing, and documentation remain **strictly tool-independent** (standard `php artisan`, Composer, and npm commands work without any specific IDE or AI assistant). For all intended system workflows, terminology, formal-record boundaries, task ownership, and approval gates, [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) and [**`AGENTS.md`**](AGENTS.md) take precedence.
+
 === foundation rules ===
 
 # Laravel Boost Guidelines

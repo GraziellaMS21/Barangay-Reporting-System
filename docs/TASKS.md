@@ -1,49 +1,64 @@
 # Implementation Roadmap & Pending Tasks
 
-Active, outcome-driven tasks for **Barangay-Reporting-System-1**.
+Active, outcome-driven roadmap governed by [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`2026-11-28`).
+
+> [!IMPORTANT]
+> **Authoritative Roadmap Rules**:
+> - Preserve the `TR1–TR9` task structure, identifiers, dependencies, and approval gates in [`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md).
+> - Preserve the continuous 4-member allocation (`Member 1: TR3`, `Member 2: TR4–TR5`, `Member 3: TR6–TR7`, `Member 4: TR8–TR9`).
+> - Do **not** describe `TR3` as complete until its redo exit criteria (`TR3.1-R1` through `TR3.8-R1`) are formally accepted by the user, and do **not** advance dependent `TR4` implementation past `TR3` approval.
 
 ---
 
-## 1. Summary of Completed Milestones
+## 1. Summary of Completed Baseline Milestones
 
-All foundation and core functional modules have been implemented and verified on the `dev` integration branch (337 tests, 2,253 assertions, 0 failures, 100% green; expanded from the earlier 288-test baseline following voice intake integration):
+Foundation and pre-`TR3` baseline modules integrated on `dev`:
 
-- [x] **Tasks 1–6: Core Lifecycle & Phase 0 Foundation**: Canonical 12 report statuses, `no_action` with mandatory reason codes, `ReportStatusService::canTransition()`, recovery transitions (`merged -> under_review`), 22 foundation tables, and core services.
-- [x] **Phase 0.5: Foundation Alignment**: Schema alignment for Katarungang Pambarangay cases (working days engine via `App\Support\WorkingDays`, CFA numbering, blotter record type, and 3-day referral follow-up).
-- [x] **WS1: Setup, Fiscal Years & Settings**: 5-step onboarding wizard (`/setup`: Verification, Admin Account, Barangay Profile, Fiscal Year, Personnel & Review) provisioning the initial Administrator; fiscal year lifecycle (`active`, `closed`, `locked`), numbering configuration (`{MM}` token), calendar holidays, automated backups (`app:backup`), and multi-year global search. Note that staff accounts and permission presets are currently assigned post-setup via `/admin/users`.
-- [x] **WS2: People, Access & Reports Center**: Official personnel directory, positions, signatory matrix (`SignatoryResolver`), 21 permission slugs (in `RequiredDataSeeder.php`), 4 presets (`staff_full`: 18, `case_encoder`: 5, `reports_analyst`: 3, `case_reviewer`: 5 in `config/permission_presets.php`), and official DILG compliance reports (`/admin/reports-center`).
-- [x] **WS3: Case Intake & Parties**: Direct dispute docketing (`record_type`: blotter vs complaint), party directory, residency verification, duplicate party warnings, and party merge (`/admin/parties/{id}/merge`).
-- [x] **WS4: Summons, Hearings & Deadlines**: Sequential summons tracking, working-day statutory deadlines (15-day mediation + 15-day conciliation), hearings scheduler, amicable settlement recording, and CFA printables.
-- [x] **WS5: Agency Portal & Referrals**: Partner agency self-registration, admin verification, isolated Agency Portal (`/agency/referrals`), referral case attachments on private storage, and 3-day follow-up tracking.
-- [x] **WS6 (Stretch): Legacy File Import**: Ingestion wizard for historical records (last 4 years) from CSV/Excel without AI, interactive column mapping, chunked commit, and batch rollback (`/admin/imports`).
-- [x] **Users, Roles, Positions & Seeders Rework**: Canonical access tiers (`admin`, `staff`, `agency` via `App\Support\UserRole`), `User::position()` relation via `Personnel`, production reference data isolation (`RequiredDataSeeder` with 0 users/reports), and clean demo dataset (`DemoDataSeeder`).
-
----
-
-## 2. Active Roadmap by Continuous Member Allocation
-
-Per `docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md` § 3.2, implementation and verification work is divided into four continuous ranges:
-
-### Member 1: TR3 — Staff Intake & Classification (REDO COMPLETED ✅)
-- **Scope**: TR3.1-R0 through TR3.8-R1. Reopen, re-audit, correct, and fully re-verify Staff Intake and Classification.
-- **Status**:
-  - `TR3.1-R1`: Re-audit complete across route, controller, view, service, and test maps.
-  - `TR3.8-R1`: Full regression verification completed. Fixed `DuplicateReviewInterfaceTest.php` caveats (pending counts, similarity indicator, candidate timestamps, emergency merge warnings).
-  - **Verification**: **138 tests passed, 887 assertions, 0 failures, 100% green**.
-  - **Exit Gate**: Ready for user review and approval to unlock Member 2 downstream TR4 reconciliation.
-
-### Member 2: TR4–TR5 — Concern Management & Formal Records (Gated on TR3 Approval)
-- **Scope**: Reconcile existing TR4.1/TR4.2 work, complete TR4.3–TR4.7 Concern Management, audit TR5.1, then complete TR5.2–TR5.9 (Blotter, Complaint, and Barangay Cases).
-
-### Member 3: TR6–TR7 — System Administration & Agency Workflow
-- **Scope**: TR6.1–TR6.8 (Office settings, permissions, GIS data integration), TR7.1–TR7.7 (Agency accounts, referrals, attachments).
-
-### Member 4: TR8–TR9 — Monitoring, Reports & Full-System Verification
-- **Scope**: TR8.1–TR8.8 (DILG compliance metrics, dashboards), TR9.1–TR9.9 (End-to-end integration, UAT, and deployment readiness).
+- [x] **TR1 — System Stabilization & Queue Reliability**: Complete (`ProcessNewReport` queued via `ShouldQueue`, duplicate-suggestion unique index, notification after-commit reliability).
+- [x] **TR2 — Resident-Side Concern Intake, Pre-Submission AI & Provisional GIS (`TR2.1–TR2.6`)**: Prototype complete (`Report a Concern` resident wording, `POST /report/analyze-concern`, `BoundaryService` Point-in-Polygon engine, `POST /api/detect-location`, `GET /api/purok-boundaries`, provisional `calarian_simplified.geojson` and simulated `mock-purok-1`–`7` boundaries). **Official Barangay Calarian and Purok GIS boundaries remain pending external barangay data.** *(Note: `TR2` is resident-side only; staff geographic verification belongs to `TR3.4`).*
+- [x] **Tasks 1–6 & Phase 0 / 0.5 Foundation**: Canonical 12 concern statuses, `no_action` with mandatory reason codes, `ReportStatusService::canTransition()`, recovery transitions (`merged -> under_review`), foundation schema, and working-days engine (`App\Support\WorkingDays`).
+- [x] **WS1: Setup, Fiscal Years & Settings**: 5-step onboarding wizard (`/setup`), fiscal year lifecycle (`active`, `closed`, `locked`), numbering configuration (`{MM}` token), calendar holidays, automated backups (`app:backup`), and multi-year global search.
+- [x] **WS2: People, Access & Reports Center**: Personnel directory, positions, signatory matrix (`SignatoryResolver`), 22 permission slugs in `RequiredDataSeeder.php`, 6 presets in `config/permission_presets.php` (`staff_full`: 19, `case_encoder`: 5, `reports_analyst`: 3, `case_reviewer`: 5, `vaw_focal`: 5, `minor_kagawad`: 3), and DILG compliance reports (`/admin/reports-center`).
+- [x] **WS3 & WS4 (Legacy Case Baseline)**: Initial `cases` (`record_type`: blotter vs complaint) + `complaint_intakes` implementation, party directory, sequential summons, hearings, settlements, and CFA printables. *(Subject to `TR5.1 [AUDIT FIRST]` and 3-record reconciliation in `TR5`).*
+- [x] **WS5: Agency Portal & Referrals Baseline**: Partner agency self-registration, admin verification, isolated Agency Portal (`/agency/referrals`), referral attachments, and 3-day follow-up tracking. *(Subject to `TR7.1 [AUDIT FIRST]`).*
+- [x] **WS6 (Stretch): Legacy File Import**: Historical Excel/CSV import wizard (`/admin/imports`) without AI/OCR, with preview and batch rollback.
+- [x] **WS7: Voice Reporting Prototype**: Record-and-transcribe intake for residents and hotline desk officers without telephony (`Decisions 77–80`).
+- [x] **Users, Roles, Positions & Seeders Rework**: Canonical access tiers (`admin`, `staff`, `agency` via `App\Support\UserRole`), `User::position()` via `Personnel`, `RequiredDataSeeder` reference isolation, and `DemoDataSeeder`.
 
 ---
 
-## 3. Supplementary Active Tasks
+## 2. Active `TR3–TR9` Roadmap by Continuous Member Allocation
+
+Per [`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) § 3.2, active implementation and verification are assigned across four continuous ranges:
+
+### Member 1: `TR3` — Staff Intake & Classification (**REOPENED — Redo Merged to `dev`, Pending User Acceptance**)
+- **Scope**: `TR3.1-R1` through `TR3.8-R1` (reopen, re-audit, correct confirmed gaps, and re-verify **Concern Intake**: staff triage, AI override reason logging, `TR3.4` staff geographic/jurisdiction verification, `TR3.5` reporter/incident verification, duplicate-review & emergency safeguards, and initial disposition).
+- **Current Position**:
+  - `TR3.1-R1` is the immediate implementation-roadmap task in the Master Specification; Member 1 merged redo changes and recorded a 15-file regression report (`138 tests, 887 assertions`) in `PR #11` (`29b038d`).
+  - **Approval Gate**: `TR3` remains **REOPENED / Pending User Acceptance** until the user formally accepts the `TR3` redo exit criteria (`TR3.8-R1`). Do not revert to `TR3.1-R0` or mark `TR3` complete prematurely.
+
+### Member 2: `TR4–TR5` — Concern Management & Formal Records (**`TR4` Gated on `TR3` Redo Acceptance; `TR5` Gated on `TR5.1 [AUDIT FIRST]`**)
+- **`TR4` — Concern Management (`TR4.1–TR4.7`)**:
+  - Do not advance dependent `TR4` implementation beyond preservation, read-only review, or safe preparation until the user approves the `TR3` redo exit report.
+  - Preserve existing `TR4.1` and `TR4.2` (`ReportAssignmentService`, `reports.assign`, `WorkloadService`) work and reconcile after `TR3` approval, then complete `TR4.3–TR4.7` (operational handling, progress updates, resolution proof, barangay-verified closure, reopening, and separation from **Concern Intake**).
+- **`TR5` — Complaint, Blotter, and Barangay Case Management (`TR5.1–TR5.9`)**:
+  - Execute **`TR5.1 [AUDIT FIRST]`** first against existing `cases`, `complaint_intakes`, `parties`, and conversion routes before proposing schema/code changes.
+  - Keep **Blotter Entry**, **Complaint**, and **Barangay Case** explicit as three distinct official records across `TR5.2–TR5.9` (no automatic creation from a concern; Complaint accepted before Barangay Case creation; `[CONFIRM WITH BARANGAY]` legal rules kept explicit; AI strictly advisory).
+
+### Member 3: `TR6–TR7` — System Administration & Agency Workflow
+- **`TR6` (`TR6.1–TR6.8`)**: Categories, offices/routing eligibility, permissions/roles, GIS boundary administration (official Barangay Calarian & Purok GeoJSON import when available), numbering, fiscal years, and settings confirmation register.
+- **`TR7` (`TR7.1–TR7.7`)**: Execute **`TR7.1 [AUDIT FIRST]`** on existing referral & agency portal behavior first, then complete agency account governance, referral handoff/attachments, follow-up tracking, and verification that agency closure never bypasses barangay-verified concern resolution.
+
+### Member 4: `TR8–TR9` — Monitoring, Reports & Full-System Verification
+- **`TR8` (`TR8.1–TR8.8`)**: Dashboards, KPI accuracy, hotspot/spatial analytics, DILG/KP statutory reports, exports, and audit logs.
+- **`TR9` (`TR9.1–TR9.9`)**: Coordinate end-to-end cross-module verification, privacy/security audit, responsive UI checks, UAT runbook, and deployment readiness (without taking ownership of fixing defects inside Members 1–3 modules).
+
+---
+
+## 3. Historical Pre-Consolidation Backlog (`Tasks 1–14` — Reconciled Against `TR1–TR9`)
+
+> [!NOTE]
+> **Historical Context (`2026-11-19` to `2026-11-25`)**: Items below are preserved as historical implementation history from before the `2026-11-28` Master Specification consolidation. Where any item below conflicts with [`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md)—specifically **Task 8** (resident label is now **Report a Concern**, and the upfront VAWC screening gate was superseded by Decisions 85/92), **Task 9** ("two numbers, one record" is superseded by `TR5`'s three distinct records: Blotter Entry, Complaint, and Barangay Case), and **Task 12** ("Community reports" / "Cases & Blotter" renames are superseded by **Concern Intake**, **Concern Management**, and distinct formal-record navigation)—the **Master Specification governs**. Remaining valid engineering items map into `TR3–TR9` (`Task 6` & `Task 13` & `Task 14` -> `TR5`/`TR6`/`TR8`; `Task 1` release merge -> `TR9`).
 
 ### Task 1: Merge `dev` Branch into `main` (Release PR)
 - **Goal**: Bring `main` (currently at Phase 0/WS1) up to parity with `dev` which contains WS1 through WS6, WS7, and the Users/Roles rework.
@@ -71,10 +86,10 @@ Per `docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md` § 3.2, implementation and 
   - **Unselected Defaults**: Ensure situational toggles under "More details" (`is_ongoing`, `is_recurring`) default to unset (`""`), preventing pre-selected "No" answers from unintentionally depressing priority scores.
   - **Observable Guidance**: Tailor situational placeholders per category (e.g. Streetlight: *"Which pole or nearest landmark is unlit?"*).
 
-### Task 5: Academic Thesis Documentation Alignment
+### Task 5: Academic Thesis Documentation Alignment *(Historical / Branch-Specific)*
 - **Goal**: Sync physical capstone deliverables with the revised software architecture.
 - **Scope**:
-  - Apply the requirement updates specified in [**`docs/ACADEMIC_DOCS_UPDATE.md`**](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/ACADEMIC_DOCS_UPDATE.md) to the Requirements Blueprint (PDF) and Project Proposal (Word).
+  - Apply the requirement updates specified in `docs/ACADEMIC_DOCS_UPDATE.md` `(on feature/resident-portal-and-complaints; not yet on dev)` to the Requirements Blueprint (PDF) and Project Proposal (Word).
   - Once verified against the academic submissions, delete `docs/ACADEMIC_DOCS_UPDATE.md`.
 
 ### Task 6: Official Physical Forms & Templates Ingestion (3C Partial)
@@ -130,7 +145,7 @@ Per `docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md` § 3.2, implementation and 
     - [x] End-to-end `needs_verification` flow: prominent amber banner, audio player preview, verification form (`POST /admin/reports/{report}/audio/verify`), unverified draft tag, client-side route button disabling, and server-side transition blocking.
     - [x] Verification action: staff verify audio, update report description, log audit trail, clear unverified draft status, and unblock forward routing.
     - [x] Clean data exports: CSV exports (`/admin/reports/export`, `/admin/cases/export/csv`) and printable tracking slips emit empty strings (`""`) for unstated/missing fields and never output UI placeholder "Not provided".
-    - [x] Accuracy-test checklist and benchmark evaluation protocol documented in `docs/ACADEMIC_DOCS_UPDATE.md` for Chapter 6 academic evidence.
+    - [x] Accuracy-test checklist and benchmark evaluation protocol documented in `docs/ACADEMIC_DOCS_UPDATE.md` `(on feature/resident-portal-and-complaints; not yet on dev)` for Chapter 6 academic evidence.
     - [x] Comprehensive test suite: `tests/Feature/Voice/VoiceReviewAndVerificationTest.php` (7 tests, all passing).
     - [x] Full test suite and Pint linting verification.
 

@@ -82,7 +82,7 @@ The application is structured into **two distinct operational modules joined by 
 +---------------------------------------------------------------------------------------------------+
 |                               Shared Administration & Governance                                  |
 | - 5-Step Setup Wizard  - Fiscal Year Scoping & Immutability  - Personnel & Signatory Directory    |
-| - 21 Granular Permissions & 4 Presets  - Partner Agency Portal  - DILG Reports  - Daily Backups   |
+| - 22 Granular Permissions & 6 Presets  - Partner Agency Portal  - DILG Reports  - Daily Backups   |
 +---------------------------------------------------------------------------------------------------+
 ```
 
@@ -272,7 +272,7 @@ The table below contrasts the **canonical target transitions** (`[APPROVED DESIG
      - Validation permits `'note'` to be `nullable` (defaults to `'Case closed manually by staff after confirmation period.'`); no 10-character minimum is enforced.
      - No proof-photo check is enforced by `closeManually`.
      - The transition is logged via `ReportStatusService` to `status_logs`, **not** `audit_logs`.
-     - Separately, `ReferralService::close` transitions `referred -> resolved` directly when an external referral closes with outcome `'resolved'`, and `Agency\ReferralController@update` closes the `Referral` record without transitioning the `Report`.
+     - Separately, `ReferralService::close` transitions `referred -> in_progress` for barangay verification and proof when an external referral closes with outcome `'resolved'` (guarded by `canTransition()`). `Agency\ReferralController@update` delegates closure entirely to `ReferralService::close()`; the controller itself does not independently transition the `Report`. [IMPLEMENTED — supersedes direct `referred -> resolved` bypass]
      - In `Admin\ReportController@proposeResolution`, `photo` and `proof_photos` are `nullable`, so entering `awaiting_confirmation` does not currently guarantee uploaded proof photos (`storeProofPhotos` enforces `min:1` separately).
    - *Approved Target Design (`[APPROVED DESIGN]`)*:
      - All remediation-based closures—including completed external referrals (`referred -> in_progress -> awaiting_confirmation -> resolved`) and manual administrative closures—must follow the canonical `awaiting_confirmation -> resolved` pathway. Operational exits such as `no_action` remain separate and must follow their applicable reason-code and authorization rules.

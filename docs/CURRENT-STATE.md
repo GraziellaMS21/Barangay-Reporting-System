@@ -214,6 +214,18 @@ The items in Sections 2a through 5 below record historical Phase 9–12 mileston
 | **Concern-to-Formal-Record Handoff** | `CaseController@convertFromReport` redirects to `admin.cases.create?source_report_id={id}`; `ReportStatus` includes `no_action` reason `converted_to_case`. | Endorse concern to **Blotter Intake** or **Complaint Intake** (`Flow S6`) with explicit cross-record links; never auto-create a formal record or treat endorsed concerns as ordinary resolved reports. | `TR5.1 [AUDIT FIRST]` / `TR5.6` |
 | **Official GIS Boundaries** | Uses provisional `resources/gis/calarian_simplified.geojson` (`psgc_status: fuzzy`) and 7 simulated `mock-purok-*` polygons in `local`/`testing`. | Replace provisional polygons with verified official Barangay Calarian and Purok boundaries once provided by the barangay. | External GIS dependency (`TR2` / `TR6.3`) |
 
+### Verification notes from the adoption session (not the TR6.1 audit deliverable; TR6.1 has not been started)
+
+> [!NOTE]
+> The following items were verified during the Member 3 Step 2–4 adoption session on `feature/member-3/tr6-tr7-system-administration-agency-workflow` (HEAD `6598f66`). This is not a TR6.1 audit deliverable. The TR6.1 audit (`[AUDIT FIRST]` gate) has not been started.
+
+- **Permission slugs (Confirmed, commit `6598f66`):** 22 permission slugs confirmed in `RequiredDataSeeder.php` L33–L54 (`$permissions` array).
+- **Role presets (Confirmed, commit `6598f66`):** 6 presets confirmed in `config/permission_presets.php`: `staff_full` (19 permissions), `case_encoder` (5), `reports_analyst` (3), `case_reviewer` (5), `vaw_focal` (5, identical slugs to `case_reviewer`), `minor_kagawad` (3).
+- **Referral follow-up interval (Confirmed, commit `6598f66`):** `config/reports.php` L16: `'follow_up_days' => 3`. Decision 67 (C5, `2026-11-22`, `docs/DECISIONS.md` L251–255) records the deliberate change from 7 to 3 days.
+- **Referral transition (Confirmed, commit `6598f66`):** `ReferralService::close()` transitions parent concern `referred -> in_progress` when `outcome === 'resolved'` (guarded by `canTransition()`). `Agency\ReferralController@update` L146 delegates to `ReferralService::close()`; the controller does not independently transition the `Report`. Consistent with the description in `CURRENT-STATE.md` TR3.6 (L184), which states that the closure delegates to `ReferralService::close()` and transitions the concern to `in_progress`.
+- **Agency role and `office_id` (Confirmed, commit `6598f66`):** `'agency'` defined as `UserRole::AGENCY` constant at `app/Support/UserRole.php` L11. `users.office_id` added as a nullable FK to `offices` at `database/migrations/2026_11_22_000101_update_users_table_for_phase0.php` L15.
+- **AI/PII — open TR6.1 audit item (Partially confirmed):** `GeminiService.php` L155–171 (read this session): sends `$report->description` and category `answers` to the Gemini API in the report triage path; no sanitization confirmed in the read range. `VoiceAnalyzeService::analyze()` sends audio bytes at `VoiceAnalyzeService.php` L127; other call sites not reviewed (`VoiceAnalyzeService.php` L200–553 unread). `GeminiService.php` beyond L171 unread. This is listed as an open finding for the TR6.1 audit, not a conclusion.
+
 ---
 
 ## 8. Documentation Reconciliation Changelog
@@ -221,3 +233,10 @@ The items in Sections 2a through 5 below record historical Phase 9–12 mileston
 - **`2026-11-28` (Master Specification Adoption & Reconciliation)**:
   - Established [`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) as the authoritative master specification across root and `docs/` files while keeping instructions tool-independent.
   - Corrected `TR2.5` vs `TR3.4` geographic verification attribution, restored `TR3` roadmap status to **Reopened — Pending User Acceptance**, repaired control-character corruption in the `TR4.2` section above, annotated branch-only onboarding docs, and recorded verified code-vs-spec formal-record and navigation discrepancies without modifying application code.
+
+- **`2026-11-28` (TR6–TR7 Step 4 Documentation Reconciliation — Member 3, branch `feature/member-3/tr6-tr7-system-administration-agency-workflow`, HEAD `6598f66`)**:
+  - `docs/PROJECT.md`: Corrected stale `ReferralService::close transitions referred -> resolved` (L275) to `referred -> in_progress [IMPLEMENTED]` with `canTransition()` guard note. Updated `21 Granular Permissions & 4 Presets` (L85) to `22 Granular Permissions & 6 Presets`. Evidence: `ReferralService.php` L229–238; `RequiredDataSeeder.php` L33–L54; `config/permission_presets.php`.
+  - `docs/TEAM_WORKSTREAMS.md`: Annotated `21 built slugs` (L207) as `(historical; currently 22)` and preset list as `(historical list of 4; currently 6 presets, adding vaw_focal and minor_kagawad)`. Removed stale per-preset permission counts.
+  - `docs/DECISIONS.md`: Added `[!NOTE]` block after the 2026-11-18 summary table annotating two superseded items: follow-up default (7 → 3 days per Decision 67, `docs/DECISIONS.md` L251–255) and "agencies have no accounts" (superseded; evidence: `app/Support/UserRole.php` L11, `database/migrations/2026_11_22_000101_update_users_table_for_phase0.php` L15).
+  - `docs/CURRENT-STATE.md`: Added adoption-session verification notes to § 7 (not a TR6.1 audit deliverable; TR6.1 has not been started).
+  - No application code, migrations, seeders, config, or the master specification were modified.

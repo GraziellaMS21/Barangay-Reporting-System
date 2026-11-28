@@ -1,8 +1,8 @@
 # UI/UX Specification: Barangay Reporting & Case Management System
 
-> **Application**: Barangay-Reporting-System-1 (Barangay Calarian, Zamboanga City)  
+> **Application**: Barangay Problem Reporting and Management System (Barangay Calarian, Zamboanga City)  
 > **Target Stack**: Laravel 13, Blade Templates, Tailwind CSS v4, FontAwesome Free 7  
-> **Status**: Authoritative UI/UX Design Specification for Workstreams WS1 through WS5  
+> **Status**: Companion UI/UX Design Specification (originally authored for `WS1–WS6`; subordinated on workflow boundaries and terminology to [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md))  
 > **Core Mandate**: "The AI suggests, the rules route, the officials decide." Consistent layout, predictable button placement, and accessible tabular density across all modules.
 
 ---
@@ -16,7 +16,7 @@ This document is the single layout, visual, and interaction standard for the 5-p
 2. **Button Hierarchy**: Primary action buttons are **always the rightmost** control. Secondary, outline, and ghost buttons sit to the left of the primary action. Destructive actions sit isolated or in a "More" dropdown.
 3. **Column Width Sums**: Table column widths are calibrated for visual weight and **must total exactly 100%**.
 4. **Documentation Only**: This document guides front-end view authoring; do not alter existing resident-facing pages (`resources/views/resident/*`), which are preserved under the "existing, keep" policy.
-5. **Precedence**: This specification governs visual representation. Status transition logic, permission checks, and database state constraints remain governed by [`docs/WORKFLOW.md`](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/WORKFLOW.md), [`docs/API.md`](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/API.md), and [`docs/CONVENTIONS.md`](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/CONVENTIONS.md).
+5. **Precedence**: This specification governs visual patterns, tokens, and responsive density. Intended workflows, terminology (**Report a Concern**, **Concern Intake [`TR3`]**, **Concern Management [`TR4`]**, and three distinct formal records: **Blotter Entry**, **Complaint**, and **Barangay Case [`TR5`]**), status transitions, and permission checks are governed by [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md), [`docs/WORKFLOW.md`](WORKFLOW.md), [`docs/API.md`](API.md), and [`docs/CONVENTIONS.md`](CONVENTIONS.md).
 
 ---
 
@@ -929,7 +929,7 @@ Used for: Official Summons, Case Endorsements, Referral Letters, Amicable Settle
   | Narrative / Relief | 18% | Left | Truncated 5Ws snippet and relief requested. |
   | Actions | 15% | Right | Primary "Docket this" button + Secondary "Redirect/Reject" dropdown. |
   *(Columns sum: 12 + 20 + 20 + 15 + 18 + 15 = 100%)*
-- **Action Modal**: "Redirect / Reject" opens modal requiring standard outcome reason and mandatory written explanation. "Docket this" opens prefilled WS3 case intake form (`admin.cases.create`).
+- **Action Modal**: "Redirect / Reject" opens modal requiring standard outcome reason and mandatory written explanation. *(Legacy WS3 Baseline vs. `TR5` Target: in current `dev` code, `"Docket this"` creates a `BarangayCase` directly in `cases`; under `BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md` `TR5` — gated on `TR5.1 [AUDIT FIRST]` — **Blotter Entry**, **Complaint**, and **Barangay Case** are distinct official records, and a Complaint undergoes intake and acceptance before endorsement to a Barangay Case).*
 
 ---
 
@@ -1289,32 +1289,33 @@ Used for: Official Summons, Case Endorsements, Referral Letters, Amicable Settle
 - **ID & Route**: `SHR-P02` | `403` & `404` views | **Pattern D Variant** | **Owner: WS1 / Shared**
 - **Layout**: Centered card, width 480 px, status code illustration, brief plain-language explanation, **PRIMARY "Return to Dashboard" button**.
 
-#### 4.42 Resident Entry Screen & Community Problem Form
+#### 4.42 Resident Entry Screen & Report a Concern Form (`Flow R1` / `Flow R2`)
 - **ID & Routes**:
-  - `GET /` (`reports.create`): Resident entry portal & community problem form.
-  - `GET /track/{tracking_code}` (`reports.track`): Resident public tracking & verification timeline.
-  - `GET /map` (`reports.map`): Public incident transparency map.
-- **Entry Screen Architecture (Three Buttons, [DECIDED, D2])**:
-  Before opening any form, the entry view presents three prominent, touch-friendly action cards:
+  - `GET /` (`home`) & `GET /report` (`reports.create`): Resident entry portal & **Report a Concern** form (internal route/table/model identifiers remain `reports.*` / `Report`).
+  - `GET /track/{tracking_code}` (`track.show`): Resident public tracking & verification timeline.
+  - `GET /map` (`map.index`): Public concern transparency map.
+- **Entry Screen Architecture (`Flow R1`)**:
+  Before opening any form, the entry view presents prominent, touch-friendly action cards:
   ```text
   +-------------------------------------------------------------+
   |                   BARANGAY CALARIAN                         |
-  |             Citizen Service & Incident Portal               |
+  |             Citizen Service & Concern Portal                |
   +-------------------------------------------------------------+
   | [!] EMERGENCY (911 & Barangay Hotlines)                     |
   |     Life-safety emergencies, active crimes, urgent rescue   |
   +-------------------------------------------------------------+
-  | [*] REPORT A COMMUNITY PROBLEM                              |
-  |     Potholes, broken streetlights, floods, garbage, drainage|
+  | [*] REPORT A CONCERN                                        |
+  |     Community problems (drainage, lights, garbage) &        |
+  |     localized incidents                                     |
   +-------------------------------------------------------------+
   | [i] FILE A COMPLAINT                                        |
   |     Disputes with neighbors, unpaid debt, property, injury  |
   +-------------------------------------------------------------+
   ```
   - **Emergency Button**: Uses high-visibility `--red` accent (`bg-red-600 text-white hover:bg-red-700`). Triggers immediate hotline overlay and tanod dispatch guidance.
-  - **Report a Community Problem**: Reveals the single-card community problem report form.
+  - **Report a Concern**: Navigates to `/report` for community problems and localized incidents (includes optional Step 1 advisory `Analyze Concern` assistance and provisional GIS map detection).
   - **File a Complaint**: Navigates to the resident complaint intake form (`GET /complaint`).
-  - *No "File a Blotter" button* ([DECIDED, D2]): Complaints automatically create the blotter entry behind them.
+  - *No public "File a Blotter" button*: Residents do not self-file official Blotter Entries online; Blotter Entry, Complaint, and Barangay Case are distinct staff-governed official records (`TR5`).
 - **Community Problem Form Safeguards**:
   - **Wrong-Door Notice Banner ([DECIDED, D6])**: Non-blocking gold info banner at top of form:
     *"Is this a conflict with a specific person, like a neighbor, a debt, or an injury? File a Complaint instead, or visit the barangay hall."*
@@ -1356,7 +1357,7 @@ Used for: Official Summons, Case Endorsements, Referral Letters, Amicable Settle
 | `<x-ui.page-header>` | `title`, `subtitle`, `badge` | Default | Standard | Always placed at top of content area; slots hold breadcrumbs and header action buttons. |
 | `<x-ui.card>` | `padding` (`p-6` default), `title` | Default | Standard | Universal white surface container; do not nest cards unless creating person tags or code blocks. |
 | `<x-ui.button>` | `variant`, `size`, `href`, `disabled`, `type` | `primary`, `secondary`, `outline`, `danger`, `ghost`, `amber` / `sm`, `md`, `lg` | Default, hover, active, focus, disabled, loading (spinner) | Primary is always rightmost; destructive operations use `danger` or red-outline. |
-| `<x-ui.badge>` | `variant`, `dot`, `size` | `success`, `info`, `warning`, `danger`, `slate`, `amber` | Static | Color tokens reference [`docs/CONVENTIONS.md`](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/CONVENTIONS.md) Section 4.2. Always pair with text. |
+| `<x-ui.badge>` | `variant`, `dot`, `size` | `success`, `info`, `warning`, `danger`, `slate`, `amber` | Static | Color tokens reference [`docs/CONVENTIONS.md`](CONVENTIONS.md) Section 2. Always pair with text. |
 | `<x-ui.table>` | `headers` (array), `empty` (string) | Default | Default, empty state, hover row | Responsive wrapper with horizontal scroll card containment. First column sticky on mobile. |
 | `<x-ui.form-field>` | `label`, `name`, `required`, `hint`, `error` | Default | Default, focused, valid, invalid (red outline) | Encapsulates accessible label, required asterisk, input slot, helper text, and error span. |
 | `<x-ui.modal>` | `id`, `title`, `size` (`sm`, `md`, `lg`) | Small (480 px), Medium (640 px), Large (800 px) | Open, closed | Native dialog or plain JS backdrop; traps focus; auto-focuses first input; closes on Esc. |
@@ -1376,7 +1377,7 @@ Used for: Official Summons, Case Endorsements, Referral Letters, Amicable Settle
 | `<x-voice.recorder>` *(Planned)* | `maxDuration`, `audioToken`, `fallback` | Compact (resident), Full (desk officer) | Idle, requesting, recording, preview, transcribing, uncertain, error | Voice recording component using MediaRecorder API with audio file upload fallback and Turbo lifecycle cleanup. |
 
 > [!NOTE]
-> **Badge Color Matrix**: All status pill variants reference the authoritative status-to-token mappings in [`docs/CONVENTIONS.md`](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/CONVENTIONS.md) Section 4.2.
+> **Badge Color Matrix**: All status pill variants reference the authoritative status-to-token mappings in [`docs/CONVENTIONS.md`](CONVENTIONS.md) Section 2.
 
 ---
 
@@ -1413,11 +1414,11 @@ This section highlights intentional differences between the existing application
 | **Topbar Header** | Header combines page title and action buttons inside topbar. | Standardizes topbar for global tools (search, year switcher, account menu); page title moves to `<x-ui.page-header>`. | Prevents header clipping when long titles collide with header action clusters. |
 | **Case Show Skeleton** | Case detail view was generated as a bare tab placeholder in Step 6. | Formalized into Pattern C with a 2/3 main column and 1/3 side column (Deadline Panel & Confidentiality cards). | Provides immediate visual context and progress tracking for Katarungang Pambarangay conciliation. |
 
-### Planned Page and Navigation Label Renames ([DECIDED, D1])
-To better match municipal operational vocabulary, page titles and navigation labels will be renamed as a presentation-only update (Task 12). Underlying route paths, controller names, database tables, and permission slugs remain unchanged:
+### Historical Task 12 Navigation Renames vs. Master Specification Terminology (`2026-11-28`)
+`config/navigation.php` currently contains the legacy Task 12 / Decision 89 labels below (`"Community reports"`, `"Cases & Blotter"`). Under [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md), resident-facing wording is **Report a Concern**, staff concern workflows distinguish **Concern Intake (`TR3`)** from **Concern Management (`TR4`)**, and formal records distinguish **Blotter**, **Complaints**, and **Barangay Cases (`TR5`)**, while keeping underlying route paths, controller names, database tables, and permission slugs unchanged:
 
-| Current Label | Planned Renamed Label | Context / Affected Blade Views | Underlying Route / Permission Slug (Unchanged) |
+| Legacy Label | Current `dev` Label (`Task 12`) | Target Master Spec Terminology (`TR2–TR5`) | Underlying Route / Permission Slug (Unchanged) |
 | :--- | :--- | :--- | :--- |
-| **Report Queue** | **Community reports** | `<x-layout.sidebar>`, `<x-ui.page-header>`, breadcrumbs on `/admin/reports` | Route `admin.reports.*`, slug `reports.view` |
-| **Barangay Cases** | **Cases & Blotter** | `<x-layout.sidebar>`, `<x-ui.page-header>`, breadcrumbs on `/admin/cases` | Route `admin.cases.*`, slug `cases.view` |
-| **Incident Reports** (Public) | **Community Problems** | Public entry buttons (`/`), public tracking header | Routes `reports.create`, `reports.track` |
+| **Report Queue** | **Community reports** | **Concern Intake (`TR3`) / Concern Management (`TR4`)** | Route `admin.reports.*`, slug `reports.view` |
+| **Barangay Cases** | **Cases & Blotter** | **Blotter / Complaints / Barangay Cases** (3 distinct records in `TR5`) | Route `admin.cases.*` (subject to `TR5.1 [AUDIT FIRST]`), slug `cases.view` |
+| **Incident Reports** (Public) | **Report a Concern** (updated in `TR2.1`) | **Report a Concern** | Routes `reports.create`, `track.show` |

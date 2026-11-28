@@ -1,5 +1,9 @@
 # Decisions
 
+> [!IMPORTANT]
+> **Historical Decision Log & Master Specification Precedence (`2026-11-28`)**:
+> Entries below (Decisions 1–94) are preserved as an immutable chronological record of implementation history. Intended system workflows, terminology (**Report a Concern**, **Concern Intake [TR3]**, **Concern Management [TR4]**), formal-record separation (**Blotter Entry**, **Complaint**, and **Barangay Case** as three distinct records in `TR5`), `TR1–TR9` roadmap gates, and 4-member ownership are governed by [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (see **Decision 95** at the end of this file). Where an earlier decision conflicts with the Master Specification, the earlier entry is retained as historical context and superseded for intended behavior.
+
 | Date | Decision |
 |------|----------|
 | 2026-11-16 | Phase 9 resident form redesigned to 4 steps; category_id required; preferred_contact derived from provided email/phone; emergency contacts filtered (no N/A/duplicate 911). |
@@ -42,7 +46,7 @@
 | 2026-11-18 | Card 3 (Route and assign) has two jurisdiction-based modes from routing_rules.within_authority: Mode A (within barangay: office, assignee, resident message, Confirm and route) and Mode B (beyond authority: external agency, editable referral letter, Prepare referral). | Staff see the rule's decision up front with a mode banner and jurisdiction note; override links switch modes. |
 | 2026-11-18 | Jurisdiction override audit logs only when the chosen mode differs from the routing rule (jurisdiction_mode_override in audit_logs plus a status log). | Override-only audit keeps logs meaningful. |
 | 2026-11-18 | Referrals are tracked by admin-logged updates with REF-YYYY-NNNN numbers, sent dates, follow-up dates (default sent_at + 7 days from settings), and statuses prepared/sent/acknowledged/action_taken/closed; agencies have no accounts. | Referral tracking runs inside the barangay office, not the agency. |
-| 2026-11-18 | Closing a referral as resolved transitions the report to resolved through ReportStatusService; declined/no_response keeps the report open for the next action; referred reports may be re-routed internally. | The report stays monitored by the barangay until someone acts. |
+| 2026-11-18 | Closing a referral as resolved transitions the report to resolved through ReportStatusService; declined/no_response keeps the report open for the next action; referred reports may be re-routed internally. *(Historical — superseded in code and Master Spec Flow S5 / `TR4.5` / `TR7.1`: `ReferralService::close()` now moves `referred -> in_progress` for barangay verification and proof rather than directly to `resolved`.)* | The report stays monitored by the barangay until someone acts. |
 | 2026-11-18 | Proof photos at Work/Resolve allow multiple images (max 5, 5 MB each, jpeg/png/webp) stored in report_proof_photos with thumbnail previews, per-file removal before submit, deletion of saved photos, and limits shared from config/reports.php between client and server. | One photo was not enough to document a fix; legacy single-column proofs are migrated and kept. |
 | 2026-11-18 | Referral updates carry visible_to_resident (default true); the resident tracking page shows only agency name, status, dates and visible notes, never staff names, emails or letter text, and emails the resident on send/update when an email exists. | Privacy-first per project.md; residents stay informed without exposing internals. |
 | 2026-11-18 | Unified destination directory on `offices` with additive columns (`description`, `default_assignee_id`, `is_active`) and `type` (`internal`/`external`); admin CRUD supports deactivation and blocks deleting offices linked to reports or referrals. | Reuses the single `offices` table without breaking existing FKs, routing rules, or REF numbers. |
@@ -232,10 +236,11 @@
 - **Decision**: Escalation requires selecting the requesting complainant. System shows a soft warning if 15 working days have not elapsed, but does not block. CFA printable resolves Pangkat Chairman signatory.
 
 ### Decision 65 (C3): Two Distinct Case Record Types: Blotter-Only vs Formal Complaint
-- **Status**: Accepted
+- **Status**: Historical (Superseded in Target Design by Decision 95 / `TR5`)
 - **Date**: 2026-11-22
 - **Context**: Walk-ins include both informational/record-only blotter entries and formal disputes requiring conciliation (Q18).
 - **Decision**: Add `cases.record_type` (`blotter` or `complaint`). Blotter entries stay at `filed` without summons, hearings, or deadlines, and can be converted to formal complaints.
+- **Superseding Note (`2026-11-28`)**: Under `BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md` (`Part 2-B` & `TR5`), **Blotter Entry**, **Complaint**, and **Barangay Case** are three distinct official records (gated on `TR5.1 [AUDIT FIRST]`).
 
 ### Decision 66 (C4): Case Docket Numbering Format `{MM}-{SEQ:3}-{YEAR}`
 - **Status**: Accepted
@@ -398,16 +403,17 @@
 - **Decision**: Keep the Report Queue (12 statuses) and Cases Docket (8 statuses) completely separated. Neither queue nor management screens will merge them. The existing Report-to-Case Conversion (§ 8.8 in WORKFLOW.md) serves as the explicit bridge when a community report turns out to be an interpersonal dispute.
 
 ### Decision 82: Resident Entry Screen Features Three Buttons, No Blotter Button
-- **Status**: Decided ([DECIDED, D2])
+- **Status**: Decided ([DECIDED, D2]; Wording Updated in Decision 95 / `TR2.1`)
 - **Date**: 2026-11-24
 - **Context**: Resident entry screen on `resident/create.blade` must guide citizens clearly between emergency assistance, community issues, and interpersonal disputes.
-- **Decision**: The resident create view displays three prominent action buttons: (1) Emergency (reuses existing path), (2) Report a Community Problem (opens existing single-card report form), and (3) File a Complaint (opens dispute intake form). There is NO separate "File a Blotter" button because the blotter entry serves as the underlying record for a complaint.
+- **Decision**: The resident create view displays three prominent action buttons: (1) Emergency (reuses existing path), (2) Report a Community Problem *(updated in `TR2.1` / Master Spec to **Report a Concern**, covering both community problems and incidents)*, and (3) File a Complaint (opens dispute intake form). There is NO separate "File a Blotter" button on the public resident portal.
 
 ### Decision 83: Complaint Intake Creates Blotter Entry as Logbook Reference (Two Numbers, One Record)
-- **Status**: Decided ([DECIDED, D3; PROPOSED, P4, P4a])
+- **Status**: Historical (Superseded in Target Design by Decision 95 / `TR5`)
 - **Date**: 2026-11-24
 - **Context**: Dispute filings in barangay practice generate both a blotter logbook entry and a formal conciliation complaint record.
 - **Decision**: A complaint intake creates a single case record holding both a Barangay Case Number and a Blotter Reference Number. Standalone blotter entries (walk-in, no dispute) get only a blotter number and remain at `filed`. Residents do not choose between blotter and complaint. Optional blotter series, page, and entry numbers may be recorded ([PROPOSED, P4]).
+- **Superseding Note (`2026-11-28`)**: Superseded for intended behavior by `BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md` (`Part 2-B` & `TR5`), which establishes **Blotter Entry**, **Complaint**, and **Barangay Case** as three distinct official records with separate identifiers, statuses, permissions, and audit trails (gated on `TR5.1 [AUDIT FIRST]`).
 
 ### Decision 84: Resident Complaint Intake as Pending Request Only (Human-in-the-Loop Docketing)
 - **Status**: Decided ([DECIDED, D4])
@@ -440,10 +446,11 @@
 - **Decision**: Record `failed_to_appear` and service outcome in hearing minutes. Respondent non-appearance bars connected counterclaims and leads to Pangkat constitution rather than an immediate CFA. Complainant non-appearance allows staff to dismiss with a mandatory note. Summons counts are informational only; at 15 working days with no settlement, the case displays "Ready for next step: endorse to Pangkat". The soft warning on `in_mediation` to `escalated` is extended to warn when the respondent never appeared.
 
 ### Decision 89: Planned Page Rename (Routes and Permissions Unchanged)
-- **Status**: Decided ([DECIDED, D1])
+- **Status**: Historical (Implemented in `config/navigation.php`; Superseded in Target Design by Decision 95)
 - **Date**: 2026-11-24
 - **Context**: User feedback suggests "Report Queue" is better understood as "Community reports", and "Barangay Cases" as "Cases & Blotter".
 - **Decision**: Plan page and navigation label renames for UI clarity. Underlying routes, controller names, database tables, and permission slugs (`reports.view`, `cases.view`, etc.) remain strictly unchanged.
+- **Superseding Note (`2026-11-28`)**: Under `BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`, staff workflows distinguish **Concern Intake (`TR3`)** from **Concern Management (`TR4`)**, and formal records distinguish **Blotter**, **Complaint**, and **Barangay Case (`TR5`)**, while still keeping internal `Report`/`reports`/`/report` identifiers unchanged.
 
 ### Decision 90: Wrong-Door Guidance Notice on Community Problem Form
 - **Status**: Decided ([DECIDED, D6])
@@ -474,3 +481,18 @@
 - **Date**: 2026-11-24
 - **Context**: Ensuring KP legal procedure and document signatories reflect Local Government Code provisions and Secretary confirmations.
 - **Decision**: Adopt the standard KP sequence: complaint & classification -> summons -> PB mediation -> Pangkat constitution -> conciliation -> settlement or CFA. All printable documents resolve signatories dynamically via `SignatoryResolver` (Punong Barangay for summons, notices, and referrals; Pangkat Chairman for CFA and conciliation notices; Secretary for blotter extract preparation).
+
+---
+
+## Master Specification Consolidation (2026-11-28)
+
+### Decision 95: Adoption of `BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md` as Authoritative Master Specification
+- **Status**: Accepted
+- **Date**: 2026-11-28
+- **Context**: Iterative phases (`Phase 0–12`, `WS1–WS7`, `TR1–TR4.2`) left discrepancies across root and `docs/` markdown files regarding source-of-truth precedence, workflow terminology, `TR3` redo status, formal-record modeling, GIS boundary status, and AI privacy wording.
+- **Decision**: Adopt [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) as the single authoritative specification for intended system behavior, terminology, task ownership, dependencies, and approval gates:
+  1. **Terminology & Identifiers**: Resident-facing intake uses **Report a Concern** (covering community problems and localized incidents); staff workflows separate **Concern Intake (`TR3`)** from **Concern Management (`TR4`)**; internal `Report` / `reports` / `/report` / `reports.*` identifiers remain unchanged.
+  2. **Three Distinct Formal Records (`TR5`)**: **Blotter Entry**, **Complaint**, and **Barangay Case** are three distinct official records with separate IDs, lifecycles, permissions, and audit trails (superseding Decisions 65 & 83 "two numbers, one record"). None is auto-created from a concern; a Complaint undergoes intake and acceptance before endorsement to a Barangay Case; schema/code changes are gated on **`TR5.1 [AUDIT FIRST]`**, and unconfirmed statutory/local rules retain **`[CONFIRM WITH BARANGAY]`**.
+  3. **Roadmap & 4-Member Continuous Allocation**: Preserve `TR1–TR9` (`Member 1: TR3`, `Member 2: TR4–TR5`, `Member 3: TR6–TR7`, `Member 4: TR8–TR9`). `TR2` is resident-side only; staff geographic verification is `TR3.4`; `TR3` (`TR3.1-R1`–`TR3.8-R1`) remains reopened until user acceptance; `TR4` is gated on `TR3` approval with `TR4.1`/`TR4.2` preserved for reconciliation.
+  4. **AI & Privacy Clarity**: Distinguish interactive Step 1 `POST /report/analyze-concern` from queued post-submission `ProcessNewReport` (`ShouldQueue`). Typed reporter contact details are never sent to Gemini; consented voice recordings (`Decisions 79–80`) send the audio clip once for transcription/form pre-fill, keep raw transcripts staff-only, place a sanitized PII-free description in the form, and never re-send spoken contact details downstream.
+  5. **Provisional vs. Official GIS & Tool Independence**: Clearly label `calarian_simplified.geojson` and `mock-purok-*` polygons as provisional/simulated pending official Barangay Calarian GIS data, convert legacy root `project.md` into a pointer stub, and keep repository instructions tool-independent.

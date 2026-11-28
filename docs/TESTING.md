@@ -1,6 +1,8 @@
 # Testing Strategy & Verification Guide
 
-Testing standards, CLI commands, test suite organization, and the client demonstration runbook for **Barangay-Reporting-System-1**.
+Testing standards, CLI commands, test suite organization, and the client demonstration runbook for **Barangay Problem Reporting and Management System**, aligned with [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`2026-11-28`).
+
+> **Environment & Honest Reporting Rule**: PHPUnit uses SQLite `:memory:` (`pdo_sqlite` PHP extension required). Always report actual command execution honestly—never claim tests passed if tests were not executed or if the local CLI environment lacks `pdo_sqlite`.
 
 ---
 
@@ -174,7 +176,7 @@ Use this step-by-step walkthrough for thesis defenses, official client demonstra
 
 ## 4. Manual Multi-Device UI Checklist
 
-Before submitting pull requests or concluding workstream tasks, every developer and coding agent must manually inspect views at three target viewport widths: **375 px (Mobile)**, **768 px (Tablet)**, and **1280 px (Desktop)** per [**`docs/UI_UX_SPEC.md`**](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/UI_UX_SPEC.md):
+Before submitting pull requests or concluding workstream tasks, every developer and coding agent must manually inspect views at three target viewport widths: **375 px (Mobile)**, **768 px (Tablet)**, and **1280 px (Desktop)** per [**`docs/UI_UX_SPEC.md`**](UI_UX_SPEC.md):
 
 ### Viewport Verification Grid
 
@@ -190,15 +192,15 @@ Before submitting pull requests or concluding workstream tasks, every developer 
 
 ---
 
-## 5. Planned Feature Test Plan (WS3 / WS4 / Resident Intake)
+## 5. Resident Intake & Formal-Record Test Expectations (Baseline vs. `TR5` Target)
 
 > [!NOTE]
-> The test suites below represent the **Planned Test Plan** for upcoming resident complaint intake and case lifecycle features. These test cases are planned for implementation in subsequent tasks alongside feature code; existing automated tests (337 tests, 2,253 assertions referenced in TASKS.md) remain passing and unaffected.
+> Sections below record test expectations from the `WS3/WS4` resident complaint intake baseline alongside required updates under [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`TR2` **Report a Concern** wording and `TR5` separation of **Blotter Entry**, **Complaint**, and **Barangay Case** gated on `TR5.1 [AUDIT FIRST]`).
 
-### 5.1 Resident Entry Screen
-- Assert entry view renders exactly three primary actions: Emergency, Report a Community Problem, and File a Complaint.
+### 5.1 Resident Entry Screen (`Flow R1`)
+- Assert entry view (`/`) renders primary actions for **Emergency**, **Report a Concern** (`/report`, covering community problems and localized incidents), and **File a Complaint** (`/complaint`).
 - Assert Emergency action uses `--red` accent and displays 911 / hotline guidance without altering report state.
-- Assert no separate "File a Blotter" button exists on the resident entry page.
+- Assert no separate public "File a Blotter" button exists on the resident entry page.
 
 ### 5.2 Resident Complaint Intake
 - Assert `POST /complaint` creates a record in `complaint_intakes` in status `pending`.
@@ -209,11 +211,11 @@ Before submitting pull requests or concluding workstream tasks, every developer 
 - Assert `GET /complaint/received` displays receipt text only, strictly withholding case status, respondent data, and dispute tracking.
 - Assert rate limiting (`throttle:3,10`) and honeypot spam protection on complaint endpoint.
 
-### 5.3 Staff Intake Review & Docketing
+### 5.3 Staff Intake Review & Formal-Record Creation (`Current Baseline` vs. `TR5` Target)
 - Assert pending intakes display on `/admin/cases?tab=pending_intake` (`cases.view` permission required).
-- Assert "Docket this" opens the case creation form prefilled with intake facts.
-- Assert executing "Docket this" creates exactly one case at status `filed` and logs the blotter entry reference (two numbers, one record).
-- Assert duplicate case warning appears if parties match an existing active case within 30 days.
+- *Current `dev` Legacy Baseline (`WS3`)*: `"Docket this"` (`POST /admin/cases/intakes/{intake}/docket`) creates a `BarangayCase` (`cases`) at status `filed`.
+- *Target `TR5` Specification (`TR5.1 [AUDIT FIRST]` -> `TR5.2–TR5.9`)*: Keep **Blotter Entry**, **Complaint**, and **Barangay Case** as three distinct official records; a Complaint undergoes intake and acceptance before an authorized officer endorses it to create a Barangay Case.
+- Assert duplicate warning appears if parties match an existing active record within 30 days.
 - Assert rejecting or redirecting an intake strictly requires a standard outcome reason and written explanation note.
 
 ### 5.4 Core Governance & Non-Automated State Transitions
@@ -241,5 +243,5 @@ Before submitting pull requests or concluding workstream tasks, every developer 
 - Assert complaint form continues to reject anonymity.
 
 ### 5.9 Regression Verification
-- Assert canonical 12-status community report lifecycle remains completely unchanged and functional.
-- Assert Report-to-Case conversion flow remains fully decoupled, transitioning civil report to `no_action` (`reason: converted_to_case`) while starting case at `filed`.
+- Assert canonical 12-status concern (`reports`) lifecycle remains completely unchanged and functional.
+- Assert concern-to-formal-record handoff (`Flow S6` / `TR5`) preserves decoupled lifecycles and explicit cross-record traceability links without auto-creating formal records or disguising endorsed concerns as ordinary resolved reports *(current `dev` code still uses legacy `convert-to-case` / `converted_to_case`, scheduled for `TR5` reconciliation)*.

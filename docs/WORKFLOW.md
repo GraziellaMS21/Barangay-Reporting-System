@@ -1,26 +1,31 @@
 # Lifecycle, Statuses & State Machine Workflow
 
-> **Canonical Source of Truth**: This document is the single authoritative source of truth for the incident report lifecycle, the external referral lifecycle, and the barangay case lifecycle, including status definitions, allowed state transitions, SLA behavior, and statutory caveats in the Barangay Problem Reporting and Management System. Any changes to system statuses must be updated here first.
+> **Authority & Precedence**: [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`2026-11-28`) is the **authoritative master specification** for intended workflows, terminology (**Report a Concern**, **Concern Intake [TR3]**, **Concern Management [TR4]**, and three distinct formal records: **Blotter Entry**, **Complaint**, and **Barangay Case [TR5]**), dependencies, and `[AUDIT FIRST]` / `[CONFIRM WITH BARANGAY]` rules. This document serves as the detailed companion state-machine reference for `ReportStatusService`, `ReferralService`, and `CaseStatusService`.
 
 ---
 
-## 1. Lifecycle Stages (Incident Reports)
+## 1. Lifecycle Stages (General Concerns — `reports`)
 
 > [!NOTE]
-> This lifecycle covers **community problems only** (such as drainage, garbage, streetlights, potholes, flooding, or stray animals). Interpersonal disputes and peace-and-order complaints follow the Katarungang Pambarangay case lifecycle (§ 8). Community problem reports may be submitted by registered residents, guests, or anonymously ([DECIDED, D7]), with all submissions advancing through the same canonical 12 statuses.
+> Resident-facing intake uses **Report a Concern** (`/report`), covering **both community problems** (drainage, garbage, streetlights, road damage, flooding) **and localized incidents** without requiring residents to classify beforehand. Internal model, route, table, and permission identifiers (`Report`, `reports`, `/report`, `reports.*`) remain unchanged. Operational staff work separates into two distinct workflows:
+> - **Concern Intake (`TR3`)**: Initial intake, verification of reporter/incident facts, advisory AI review, geographic/jurisdiction assessment (`TR3.4`), duplicate/emergency screening, and initial disposition (Steps 1–5 below).
+> - **Concern Management (`TR4`)**: Ongoing responsibility assignment (`ReportAssignmentService`), barangay field action, status updates, resolution proof, barangay-verified closure, and reopening (Steps 6–7 below).
+>
+> Interpersonal disputes and formal records follow Part 2-B of the Master Specification (§ 8 below). Concerns may be submitted by guests, identified residents, or anonymously (`is_anonymous = true`), advancing through the canonical 12 statuses.
 
-1. **Intake**: Resident submits a report via the single-card form and receives an immediate unique tracking code (`BRG-XXXXXX`). The report is persisted immediately in status `submitted`. Submissions never hang waiting for external APIs.
-2. **AI Triage (Background)**: An asynchronous listener invokes `GeminiService::analyze()`. Extracted data (suggested category, urgency, executive summary, photo audit, emergency flags) is saved to `report_ai_results`. If Gemini times out (30s) or fails, the report remains fully actionable with `ai_status = failed`.
+1. **Intake (`Flow R2`)**: Resident submits a concern via `/report` (optionally using Step 1 advisory `POST /report/analyze-concern` or consented voice intake) and receives an immediate unique tracking code (`BRG-XXXXXX`). The concern is persisted immediately in status `submitted` while preserving original `description`, coordinates (`lat`, `lng`), and location inputs.
+2. **Post-Submission AI Triage (`ProcessNewReport`, Queued)**: `App\Listeners\Engine\ProcessNewReport` (`ShouldQueue`) asynchronously invokes `GeminiService::analyze()` and `DuplicateService::recordSuggestions()` (sending description, category answers, and optional photo only—never typed reporter contact details). If staff already reviewed the concern (`reviewed_at !== null`), AI screening is skipped so official decisions are never overwritten. If Gemini times out or fails, the concern remains actionable with `ai_status = failed`.
 3. **Branching**:
-   - **Emergency Path**: If flagged as an emergency or crime, routing and priority scoring are bypassed; emergency hotlines are shown to the resident, Captain/tanods are alerted, and the report is pinned to the top of the queue.
+   - **Emergency Path**: If flagged as an emergency or crime, routing and priority scoring are bypassed; emergency hotlines are shown to the resident, Captain/tanods are alerted, and the concern is pinned to the top of the queue.
    - **Standard Path**: Normal triage, duplicate radius checking, and priority calculation proceed.
-4. **Staff Review**: Staff open `/admin/reports/{id}` to review a 3-way comparative card (Resident vs. AI vs. Final). The "Confirm and route" action is gated until category and urgency have been manually reviewed. Duplicates are suggested; only staff may execute a merge.
-5. **Routing & Jurisdiction**:
-   - **Mode A (Within Authority)**: Assigned to an internal barangay committee or personnel with an SLA deadline. Status moves to `routed`.
+4. **Staff Concern Intake Review (`TR3`)**: Staff open `/admin/reports/{id}` to review a 3-way comparative card (Resident vs. AI vs. Final), verify reporter/incident details (`TR3.5`), record `jurisdiction_status` (`within`, `outside`, `uncertain` with mandatory `jurisdiction_note` for `outside`/`uncertain` in `TR3.4`), and review duplicate candidates. Changing concrete AI category/urgency suggestions requires an `override_reason`. "Confirm and route" is gated until category and urgency are verified (and any unverified voice audio is verified).
+5. **Initial Disposition & Routing (`TR3.6`)**:
+   - **Mode A (Within Authority)**: Assigned to an internal barangay office (and optionally assigned responsibility via `ReportAssignmentService`, `reports.assign`) with an SLA deadline. Status moves to `routed`. *(Note: assigning a staff member alone establishes responsibility only and never changes status).*
    - **Mode B (Beyond Authority)**: Generates a formal endorsement referral (`REF-YYYY-NNNN`) to an external agency with scheduled follow-ups. Status moves to `referred`.
-   - **No Action**: If invalid, out of jurisdiction, or unreachable, moved to `no_action` with a required reason code and explanation.
-6. **Action & Execution**: Assigned staff log progress updates (e.g., "Work started", "Inspection scheduled"). If material delays occur, staff log a progress note (`waiting_materials`) under `in_progress` without altering the status. If clarification is needed, status moves to `needs_info`.
-7. **Resolution & Resident Verification**: Staff attach up to 5 resolution photos and a closing note, moving the case to `awaiting_confirmation`. The resident tracks the report, reviews the proof, submits a 1–5 star rating, and either **Confirms Fixed** (`resolved`) or **Reopens Case** (`reopened`).
+   - **Endorse to Formal Record (`Flow S6` / `TR5`)**: Concerns requiring a Blotter Entry or Katarungang Pambarangay Complaint are endorsed to formal-record intake with explicit cross-links (never auto-creating a formal record or disguising the concern as an ordinary resolved report).
+   - **No Action**: If invalid, verified outside territory/authority without referral, or unreachable, moved to `no_action` with a required reason code and explanation.
+6. **Concern Management & Execution (`TR4`)**: Assigned staff log progress updates (e.g., "Work started", "Inspection scheduled", or `waiting_materials` self-transitions under `in_progress`). If clarification is needed, status moves to `needs_info`. When an external agency closes a referral as `resolved`, `ReferralService::close()` moves the concern `referred -> in_progress` so barangay staff verify completion and attach proof rather than auto-resolving the concern.
+7. **Resolution & Resident Verification (`TR4.5`–`TR4.6`)**: Staff attach resolution proof photos (`ReportProofPhoto`, 1–5 images) and a closing note, moving the concern to `awaiting_confirmation`. The resident tracks the concern, reviews the proof, submits an optional 1–5 star rating, and either **Confirms Fixed** (`resolved`) or **Reopens** (`reopened`).
 
 ---
 
@@ -53,13 +58,13 @@
 | :--- | :--- | :--- |
 | **`submitted`** | `under_review`, `routed`, `needs_info`, `referred`, `merged`, `no_action`, `emergency_flagged` | Initial state. |
 | **`under_review`** | `routed`, `needs_info`, `referred`, `merged`, `no_action`, `emergency_flagged` | Staff triage in progress. |
-| **`routed`** | `in_progress`, `needs_info`, `referred`, `awaiting_confirmation`, `resolved`, `no_action`, `emergency_flagged` | Office assigned. |
-| **`in_progress`** | `in_progress`, `needs_info`, `referred`, `awaiting_confirmation`, `resolved`, `no_action`, `emergency_flagged` | Self-transition records a progress note without altering status. |
-| **`needs_info`** | `under_review`, `routed`, `in_progress`, `needs_info`, `referred`, `awaiting_confirmation`, `resolved`, `no_action`, `emergency_flagged` | Self-transition records additional inquiry without altering status. |
-| **`awaiting_confirmation`** | `resolved`, `in_progress`, `reopened`, `no_action`, `emergency_flagged` | Resident confirmation gate. |
+| **`routed`** | `in_progress`, `needs_info`, `referred`, `no_action`, `emergency_flagged` | Office assigned (`ReportStatusService::ALLOWED`). |
+| **`in_progress`** | `in_progress`, `needs_info`, `referred`, `awaiting_confirmation`, `no_action`, `emergency_flagged` | Self-transition records a progress note without altering status; entering `awaiting_confirmation` requires proof photos. |
+| **`needs_info`** | `under_review`, `routed`, `in_progress`, `needs_info`, `referred`, `no_action`, `emergency_flagged` | Self-transition records additional inquiry without altering status. |
+| **`awaiting_confirmation`** | `resolved`, `in_progress`, `reopened`, `no_action`, `emergency_flagged` | Resident confirmation or `role:admin` verified manual close gate. |
 | **`resolved`** | `in_progress`, `reopened` | Terminal resolution unless disputed or resumed. |
 | **`reopened`** | `under_review`, `routed`, `in_progress`, `needs_info`, `referred`, `merged`, `no_action`, `emergency_flagged` | Increments `reopened_count`. |
-| **`referred`** | `routed`, `in_progress`, `needs_info`, `resolved`, `merged`, `no_action` | Case remains tracked under external referrals. |
+| **`referred`** | `routed`, `in_progress`, `needs_info`, `merged`, `no_action` | Agency `resolved` outcome moves concern to `in_progress` via `ReferralService::close()` for barangay verification & proof (never directly to `resolved`). |
 | **`emergency_flagged`** | `no_action`, `under_review`, `in_progress` | Default exit is `no_action` (`reason: emergency_redirected`); `under_review` for false alarms; `in_progress` (staff-only) if tanods handled it on-site. |
 | **`merged`** | `under_review` | Staff-only recovery path for accidental merges (requires note). |
 | **`no_action`** | `reopened`, `in_progress` | Staff-only (requires recorded note and security audit log). |
@@ -76,7 +81,7 @@ Every transition to `no_action` requires both a **standard reason code** and a *
 3. `cannot_resolve`: Valid concern that cannot be remediated due to insurmountable technical/legal barriers.
 4. `invalid_report`: Spam, incomprehensible submission, or test report.
 5. `resident_unreachable`: Necessary clarification was requested (`needs_info`), but reporter provided no valid contact or response within threshold.
-6. `converted_to_case`: Civil incident report converted into a formal Katarungang Pambarangay dispute case (§ 8.8) ([DECIDED], Planned code alignment in `Report::NO_ACTION_REASONS`).
+6. `converted_to_case`: Implemented in `ReportStatus::noActionReasons()` for legacy report-to-case conversion (§ 8.8). *(Note: Under Master Spec Flow S6 / `TR5`, concerns endorsed to Blotter Intake or Complaint Intake must retain explicit cross-record links and must never be presented as ordinary resolved concerns).*
 
 ### Storage Architecture
 - Stored in a **dedicated indexed column** on `reports`: `reports.no_action_reason` (nullable string).
@@ -169,15 +174,18 @@ When an incident falls outside barangay authority (Mode B), the system routes it
 
 ---
 
-## 8. Barangay Case Lifecycle (Katarungang Pambarangay & Blotter)
-
-> [!WARNING]
-> Statutory timelines have not been verified against the Katarungang Pambarangay rules. All deadline calculations reflect the Secretary's administrative working guidelines [A Q20, Q25].
+## 8. Formal Records Lifecycle: Blotter, Complaint & Barangay Case (`TR5`)
 
 > [!IMPORTANT]
-> **Independent State Machine & Core Governance Mandate**:
-> 1. The Barangay Case lifecycle operates entirely independently from the public incident report lifecycle. Cases originate either via direct walk-in complaints or blotter entries recorded at the barangay hall (`source = 'direct'`), or via administrative escalation of an existing civil report (`source = 'report_escalation'`).
-> 2. **"The AI suggests, the rules route, the officials decide."** Neither summons issuance, hearing attendance, deadline expiration, nor Certificate to File Action (CFA) generation ever triggers an automatic status transition. All status changes require explicit action by authorized personnel.
+> **Master Specification Architecture (`BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md` Part 2-B & `TR5`) vs. Current Codebase**:
+> 1. **Three Distinct Official Records (Target Architecture — Gated on `TR5.1 [AUDIT FIRST]`)**:
+>    - **Blotter Entry**: Official barangay incident/fact logbook record (informational/record-only or linked to a complaint/concern).
+>    - **Complaint**: Formal grievance record undergoing intake, verification, and official acceptance (`[CONFIRM WITH BARANGAY]` for physical appearance/sworn signature rules) before it can become a Katarungang Pambarangay case.
+>    - **Barangay Case**: Official Katarungang Pambarangay conciliation docket (`filed` -> mediation/conciliation -> settlement or CFA escalation), created only when an accepted Complaint is endorsed by an authorized officer.
+>    - **Strict Separation**: Each of the three records has its own identifier, status lifecycle, permissions, and audit trail. None is created automatically from a general concern submission, and **AI remains strictly advisory** across all formal records.
+> 2. **Current Legacy Codebase (`WS3/WS4` Baseline on `dev`)**:
+>    - Online submissions via `/complaint` create a row in `complaint_intakes` (`status = 'pending'`), while Blotter entries and Barangay Cases currently share the `cases` table via `record_type = 'blotter' | 'complaint'`, and `CaseIntakeController@docket` creates a `BarangayCase` (`filed`) directly ("two numbers, one record" from historical Decision 83). Paragraphs below describing `cases.record_type` and direct docketing document this **current legacy implementation** pending Member 2's `TR5.1 [AUDIT FIRST]` audit and `TR5.2–TR5.9` reconciliation.
+> 3. **Statutory & Procedural Confirmation Rule (`[CONFIRM WITH BARANGAY]`)**: Legal and local procedural rules not yet confirmed by Barangay Calarian (such as calendar-day vs working-day statutory counting, exact Blotter numbering format, and Pangkat constitution details) carry `[CONFIRM WITH BARANGAY]` and must never trigger automated status changes.
 
 ### 8.1 State Machine Diagram (Cases)
 
@@ -412,7 +420,7 @@ stateDiagram-v2
 | :--- | :--- | :--- | :--- |
 | `filed` | `CaseStatus::FILED` | `CaseStatus::FILED = 'filed'` | Matches built code. |
 | `in_mediation` | `CaseStatus::IN_MEDIATION` | `CaseStatus::IN_MEDIATION = 'in_mediation'` | Matches built code. |
-| `in_conciliation`| **Missing** | `CaseStatus::IN_CONCILIATION = 'in_conciliation'` | To be added in Phase 0.5 migration/code. |
+| `in_conciliation`| `CaseStatus::IN_CONCILIATION` | `CaseStatus::IN_CONCILIATION = 'in_conciliation'` | Matches built code. |
 | `settled` | `CaseStatus::SETTLED` | `CaseStatus::SETTLED = 'settled'` | Matches built code. |
 | `unsettled` | `CaseStatus::UNSETTLED` | `CaseStatus::UNSETTLED = 'unsettled'` | Matches built code. |
 | `escalated` | `CaseStatus::ESCALATED` | `CaseStatus::ESCALATED = 'escalated'` | Matches built code. |
@@ -490,7 +498,7 @@ To ensure operational consistency across UI redesigns (queue filters, action pan
 | **`awaiting_confirmation`** | Awaiting resident satisfaction rating or 14-day SLA expiry. | **Confirm Resolution** (transitions to `resolved`) | Reopen upon resident dispute (`reopened`), Resume work (`in_progress`). |
 | **`resolved`** | Archived completed incident record. | **View Resolution Dossier** | Reopen on recurrence or dispute (`reopened` or `in_progress`). |
 | **`reopened`** | Investigate unresolved or recurring failure. | **Resume Work** (transitions to `in_progress`) | Re-route internally, Ask info, Take no action with explanation. |
-| **`referred`** | Monitor external agency action and 3-day follow-up. | **Log Agency Update** (milestone or portal message) | Re-route internally (`routed`), Resolve upon agency fix (`resolved`), Take no action (`not_barangay_matter`). |
+| **`referred`** | Monitor external agency action and 3-day follow-up. | **Log Agency Update** (milestone or portal message) | Verify agency completion (`ReferralService::close` -> `in_progress` for barangay proof), Re-route internally (`routed`), Take no action (`not_barangay_matter`). |
 | **`merged`** | Consolidated secondary duplicate incident. | **View Canonical Parent** | Staff-only recovery unmerge (`under_review`). |
 | **`no_action`** | Non-actionable report with mandatory reason code. | **View Reason & Justification** | Reopen/recover report (`in_progress` or `reopened`). |
 | **`emergency_flagged`** | High-priority safety coordination with 911 / CDRRMO. | **Dispatch Emergency Response** (`in_progress`) | Transfer to review (`under_review`), Conclude redirection (`no_action` with `emergency_redirected`). |

@@ -1,11 +1,17 @@
-# TEAM WORKSTREAMS: 5 members, no overlap
+# TEAM WORKSTREAMS: Historical Phase 0 / WS1–WS7 Partitioning
 
 Barangay Problem Reporting and Management System, Barangay Calarian, Zamboanga City.
 Group 3 (SynohDev).
 
-> [!NOTE]
-> **Implementation Status (Verified 2026-11-24)**:
-> All six workstreams (WS1 through WS6), WS7, and the Phase 0/0.5 foundations have been **fully implemented, tested (337 tests, 2,253 assertions, 100% green; expanded from the earlier 288-test baseline), and merged into the `dev` integration branch**. This file is maintained as the authoritative historical record of scope, feature ownership, and architectural partitioning.
+> [!IMPORTANT]
+> **Historical Reference — Superseded for Active `TR3–TR9` Work (`2026-11-28`)**:
+> This document records the **historical 5-member `WS1–WS7` parallel workstream architecture** executed during Phase 0 through `WS7` (`2026-11-22` to `2026-11-24`).
+> - **Active Team Allocation & Branching**: All ongoing work is governed by [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) §§ 3.2–3.3 using a **continuous 4-member allocation** branching from `dev` (`feature/member-{number}/tr{start}-tr{end}-{description}`):
+>   - **Member 1**: `TR3` (Concern Intake & Classification — reopened `TR3.1-R1`–`TR3.8-R1`, pending user acceptance)
+>   - **Member 2**: `TR4–TR5` (Concern Management & distinct Blotter / Complaint / Barangay Case records)
+>   - **Member 3**: `TR6–TR7` (System Administration & Agency Workflow)
+>   - **Member 4**: `TR8–TR9` (Monitoring, Reports & Full-System Verification)
+> - **Superseded Historical Details Below**: References below to branching from `main`, `"Report a Community Problem"`, upfront VAWC screening gates, and `"two numbers, one record"` (`cases.record_type`) reflect historical `WS3` / `Task 8–9` design and do **not** override the Master Specification.
 
 ---
 

@@ -1,6 +1,8 @@
 # Code Style & Architectural Conventions
 
-Standardized development conventions for **Barangay-Reporting-System-1**.
+Standardized, tool-independent development conventions for **Barangay Problem Reporting and Management System**, governed by [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`2026-11-28`).
+
+> **Terminology vs. Code Identifiers**: Use **Report a Concern** in resident-facing copy, separate **Concern Intake (`TR3`)** from **Concern Management (`TR4`)** in staff workflows, and keep **Blotter Entry**, **Complaint**, and **Barangay Case** distinct (`TR5`). Do **not** rename existing internal `Report` models, `reports` tables, `/report` routes, or `reports.*` permissions merely to match display terminology.
 
 ---
 
@@ -56,7 +58,7 @@ Standardized development conventions for **Barangay-Reporting-System-1**.
   - Deadlines: Normal "Day X of 15" (slate), Due soon (gold), Overdue (red), Ready for next step (grey).
   - Fiscal Years: `inactive` (grey), `active` (green), `closed` (dark grey), `locked` (dark ink).
   - Residency: `resident` (green), `non_resident` (blue), `transient` (purple), `unverified` (gold).
-- **UI/UX Specification**: All page wireframes, layout patterns (A through H), button hierarchy, table column widths, and component definitions must strictly follow [**`docs/UI_UX_SPEC.md`**](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/UI_UX_SPEC.md).
+- **UI/UX Specification**: All page wireframes, layout patterns (A through H), button hierarchy, table column widths, and component definitions must strictly follow [**`docs/UI_UX_SPEC.md`**](UI_UX_SPEC.md) (subordinate to `BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md` on terminology and workflow boundaries).
 - **Navigation Shell**: All authenticated areas (Admin, Staff, Agency) share `<x-layout.sidebar>` implementing a desktop hover-expand overlay icon rail ($4.5\text{rem} \rightarrow 16\text{rem}$) and mobile drawer ($<1024\text{px}$). Topbars must be sticky (`top-0 z-20`) with flex-wrapping action button groups.
 - **Table Fitting & Card Pattern**: Every table in authenticated views must be `table-fixed w-full` with explicit column widths totaling $100\%$ and no horizontal scroll. Below $768\text{px}$, tables transform to responsive card stacks via `.responsive-card-table` with `data-label` on each `<td>`.
 - **Turbo Drive Scoping**: Turbo Drive is enabled strictly for authenticated areas (`data-turbo="true"` on `<body>`), with `Turbo.session.drive = false` globally to protect resident and auth pages. Layouts specify `<meta name="turbo-cache-control" content="no-cache">`. `#staff-sidebar` carries `data-turbo-permanent` with active links refreshed client-side. Leaflet and Chart.js instances must be cleaned up on `turbo:before-render` / `turbo:before-cache`. All file exports, downloads, and logout forms must carry `data-turbo="false"`.
@@ -67,9 +69,9 @@ Standardized development conventions for **Barangay-Reporting-System-1**.
 
 ---
 
-## 3. Migration Timestamp Ranges (Per Workstream)
+## 3. Historical Workstream Migration Prefixes & Active `TR` Migrations
 
-To prevent migration filename timestamp ordering conflicts when workstreams merge, each workstream strictly uses its assigned timestamp prefix:
+During the historical `WS1–WS7` parallel build, workstreams used partitioned timestamp prefixes (`2026_12_01_10NNNN_` through `2026_12_01_70NNNN_`). Active `TR1–TR9` migrations on Member 1–4 branches use sequential timestamps only after completing any required `[AUDIT FIRST]` gate (e.g., `TR5.1` before formal-record schema updates) and must remain compatible with both SQLite and MySQL column ordering:
 
 | Workstream | Prefix Range |
 | :--- | :--- |
@@ -91,9 +93,10 @@ To prevent migration filename timestamp ordering conflicts when workstreams merg
 
 ---
 
-## 5. Complaint Intake, Confidentiality & Governance Conventions
+## 5. Formal Records (`TR5`), Complaint Intake & Governance Conventions
 
-- **Human-in-the-Loop Docketing**: The resident complaint intake never creates cases or parties automatically. Respondent details are stored as unverified free text and are only linked to canonical `parties` when authorized staff verify and execute "Docket this".
+- **Three Distinct Official Records (`TR5` Target — Gated on `TR5.1 [AUDIT FIRST]`)**: Intended system behavior separates **Blotter Entry**, **Complaint**, and **Barangay Case** as distinct official records with separate IDs, statuses, permissions, and audit trails. None is created automatically from a general concern submission, and a Complaint undergoes intake and acceptance (`[CONFIRM WITH BARANGAY]`) before endorsement to a Barangay Case.
+- **Human-in-the-Loop Intake (Current `dev` Baseline)**: The resident complaint intake (`/complaint` -> `complaint_intakes`) never creates cases or parties automatically. Respondent details are stored as unverified free text until authorized staff review and confirm them.
 - **Respondent Privacy on Public Pages**: Resident-facing complaint intake pages and acknowledgement receipts must never display case status, respondent data, or dispute tracking timelines.
 - **Agency-Related VAWC Handling**: VAWC-related matters are handled as agency-related referrals through the VAWC office representative in the barangay; no upfront 911 or VAWC screening gate is required on public forms.
 - **Migration Prefixes**: New complaint intake, party, or eligibility migrations must strictly use the WS3 prefix (`2026_12_01_30NNNN_`); summons, hearing, deadline, and procedural migrations must use the WS4 prefix (`2026_12_01_40NNNN_`).

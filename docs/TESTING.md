@@ -277,7 +277,13 @@ These focused test results are implementation evidence only. They do not constit
 
 Run the full automated suite with `php artisan test --compact` after all member-owned fixes are integrated. The focused feature suites below provide partial automated evidence; they do not prove every scenario in the Master Specification.
 
-**Latest local full-suite attempt (`2026-11-29`):** the standard Artisan runner stopped at the PHP CLI's 128 MB memory limit in `Priority1FixesTest`. Running PHPUnit directly with a 512 MB limit after the latest TR8 workload change completed with 11 failures in `SettingsManagementTest`, `GeminiExtractionTest`, `ResidentEntryScreenTest`, `SeederTest`, `ResidentVoiceIntakeTest`, and `VoiceReviewAndVerificationTest`. None were in the focused TR8 dashboard, queue, or Reports Center tests; these failures remain unresolved and block TR9 regression acceptance.
+**Verified current-dev audit baseline (`2026-11-30`, `60ed46c`):** `php artisan test` stopped at PHP CLI's 128 MB memory limit in `Priority1FixesTest`. An isolated `php -d memory_limit=512M vendor/bin/phpunit` run completed with **658 tests, 648 passed, 10 failed, 4,373 assertions**. Separate view-compiled and test-storage paths were used to avoid shared-artifact interference. Failures: 2 numbering expectation/input fixtures; 1 Gemini fixture missing the current override reason; 2 resident-entry assertions using superseded labels; 1 stale permission-count assertion; 1 voice verification fixture lacking `reports.assign` and receiving 403; and voice copy/provenance/verification assertions plus a recorded connection exception. These are a mixture of stale tests and behavior needing owner review, not ten confirmed application defects. The independently confirmed high-severity code findings are recorded in the Master Specification audit register.
+
+The focused integration rerun passed **60 tests, 453 assertions** across formal records, case docket, agency inventory, boundary import, concern lifecycle, and Reports Center. A Blotter attachment assertion failed during an overlapping run due to shared fake storage, then passed independently and in the isolated run.
+
+Pint dry-run (`php vendor/bin/pint --test`) reports **14 files** requiring style changes. The audit did not change those files. Git working-tree diff checks were clean at baseline; the audited commit-range check identified 10 trailing-whitespace locations.
+
+Browser verification was limited to headless Edge DOM capture at a requested 375 px viewport for `/report`, `/complaint`, and `/login`. The home page served but its DOM capture timed out. This did not measure horizontal overflow or verify authenticated journeys, device GPS, uploads, or UAT.
 
 | Master task | Automated evidence to run | Manual or external evidence still required |
 |---|---|---|

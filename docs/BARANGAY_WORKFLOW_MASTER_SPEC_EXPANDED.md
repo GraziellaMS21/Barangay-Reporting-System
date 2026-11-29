@@ -5,7 +5,8 @@
 |---|---|
 | Structure | **Part 1** Resident Side → **Part 2** Admin / Barangay Staff Side → **Part 3** Implementation Roadmap by TR |
 | Supersedes | The earlier "Decision Summary", chat-derived roadmaps, and any conflicting documents |
-| Current position | TR1 ✅ · TR2 ✅ prototype (official GIS pending) · **TR3 ✅ COMPLETE** · **TR4 ✅ COMPLETE** · **TR5 ✅ COMPLETE** · **TR6 (TR6.1 & TR6.2 ✅ COMPLETE: Administration inventory & Purok management verified; TR6.3–TR6.8 in progress)** · **TR7–TR9 to be IMPLEMENTED now (build-first)** |
+| Current position (verified on `dev` at `60ed46c`, 2026-11-30) | TR1 verified · TR2 prototype (official GIS externally pending) · TR3 accepted under D-4 with follow-up evidence caveats · TR4 implemented with focused tests, cross-module privacy finding open · TR5 partially implemented, D-6 enforcement incomplete · TR6 partially implemented, authorization and boundary activation findings open · TR7 partially implemented, lifecycle enforcement findings open · TR8 partial and metrics provisional · TR9 incomplete; full suite 648 passed / 10 failed / 4,373 assertions |
+| Immediate functional completion plan | FC1–FC7 are the current sequencing plan. FC groups supplement the original TR1–TR9 roadmap and do not change task IDs, ownership, dependencies, or approved decisions. |
 | Last consolidated | 2026-11-29 |
 | Revision note | **Revision 4 (2026-11-29):** includes Revisions 2–3 (D-1 to D-5) and adds D-6 (a Barangay Case exists only as the result of a complaint) and D-7 (staff can create a Blotter entry and a Complaint directly for walk-in residents). See the Decision Record at the start of Part 2. |
 
@@ -673,10 +674,10 @@ The work from TR3 through TR9 is divided into **four continuous ranges**. Do not
 | Downstream work | Must wait for / depend on | Work that can proceed before the dependency is complete | Required handoff before implementation is considered ready |
 |---|---|---|---|
 | TR3 | TR1 and TR2 foundations | — | **Complete (Decision D-4).** Handoff: TR3 report, commit `5ca9459`, `docs/CURRENT-STATE.md`, `docs/TASKS.md`. |
-| TR4 | TR3 (complete) | **Proceed now.** Verify TR4.2 in place; implement TR4.3–TR4.7. | Stable report lifecycle/status meanings, intake decision and routing behavior, permission assumptions, and the TR3 regression baseline. |
-| TR5 | TR3 (complete); relevant TR4 lifecycle/handoff rules for the concern-to-record handoff only (TR5.3, TR5.5, TR5.8) | **Proceed now**, starting with TR5.1 module separation. Handoff tasks follow the TR4 lifecycle rules as they land. | Stable concern-to-formal-record handoff, assignment/authorization conventions, and TR5.2/5.4/5.6 design notes. |
-| TR6 | TR2 GIS prototype; TR3 location/jurisdiction behavior (complete) | **Proceed now.** Build admin screens and configuration. Official boundary activation waits for authoritative data (gate D-5b). | Agreed canonical Purok/office/agency references, permission model, GIS import format, and data provenance. |
-| TR7 | TR3 referral handoff (complete); TR4 responsibility/notification rules; relevant TR6 agency/office configuration | **Proceed now.** Read the existing referral code first, then fix defects and extend. Coordinate with TR4 and TR6 on shared contracts. | Referral lifecycle/state mapping, office ownership/eligibility, agency account isolation, parent-report synchronization contract, and notification ownership. |
+| TR4 | TR3 accepted under D-4 | Implemented with the current tracking-authorization finding open; see audit register | Stable report lifecycle/status meanings, intake decision and routing behavior, permission assumptions, and the TR3 regression baseline. |
+| TR5 | TR3 accepted under D-4; relevant TR4 lifecycle/handoff rules | Partial; correct D-6 bypasses, complaint state guards, and relationship gaps | Stable concern-to-formal-record handoff, assignment/authorization conventions, and TR5.2/5.4/5.6 design notes. |
+| TR6 | TR2 GIS prototype; TR3 location/jurisdiction behavior accepted under D-4 | Partial; correct permission and activation findings. Official data remains externally pending. | Agreed canonical Purok/office/agency references, permission model, GIS import format, and data provenance. |
+| TR7 | TR3 referral handoff; TR4 responsibility/notification rules; relevant TR6 agency/office configuration | Partial; correct same-office lifecycle and transmission guards | Referral lifecycle/state mapping, office ownership/eligibility, agency account isolation, parent-report synchronization contract, and notification ownership. |
 | TR8 | Source records/status definitions from TR3–TR7 | **Proceed now** with the metric dictionary and the reports whose source data is already stable. Complete the rest as TR4–TR7 land. | Metric definitions, source model/status map, role visibility rules, and sample reconciled data. |
 | TR9 | TR3–TR8 implementation | Prepare the test matrix, UAT scripts, deployment checklist, and test data now; run verification as each TR lands. | Each member's completion report, focused test results, known limitations, documentation, and stable integration interfaces. |
 
@@ -746,16 +747,16 @@ Do not force strict serial execution where a dependency does not require it. Con
 | TR1 | Existing System Audit and Implementation Planning | COMPLETE | — | Resident/AI/GIS architecture understood |
 | TR2 | Resident Reporting Improvements | PROTOTYPE COMPLETE; official GIS pending | TR1 | Report a Concern, AI assistance, location workflow |
 | TR3 | Staff Intake and Classification | **COMPLETE** (accepted by the user 2026-11-29; caveats recorded) | TR1, TR2 | Verified staff intake, classification, jurisdiction, assignment/routing, and audit |
-| TR4 | Concern Management | **IN PROGRESS: IMPLEMENT NOW.** TR4.1 approved; TR4.2 exists (PR #12) and is verified in place; TR4.3–TR4.7 to be built | TR3 (complete) | Manage ordinary concerns through resolution/closure |
-| TR5 | Complaint, Blotter, and Barangay Case Management | **IMPLEMENT NOW**, starting with TR5.1 module separation | TR3 (complete); handoff tasks follow the TR4 lifecycle rules | Three separate official-record modules and formal proceedings |
-| TR6 | System Administration | **IMPLEMENT NOW**; official GIS activation waits for data | TR2 GIS foundation, TR3 (complete) | Configuration, accounts, roles, Puroks, boundaries |
-| TR7 | Agency Workflow | **IMPLEMENT NOW**; existing referral workflow is read first and then reused and extended | TR3 (complete), relevant TR4 rules, TR6 agency configuration | Reliable external referral coordination |
+| TR4 | Concern Management | Implemented; focused lifecycle tests pass; resident tracking authorization is a critical cross-module defect | TR3 (accepted under D-4) | Manage ordinary concerns through resolution/closure |
+| TR5 | Complaint, Blotter, and Barangay Case Management | Partial; separate modules exist, but legacy case creation violates D-6 and complaint lifecycle controls need correction | TR3; relevant TR4 handoff rules | Three distinct records and complaint-origin cases |
+| TR6 | System Administration | Partial; settings and admin modules exist; role boundaries and GIS activation require correction; official GIS data remains externally pending | TR2 GIS foundation, TR3 accepted under D-4 | Configuration, accounts, roles, Puroks, boundaries |
+| TR7 | Agency Workflow | Partial; agency portal and referral lifecycle exist; same-office lifecycle gates require correction | TR3, relevant TR4 rules, TR6 agency configuration | Reliable external referral coordination |
 | TR8 | Monitoring and Reports | **IMPLEMENT NOW** as source data stabilizes | Records from TR3–TR7 | Accurate operational statistics and reports |
 | TR9 | Full-System Verification | Prepare now; verify as each TR lands | TR1–TR8 | End-to-end readiness and deployment checks |
 
-**Current TR3 position:** TR3 is complete and accepted by the user (Decision D-4). Reported evidence: commit `5ca9459` ("complete staff intake and classification re-audit and regression closure"), merged via PR #11; the 15-file TR3 regression set is recorded in `docs/CURRENT-STATE.md` as 138 tests, 887 assertions, 0 failures; the six focused suites and the Pint style check were re-run and passed against the current tree. **Caveats carried forward (not blocking):** a full-suite run is not shown as passing, so do not describe the entire suite as passing; confirm in the TR3 report whether TR3.7 timeline/audit enrichment remains deferred.
+**Current TR3 position:** TR3 remains accepted under D-4. Its historical 15-file regression report records 138 tests and 887 assertions. On the audited tree, classification override tests and staff jurisdiction tests were inspected. Current whole-suite failures include an outdated Gemini override fixture. This is follow-up evidence, not a reversal of the recorded acceptance.
 
-**Current TR4 position:** TR4 is complete (2026-11-29). Automated lifecycle test contract established in `tests/Feature/ConcernManagementLifecycleTest.php` (8 tests, 40 assertions passing); referral resolution gating verified; notification deduplication active in `SendResolutionProposed` and `SendInfoRequested`; all 38 TR4-related tests passing.
+**Current TR4 position (audit 2026-11-30):** Core assignment, progress, proof, notification, and reopening paths are implemented; the focused concern lifecycle suite passed in the isolated integration run. Full TR4 acceptance remains open because public map/nearby responses disclose tracking codes accepted by resident action endpoints (TR4.6, TR9.1, TR9.6). TR3.7 history enrichment remains deferred as previously recorded.
 
 **Official GIS dependency:** TR2's resident prototype can continue to operate with provisional data. Official boundary import and final verification remain dependent on records supplied/validated by Barangay Calarian (gate D-5b). This does not block TR4, TR5, TR7, or TR8 development.
 
@@ -850,7 +851,7 @@ Import UI/tooling belongs to TR6.2/TR6.3. The official data itself is an externa
 
 ---
 
-## TR4 — Concern Management — COMPLETE (2026-11-29)
+## TR4 — Concern Management — IMPLEMENTED; CURRENT ACCEPTANCE FOLLOW-UP OPEN
 
 **Objective:** manage concerns that, after staff intake/verification, remain under ordinary barangay handling. TR4 improves the existing Community Reports lifecycle; it must not create a second concern module.
 
@@ -1164,6 +1165,8 @@ Concern Intake (TR3)
 **Exit criteria:** all critical lifecycle journeys pass; security/privacy regressions are absent; unresolved test caveats are documented and accepted explicitly.
 
 ---
+
+> **Verified implementation status on `dev` at `60ed46c` (2026-11-30):** Statuses below report current code evidence, not intended scope or prior authors' completion statements. Preserve each task ID and owner. D-1 through D-7 remain authoritative and unchanged. TR3's acceptance under D-4 remains intact. The newly run full PHPUnit suite completed with **648 passed, 10 failed, 4,373 assertions** using isolated view/storage paths. The standard Artisan runner separately stopped at PHP's 128 MB memory limit. Pint reports 14 files needing fixes. Browser smoke captured `/report`, `/complaint`, and `/login` at a requested 375 px viewport; home DOM capture timed out. No authenticated workflow, actual overflow measurement, device GPS, full interactive journey, or UAT was established. See the appended audit register and `docs/TESTING.md`.
 
 ## TR5 — Complaint, Blotter, and Barangay Case Management
 
@@ -1494,7 +1497,7 @@ Test at minimum:
 - **Test Evidence:**
   - Automated test contract `tests/Feature/FormalRecordsSeparationTest.php` expanded to 22 tests covering all required test matrix items: **22 tests passed, 192 assertions, 0 failures**.
   - Full combined regression suite (`FormalRecordsSeparationTest`, `StaffPagesTest`, `StaffCaseIntakeDocketingTest`, `CaseDocketAndManagementTest`, `ConcernManagementLifecycleTest`): **55 tests passed, 412 assertions, 0 failures**.
-- **TR5 Exit Criteria Fulfilled:** All three record types (Blotter, Complaints, Barangay Cases) are fully separated into independent modules, links are navigable and permission-safe, automatic creation is prevented, existing KP functionality is reused, and statutory policy gates are strictly maintained. **TR5 IS COMPLETE.**
+- **Historical implementation claim (superseded by current audit):** Separate module screens and records were introduced. Current verification found legacy case create/store and convert-from-report routes remain live, complaint transitions lack complete state guards, and relationships infer some links from shared concern IDs. TR5 exit criteria are **not met**. See TR5 findings in the audit register.
 
 ---
 
@@ -1798,7 +1801,7 @@ Upload source file
   - Automated feature test suite `tests/Feature/Admin/UserAccountSafetyTest.php`: **8 passed, 40 assertions, 0 failures**.
   - Full combined TR5 & TR6 regression suite (`ControlledReferenceDataTest`, `BoundaryImportTest`, `PurokManagementTest`, `UserAccountSafetyTest`, `FormalRecordsSeparationTest`): **57 tests passed, 355 assertions, 0 failures**.
 
-**TR6 exit criteria satisfied in full:** All configuration surfaces are strictly permission-protected and audited; official boundaries can be safely imported/activated/rolled back; historical references remain valid; account/role changes uphold least privilege without privilege leaks.
+**Historical implementation claim (superseded by current audit):** Admin surfaces and targeted tests exist. The current audit found preset and related-record authorization gaps and boundary activation that can leave mixed-version geometry when features are missing. Official GIS activation remains externally dependent on authorized data. TR6 exit criteria are **not met**.
 
 ---
 
@@ -2364,6 +2367,78 @@ Record participant role, scenario, expected result, observed result, issue sever
 
 ## 3.4 Cross-phase acceptance matrix
 
+### Functional Completion Plan — FC1–FC7
+
+These work groups express the immediate functional priority across existing TR tasks. They do not replace or renumber the TR roadmap, change ownership, or approve new legal/procedural behavior. Implement minimum corrections against existing modules, preserve D-1–D-7, and synchronize affected documentation with each implementation task.
+
+| Functional group | Related TRs | Scope and current assessment |
+|---|---|---|
+| FC1 — Resident Portal | TR2, TR9 | Keep the concern form, advisory AI, voice prototype, map/GPS/Purok assistance, manual location, photo/contact/anonymity/consent, submission, and complaint form. First correction: secure tracking authorization because public map and nearby responses expose codes consumed by clarification, confirmation, and dispute/reopen actions. Preserve legitimate guest tracking. Verify resident journeys, AI/GPS failures, privacy, and mobile behavior. Official GIS remains externally blocked. |
+| FC2 — Concern Intake and Concern Management | TR3, TR4 | Preserve TR3 acceptance under D-4. Reuse queue, staff classification, reporter/incident checks, jurisdiction assessment, assignment, updates, notes, clarification, resolution proof, confirmation, reopening, and closure. Verify concern handoffs without automatic formal-record creation. Fix only confirmed defects. |
+| FC3 — Blotter, Complaints, and Barangay Cases | TR5 | Preserve three separate modules and existing KP proceedings. Keep D-7 walk-in Blotter and Complaint creation. Enforce D-6 complaint-origin cases on every route, strengthen complaint intake transitions and duplicate docket protection, establish explicit relationships, and reconcile legacy records non-destructively without changing identifiers. |
+| FC4 — Referrals and Agency Portal | TR7 | Reuse referral preparation, transmission, inbox, acknowledgement, updates, documents, outcomes, barangay verification, parent synchronization, and account isolation. Enforce sent-state and lifecycle authorization, especially same-office access and terminal transitions. |
+| FC5 — Essential System Administration | TR6 | Complete personnel/accounts, least-privilege roles, Puroks and boundary management, categories, offices, routing, numbering, and agency configuration. Apply permission safeguards with each affected module. Authoritative boundary data remains external. |
+| FC6 — Monitoring and Reports | TR8 | Reconcile separate concern, Blotter, Complaint, case, and referral units; implement approved dashboard/geographic/referral/workload measures and filters; apply privacy and export authorization. Keep provisional metrics labelled until source/status and role definitions are approved. |
+| FC7 — Core End-to-End Verification | TR9 | Verify complete resident, staff, administrator, and agency workflows across records, states, permissions, notifications, relationships, and reports. Record actual automated and browser results, limitations, and authorized acceptance. |
+
+### FC1 Scope — Resident Portal
+
+FC1 is the first functional completion task. Its scope is limited to resident-facing workflows and their interfaces with staff services:
+
+- Report a Concern typed submission and advisory AI classification/clarification.
+- Existing asynchronous voice intake and form-prefill prototype.
+- GPS permission, map pin, Purok detection, and manual location fallback using clearly labelled provisional GIS.
+- Photo evidence, contact details, anonymity, consent, validation, and submission.
+- Online File a Complaint and safe receipt acknowledgement.
+- Secure tracking, clarification response, resolution confirmation, and dispute/reopen actions.
+- Public map and nearby-report behavior, including removal or protection of tracking authority.
+- Resident browser verification at 375 px and relevant failure paths where the environment allows.
+
+**Acceptance:** residents can complete eligible concern and complaint workflows, track only with intended authorization, and gain no state-changing authority from public map/nearby data. Public surfaces expose no emergency report or reporter PII. AI remains advisory. Official GIS accuracy, human UAT, and barangay-approved procedures remain external acceptance items. FC1 must not create Blotter entries, Complaints, or Cases automatically from a concern.
+
+### Verified Dev Audit Register — 2026-11-30
+
+This register supplements the original implementation roadmap and preserves its task IDs and member assignments. It records the audit of `dev` at `60ed46c`. Severity describes the confirmed risk in the audited implementation.
+
+| Severity | Finding and evidence | Affected TRs | Remaining acceptance criteria |
+|---|---|---|---|
+| Critical | Public map and nearby-report responses expose tracking codes accepted by resident endpoints that submit clarification, confirm resolution, and reopen reports. A code disclosed on public surfaces can therefore authorize state-changing actions. | TR4.6, TR9.1, TR9.6 | Protect action authorization; verify public payloads do not disclose action authority; preserve legitimate resident tracking and test unauthorized requests. |
+| High | Legacy case creation accepts walk-in or concern-origin data without a complaint, and concern conversion still links to that form. This violates D-6. | TR5.1, TR5.7, TR5.9, TR9.3 | Enforce complaint-origin case creation across every route; preserve D-7 direct walk-in Complaint and Blotter creation; test legacy URLs and POSTs. |
+| High | Complaint docketing and later reject/clarify/refer actions do not consistently enforce an eligible current state, accepted status, affirmative screening, and one-case linkage. | TR5.5, TR5.7, TR5.9 | Define permitted state transitions, affirmative eligibility and authority checks, duplicate protection, and immutable relationships. |
+| High | Same-office agencies can access prepared referrals through all-status/detail paths; update handlers do not consistently enforce sent status or valid transition stages. Staff dispatch also lacks a prior-stage guard. Cross-office isolation itself passed focused tests. | TR7.1, TR7.4, TR7.5, TR7.7, TR9.4 | Gate agency access and updates on transmission and lifecycle state; test same-office draft, terminal-state, cross-office, and retry paths. |
+| High | Formal-record permissions reuse broad `cases.*` permissions. The Blotter Officer preset therefore includes Complaint and case actions. Concern prefill and party history paths lack complete record-level confidentiality checks. | TR6.5, TR6.8, TR9.5, TR9.6 | Approve and enforce a role/action matrix; scope related-record queries and prefill; test direct URLs, confidential cases, exports, and least privilege. |
+| Medium | GIS activation treats missing features as warnings and updates only matched Puroks; prior geometry can remain in place. Resident outer-boundary detection uses a separate configured file and reports it as provisional. | TR2.4–TR2.6, TR3.4, TR6.3, TR8.5, TR9.7 | Define complete activation/rollback semantics; bind detection and reporting to a versioned dataset; validate against authoritative Barangay data when supplied. |
+| Medium | Dedicated formal-record modules coexist with the legacy pending-intake tab. Some record relationships are inferred by shared concern IDs, and no historical Blotter backfill was verified. | TR5.1, TR5.8, TR5.9, TR8.3, TR8.4 | Reconcile legacy records non-destructively; represent standalone and linked relationships explicitly; verify historical counts and navigation. |
+| Medium | Standalone Blotter CSV uses broad case-view access, emits personal fields, and does not use the Reports Center's spreadsheet formula mitigation. | TR6.5, TR8.3, TR8.8, TR9.5, TR9.6 | Apply approved field-level access and export safety; test formula values, permissions, and sensitive fields. |
+| Medium | Concern-to-Complaint/Blotter prefills reference fields not used by the current Report model, so contact/address/location can be lost. Nearby-report selection limits newest records before distance filtering. | TR3.5, TR5.3, TR5.5, TR5.8 | Map model fields correctly and preserve verified source snapshots; test realistic nearby results with dense recent records. |
+
+| Status | Audit evidence |
+|---|---|
+| Full suite | Isolated PHPUnit: **658 tests, 648 passed, 10 failed, 4,373 assertions**. Standard Artisan run stopped at 128 MB in `Priority1FixesTest`. An overlapping initial run had additional shared-artifact failures; isolated rerun is the reported baseline. |
+| Focused integration | **60 passed, 453 assertions** across formal records, cases, referrals, GIS import, concern lifecycle, and Reports Center. Attachment test also passed independently after an overlapping run failure. |
+| Pint | `php vendor/bin/pint --test` reports **14 files** with style violations. No files were changed by the audit. |
+| Git diff | Working-tree `git diff --check` passed at audit baseline. Audited commit-range check identified 10 trailing-whitespace locations. |
+| Browser | Headless Edge rendered `/report`, `/complaint`, and `/login` at a requested 375 px viewport. Home DOM capture timed out. No measured overflow, authenticated workflow, device GPS, or human UAT was completed. |
+
+### Test failure classification
+
+The ten isolated full-suite failures comprise two numbering fixtures that conflict with required current inputs/defaults, one Gemini fixture that omits the current override reason, two resident-entry assertions using superseded terminology, one permission-count assertion stale against 22 permissions, one voice verification fixture without `reports.assign` that receives 403, and three voice assertions for fallback text/provenance/verification display plus a connection exception. The stale assertions/fixtures must be reconciled with approved current requirements before labeling them application defects. The tracking, D-6, transition, authorization, and GIS findings above are independently confirmed in current route/controller/service logic.
+
+### Proposed correction and acceptance roadmap
+
+This is a proposed sequencing aid. It supplements the original roadmap and does not replace task IDs, owners, dependencies, D-1–D-7, or approved requirements.
+
+| Sequence | Original task IDs and owner | Proposed work and acceptance |
+|---|---|---|
+| 1 | TR9.6 (Member 4 coordinates; Member 1 owns TR4 changes) | Close resident tracking authorization exposure. Verify public map/nearby payloads, legitimate tracking, clarification, confirmation, reopening, and unauthorized actions. |
+| 2 | TR5.1, TR5.5, TR5.7, TR5.9 (Member 2) | Enforce D-6 on every case creation path and complaint state; preserve D-7; prove one eligible complaint yields at most one linked case; exercise legacy endpoints. |
+| 3 | TR6.5, TR6.8 (Member 3) | Enforce least-privilege role matrix, confidential case and related-record scoping, and export authorization with direct-request tests. |
+| 4 | TR7.1, TR7.4–TR7.7 (Member 3) | Enforce dispatch and same-office referral lifecycle transitions; verify agency isolation, parent synchronization, visibility, retries, and terminal states. |
+| 5 | TR2.4–TR2.6, TR3.4, TR6.3, TR8.5 (Members 1 and 3; GIS source external) | Make boundary activation/version behavior coherent; validate after authoritative GIS data arrives. Keep activation/data acceptance externally blocked until then. |
+| 6 | TR3.5, TR5.3, TR5.8, TR8.3–TR8.4 (Members 1, 2, and 4) | Correct handoff field mapping, explicit record relationships, non-destructive historical reconciliation, and separated report units. |
+| 7 | TR6.6, TR8.1–TR8.8, TR9.7 (Members 3 and 4) | Reconcile stale tests against approved requirements, resolve actual code failures, repair Pint findings, reconcile report totals, and verify export safety. |
+| 8 | TR9.1–TR9.9 (Member 4 coordinates; all members own their module evidence) | Complete cross-module browser, role, privacy, failure, performance, UAT, restore, rollback, and operational sign-off evidence. |
+
 | Concern | Required evidence |
 |---|---|
 | Resident reporting | Browser and backend tests for normal, anonymous, AI/GPS failure, and validation paths |
@@ -2430,12 +2505,12 @@ Keep this table current. Add an item whenever the code, source PDF, approved dec
 
 ## 3.7 Immediate next step
 
-TR3 and TR4 are complete. TR5.1 module separation is complete. **Continue executing TR5.2 through TR5.9, then TR6 through TR9 as implementation work now (Decision D-5).** Use the development environment and tools of your choice; the task instructions must remain tool-independent. Preserve the current branch and working tree; do not reset, revert, or discard existing work; do not commit or push without authorization.
+TR3 remains accepted under D-4. TR4 lifecycle work is implemented, with critical tracking-authorization acceptance follow-up recorded above. TR5 contains separate module surfaces, while its legacy creation paths remain under correction. Continue the original TR5–TR9 tasks under Decision D-5 and use the proposed correction sequence above as supplementary evidence-based sequencing. Preserve the original member allocation and task IDs.
 
 | Owner | Start now |
 |---|---|
-| Member 2 | **TR4 is COMPLETE. TR5 is COMPLETE (TR5.1–TR5.9).** Formal Records separation (Blotter, Complaints, Barangay Cases), KP proceedings, and Flow B4 related records are verified with 55 passing tests. Coordinate with Member 3 (TR6/TR7) and Member 4 (TR8/TR9). |
-| Member 3 | **TR6.1 & TR6.2 are COMPLETE.** Continue through TR6.3–TR6.8 (boundary import & validation, offices, agencies, categories, accounts, and numbering), then TR7.1–TR7.7. |
+| Member 2 | **TR4 implemented with acceptance follow-up; TR5 partial.** Correct verified findings in TR4–TR5 while preserving D-1, D-6, and D-7. Coordinate with Member 3 (TR6/TR7) and Member 4 (TR8/TR9). |
+| Member 3 | **TR6 partial; TR7 partial.** Correct permission, boundary activation, referral lifecycle, and related findings, then complete affected original task acceptance criteria. |
 | Member 4 | Build the TR8.1 metric dictionary and the reports whose source data is stable; prepare the TR9 test matrix and UAT scripts. |
 | Member 1 | Maintain TR3 and fix any TR3 regressions found later. (Decision D-2 complete). |
 

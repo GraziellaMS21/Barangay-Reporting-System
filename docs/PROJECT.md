@@ -42,7 +42,7 @@ The system provides a lightweight, mobile-responsive web platform where:
 - **Active Scope (`[IMPLEMENTED]`, `[PARTIALLY IMPLEMENTED]`, or `[APPROVED DESIGN]`)**:
   - Frictionless **Report a Concern** web intake (covering both community problems and localized incidents) `[IMPLEMENTED]` and desk-officer telephone intake `[IMPLEMENTED]`.
   - Pre-submission advisory Step 1 concern analysis (`POST /report/analyze-concern`) and asynchronous post-submission multimodal Google Gemini triage (`ProcessNewReport` implementing `ShouldQueue`, default model `gemini-3.1-flash-lite` via `config('services.gemini.model')`) `[IMPLEMENTED]`.
-  - Separation of **Concern Intake (`TR3`)** (verification, classification, jurisdiction, initial disposition) from **Concern Management (`TR4`)** (responsibility assignment, barangay field action, status updates, proof, closure/reopening) `[PARTIALLY IMPLEMENTED — TR3 reopened pending user acceptance; TR4 gated]`.
+  - Separation of **Concern Intake (`TR3`)** (verification, classification, jurisdiction, initial disposition) from **Concern Management (`TR4`)** (responsibility assignment, barangay field action, status updates, proof, closure/reopening) `[TR3 accepted under D-4; TR4 implemented with current tracking-authorization follow-up recorded in the Master Specification audit register]`.
   - Mode A (Internal Dispatch) and Mode B (External Agency Referrals with `REF-YYYY-NNNN` tracking) `[IMPLEMENTED]`.
   - Resident before-and-after photo resolution verification with satisfaction rating `[IMPLEMENTED]`.
   - Record-and-transcribe voice reporting prototype (resident audio upload and hotline dictation without telephony) `[IMPLEMENTED]`.
@@ -503,7 +503,7 @@ The following operational policies cannot be decided by technical teams alone an
 ## 13. Historical Development Priorities (Superseded)
 
 > [!NOTE]
-> The priority list below is preserved as historical planning context and is not the active roadmap. The authoritative current work, task statuses, dependencies, and approval gates are in [`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) and [`docs/TASKS.md`](TASKS.md). In particular, TR1 is complete and TR3 is reopened for its R1 redo; do not treat the priorities below as active tasks without re-auditing them against the Master Specification.
+> The priority list below is preserved as historical planning context and is not the active roadmap. The authoritative current work, task statuses, dependencies, and approval gates are in [`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) and [`docs/TASKS.md`](TASKS.md). TR3 remains accepted under Decision D-4. Current TR4–TR9 statuses and audit findings are recorded in the Verified Dev Audit Register for `60ed46c`; do not treat this historical priority list as current task status.
 
 To align the codebase with this authoritative specification, implementation must proceed through discrete, non-breaking tasks:
 

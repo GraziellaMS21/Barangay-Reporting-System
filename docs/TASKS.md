@@ -6,7 +6,28 @@ Active, outcome-driven roadmap governed by [**`docs/BARANGAY_WORKFLOW_MASTER_SPE
 > **Authoritative Roadmap Rules**:
 > - Preserve the `TR1–TR9` task structure, identifiers, dependencies, and approval gates in [`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md).
 > - Preserve the continuous 4-member allocation (`Member 1: TR3`, `Member 2: TR4–TR5`, `Member 3: TR6–TR7`, `Member 4: TR8–TR9`).
-> - Do **not** describe `TR3` as complete until its redo exit criteria (`TR3.1-R1` through `TR3.8-R1`) are formally accepted by the user, and do **not** advance dependent `TR4` implementation past `TR3` approval.
+> - TR3 was accepted by the user under Decision D-4 on 2026-11-29; preserve that accepted status and its caveats.
+> - Do not mark TR4–TR9 complete based on historical implementation reports. See the Verified Dev Audit Register in the Master Specification, based on `dev` at `60ed46c` (2026-11-30).
+
+## Verified current status note (2026-11-30)
+
+The latest audit found TR1 verified, TR2 prototype with official GIS externally pending, TR3 accepted under D-4, TR4 implemented with a critical resident-tracking authorization finding, TR5 partial with D-6 unenforced on legacy paths, TR6 partial with role and GIS activation findings, TR7 partial with referral lifecycle guards missing, TR8 partial with provisional metrics, and TR9 incomplete.
+
+Fresh isolated full-suite evidence is 648 passed, 10 failed, and 4,373 assertions. Pint reports 14 files. Browser checks were limited to public-page capture, with the home page timing out. Detailed results and issue severities are recorded in [TESTING.md](TESTING.md) and the Master Specification audit register. This status note supplements the roadmap without replacing its task IDs or owner allocation.
+
+## Immediate Functional Completion Plan
+
+The FC1–FC7 groupings in the Master Specification provide near-term functional sequencing across the original TR roadmap. They do not replace TR IDs, owners, dependencies, or D-1–D-7.
+
+1. **FC1 Resident Portal (TR2, TR9)** — correct resident tracking authorization first, then verify concern submission, advisory AI, voice prototype, GIS/manual location, photos, consent/anonymity, online complaints, and resident actions.
+2. **FC2 Concern Intake and Concern Management (TR3, TR4)** — preserve D-4 acceptance, retain working review/assignment/progress/resolution functions, and verify handoffs without automatic record creation.
+3. **FC3 Formal Records (TR5)** — preserve three modules and KP functionality, enforce D-6 across case creation, preserve D-7, strengthen complaint transitions, duplicate prevention, and explicit links.
+4. **FC4 Agency Referrals (TR7)** — enforce transmission and lifecycle access, update, outcome, parent synchronization, and office-isolation rules.
+5. **FC5 Essential Administration (TR6)** — apply least privilege and complete account, Purok, GIS, category, office, routing, numbering, and agency configuration.
+6. **FC6 Monitoring and Reports (TR8)** — reconcile distinct record counts, approved filters/metrics, privacy, and export authorization.
+7. **FC7 End-to-End Verification (TR9)** — verify resident, staff, admin, and agency workflows and record test/browser/UAT evidence.
+
+**FC1 scope:** resident concern and complaint entry; pre-submission advisory AI; existing record-and-transcribe voice prototype; GPS, pin, Purok detection, and manual location; photo/contact/anonymity/consent; submission and receipt; secure tracking, clarification, confirmation, and reopening; public map/nearby payload privacy; 375 px browser checks and failure cases where available. Official GIS data and human/policy acceptance remain external. No formal record may be auto-created from a concern.
 
 ---
 
@@ -31,23 +52,23 @@ Foundation and pre-`TR3` baseline modules integrated on `dev`:
 
 Per [`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) § 3.2, active implementation and verification are assigned across four continuous ranges:
 
-### Member 1: `TR3` — Staff Intake & Classification (**REOPENED — Redo Merged to `dev`, Pending User Acceptance**)
+### Member 1: `TR3` — Staff Intake & Classification (**Accepted under D-4; maintain and correct verified regressions**)
 - **Scope**: `TR3.1-R1` through `TR3.8-R1` (reopen, re-audit, correct confirmed gaps, and re-verify **Concern Intake**: staff triage, AI override reason logging, `TR3.4` staff geographic/jurisdiction verification, `TR3.5` reporter/incident verification, duplicate-review & emergency safeguards, and initial disposition).
 - **Current Position**:
   - `TR3.1-R1` is the immediate implementation-roadmap task in the Master Specification; Member 1 merged redo changes and recorded a 15-file regression report (`138 tests, 887 assertions`) in `PR #11` (`29b038d`).
-  - **Approval Gate**: `TR3` remains **REOPENED / Pending User Acceptance** until the user formally accepts the `TR3` redo exit criteria (`TR3.8-R1`). Do not revert to `TR3.1-R0` or mark `TR3` complete prematurely.
+  - **Acceptance record**: Decision D-4 records user acceptance of TR3 on 2026-11-29. The current audit's stale Gemini override test is test evidence to reconcile against the approved reason requirement; it does not reverse D-4.
 
-### Member 2: `TR4–TR5` — Concern Management & Formal Records (**`TR4` Gated on `TR3` Redo Acceptance; `TR5` Gated on `TR5.1 [AUDIT FIRST]`**)
+### Member 2: `TR4–TR5` — Concern Management & Formal Records (**Current audit follow-up; original task IDs retained**)
 - **`TR4` — Concern Management (`TR4.1–TR4.7`)**:
-  - Do not advance dependent `TR4` implementation beyond preservation, read-only review, or safe preparation until the user approves the `TR3` redo exit report.
-  - Preserve existing `TR4.1` and `TR4.2` (`ReportAssignmentService`, `reports.assign`, `WorkloadService`) work and reconcile after `TR3` approval, then complete `TR4.3–TR4.7` (operational handling, progress updates, resolution proof, barangay-verified closure, reopening, and separation from **Concern Intake**).
+  - TR3 is accepted under D-4. Address TR4 findings identified in the current audit register while preserving approved workflows.
+  - Preserve existing `TR4.1` and `TR4.2` (`ReportAssignmentService`, `reports.assign`, `WorkloadService`) work and address current TR4 findings, then complete any remaining `TR4.3–TR4.7` acceptance criteria.
 - **`TR5` — Complaint, Blotter, and Barangay Case Management (`TR5.1–TR5.9`)**:
-  - Execute **`TR5.1 [AUDIT FIRST]`** first against existing `cases`, `complaint_intakes`, `parties`, and conversion routes before proposing schema/code changes.
-  - Keep **Blotter Entry**, **Complaint**, and **Barangay Case** explicit as three distinct official records across `TR5.2–TR5.9` (no automatic creation from a concern; Complaint accepted before Barangay Case creation; `[CONFIRM WITH BARANGAY]` legal rules kept explicit; AI strictly advisory).
+  - The TR5.1 code inventory has been performed in the current audit. Correct confirmed findings against D-1, D-6, and D-7 and retain historical records.
+  - Keep **Blotter Entry**, **Complaint**, and **Barangay Case** explicit as three distinct official records across `TR5.2–TR5.9` (no automatic creation from a concern; Complaint acceptance/docketing timing follows confirmed procedure; `[CONFIRM WITH BARANGAY]` rules remain explicit; AI strictly advisory).
 
 ### Member 3: `TR6–TR7` — System Administration & Agency Workflow
 - **`TR6` (`TR6.1–TR6.8`)**: Categories, offices/routing eligibility, permissions/roles, GIS boundary administration (official Barangay Calarian & Purok GeoJSON import when available), numbering, fiscal years, and settings confirmation register.
-- **`TR7` (`TR7.1–TR7.7`)**: Execute **`TR7.1 [AUDIT FIRST]`** on existing referral & agency portal behavior first, then complete agency account governance, referral handoff/attachments, follow-up tracking, and verification that agency closure never bypasses barangay-verified concern resolution.
+- **`TR7` (`TR7.1–TR7.7`)**: The current audit has inventoried existing referrals and agency portal behavior. Correct confirmed lifecycle and authorization findings, then complete remaining account governance, handoff/attachments, follow-up, and barangay-verification acceptance criteria.
 
 ### Member 4: `TR8–TR9` — Monitoring, Reports & Full-System Verification
 - **`TR8` (`TR8.1–TR8.8`)**: Dashboards, KPI accuracy, hotspot/spatial analytics, DILG/KP statutory reports, exports, and audit logs.

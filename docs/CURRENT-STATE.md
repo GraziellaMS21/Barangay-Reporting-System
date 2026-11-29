@@ -1,5 +1,15 @@
 # Current Implementation State & Code Gap Analysis
 
+## Verified Dev Audit Snapshot (2026-11-30)
+
+The latest comprehensive implementation and integration audit was conducted on `dev` at `60ed46caa7a508bfcda2e4e3583847543db39da1`. At audit start the working tree was clean; after fetch, local `dev` matched `origin/dev` at 0 ahead / 0 behind. The detailed status matrix, confirmed defects, severity, remaining acceptance criteria, and proposed correction sequence are in the **Verified Dev Audit Register** in the Master Specification.
+
+Current assessment: TR1 verified; TR2 prototype with official GIS externally pending; TR3 remains accepted under D-4; TR4 core lifecycle present with critical tracking-authority follow-up; TR5 partial with D-6 enforcement incomplete; TR6 partial with authorization and boundary concerns; TR7 partial with referral lifecycle gaps; TR8 partial with provisional definitions; TR9 incomplete.
+
+Fresh verification produced 648 passed, 10 failed, and 4,373 assertions in an isolated full PHPUnit run. The standard Artisan runner reached PHP's 128 MB limit. Pint identified 14 files. Browser capture was limited to three public pages at a requested 375 px width, with home-page capture timing out. See [TESTING.md](TESTING.md) for detailed classification and caveats.
+
+Historical snapshots and implementation evidence below are retained as dated records and must not be read as current acceptance results.
+
 This document records a code-verified implementation snapshot against the authoritative master specification [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md). Its original baseline was `dev` at `29b038d` (`2026-11-28`); the branch subsequently advanced to `ae365cd` on `2026-11-29`. A limited Member 4 read-only verification of the latter is recorded in § 7 and is not a full system re-audit.
 
 > [!IMPORTANT]
@@ -17,6 +27,8 @@ This document records a code-verified implementation snapshot against the author
 ---
 
 ## 1. Branch Divergence & Integration Status
+
+> **Historical snapshot warning:** the tables and code claims in Sections 1–7 describe earlier commits and workstream-specific reviews. The current integrated baseline is `dev` at `60ed46c` (2026-11-30), with the fresh verification and cross-module findings recorded above. Do not use historical test counts or completion claims as current acceptance evidence.
 
 > **Snapshot note (`2026-11-28`):** The branch and route-count table below describes the earlier `dev` baseline at `29b038d`; it is retained as historical integration context, not a fully refreshed branch inventory at `ae365cd`.
 
@@ -188,10 +200,10 @@ The items in Sections 2a through 5 below record historical Phase 9–12 mileston
 - Agency portal closure (`Agency\ReferralController@update` with `action_type = 'close'`) delegates to `ReferralService::close()`, which transitions a `referred` parent concern to `in_progress` when `outcome === 'resolved'` so barangay staff still verify completion and attach proof before `awaiting_confirmation -> resolved` (agency closure is not equivalent to barangay-verified resolution; full agency lifecycle audit remains gated by `TR7.1 [AUDIT FIRST]`).
 - Internal routing, referral preparation, and clarification workflows remain active.
 
-### `TR3` Re-Audit & Regression Report (`TR3.1-R1` through `TR3.8-R1` — Member 1; Status: **REOPENED — Pending User Acceptance**)
+### `TR3` Re-Audit & Regression Report (`TR3.1-R1` through `TR3.8-R1` — Member 1; Status: **Accepted under D-4; historical evidence retained**)
 
 > [!WARNING]
-> **Approval Gate (`BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md` § 3.4 & `TR3`)**: `TR3` remains **REOPENED** at the roadmap level until the user formally reviews and accepts the `TR3` redo exit report. Do not describe `TR3` as finalized/accepted or advance dependent `TR4` implementation before user acceptance.
+> **Historical note:** This section records the prior TR3 redo report and its test evidence. Decision D-4 subsequently records user acceptance on 2026-11-29. Preserve that acceptance and its caveats. The 2026-11-30 integrated audit is separate follow-up evidence.
 
 - **Member 1 Recorded Audit & Fixes (`PR #11`, commit `29b038d`)**:
   - Re-audited the Staff Intake and Classification workflow against `BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`.

@@ -6,6 +6,7 @@ use App\Mail\ReferralUpdateMail;
 use App\Models\AuditLog;
 use App\Models\BarangayCase;
 use App\Models\EscalationDestination;
+use App\Models\NotificationLog;
 use App\Models\Office;
 use App\Models\Referral;
 use App\Models\ReferralAttachment;
@@ -493,6 +494,11 @@ class ReferralService
         TPL;
     }
 
+    public function getResidentVisibleTimeline(Referral $referral): Collection
+    {
+        return $referral->residentVisibleUpdates()->get();
+    }
+
     /**
      * Notify the resident by email when the referral is sent or updated.
      * Wrapped in try/catch; a mail failure never breaks the request.
@@ -500,6 +506,23 @@ class ReferralService
     private function notifyResident(Report $report, string $subject, string $line, string $type): void
     {
         if ($report->is_anonymous || ! $report->reporter_email) {
+            return;
+        }
+
+        // Prevent duplicate notification on retry
+        $alreadySent = NotificationLog::query()
+            ->where('report_id', $report->id)
+            ->where('type', $type)
+            ->where('status', 'sent')
+            ->where('created_at', '>=', now()->subHours(2))
+            ->exists();
+
+        if ($alreadySent) {
+            Log::info('Skipping duplicate referral notification.', [
+                'report_id' => $report->id,
+                'type' => $type,
+            ]);
+
             return;
         }
 

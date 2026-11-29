@@ -509,21 +509,23 @@ class ReferralService
             return;
         }
 
-        // Prevent duplicate notification on retry
-        $alreadySent = NotificationLog::query()
-            ->where('report_id', $report->id)
-            ->where('type', $type)
-            ->where('status', 'sent')
-            ->where('created_at', '>=', now()->subHours(2))
-            ->exists();
+        // Prevent duplicate notification on rapid retry for referral_sent and referral_closed events
+        if (in_array($type, ['referral_sent', 'referral_closed'], true)) {
+            $alreadySent = NotificationLog::query()
+                ->where('report_id', $report->id)
+                ->where('type', $type)
+                ->where('status', 'sent')
+                ->where('created_at', '>=', now()->subMinutes(10))
+                ->exists();
 
-        if ($alreadySent) {
-            Log::info('Skipping duplicate referral notification.', [
-                'report_id' => $report->id,
-                'type' => $type,
-            ]);
+            if ($alreadySent) {
+                Log::info('Skipping duplicate referral notification.', [
+                    'report_id' => $report->id,
+                    'type' => $type,
+                ]);
 
-            return;
+                return;
+            }
         }
 
         try {

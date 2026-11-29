@@ -19,6 +19,7 @@ class DeactivatePersonnelRequest extends FormRequest
         return [
             'term_end' => ['nullable', 'date'],
             'note' => ['required', 'string', 'min:5', 'max:500'],
+            'confirm_reassignment' => ['nullable', 'boolean'],
         ];
     }
 

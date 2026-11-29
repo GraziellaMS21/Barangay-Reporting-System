@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -33,5 +34,15 @@ class ReferralUpdate extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function scopeResidentVisible(Builder $query): Builder
+    {
+        return $query->where('visible_to_resident', true);
+    }
+
+    public function scopeInternalOnly(Builder $query): Builder
+    {
+        return $query->where('visible_to_resident', false);
     }
 }

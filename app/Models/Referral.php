@@ -112,6 +112,14 @@ class Referral extends Model
         return $this->hasMany(ReferralUpdate::class)->latest('occurred_at')->latest('id');
     }
 
+    public function residentVisibleUpdates(): HasMany
+    {
+        return $this->hasMany(ReferralUpdate::class)
+            ->where('visible_to_resident', true)
+            ->latest('occurred_at')
+            ->latest('id');
+    }
+
     public function isOpen(): bool
     {
         return $this->status !== 'closed';

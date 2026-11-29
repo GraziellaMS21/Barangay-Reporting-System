@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\People\SaveUserRequest;
 use App\Http\Requests\Admin\People\UpdateUserPermissionsRequest;
 use App\Models\AgencyRegistration;
+use App\Models\BarangayCase;
 use App\Models\Office;
 use App\Models\Permission;
 use App\Models\Position;
+use App\Models\Report;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\PermissionService;
@@ -311,13 +313,38 @@ class UserController extends Controller
             }
         }
 
+        if ($user->is_active) {
+            $activeReportsCount = Report::query()
+                ->where('assigned_to', $user->id)
+                ->whereNotIn('status', Report::CLOSED_STATUSES)
+                ->count();
+
+            $activeCasesCount = BarangayCase::query()
+                ->where('assigned_to', $user->id)
+                ->whereNotIn('status', ['settled', 'dismissed', 'repudiated', 'escalated'])
+                ->count();
+
+            $totalActive = $activeReportsCount + $activeCasesCount;
+
+            if ($totalActive > 0 && ! $request->boolean('confirm_reassignment')) {
+                return redirect()->route('admin.users.index')
+                    ->with('warning', "User {$user->name} has {$totalActive} active assignment(s) ({$activeReportsCount} report(s), {$activeCasesCount} case(s)). Confirm deactivation to proceed.")
+                    ->with('requires_reassignment_confirm', $user->id);
+            }
+        }
+
         $old = ['is_active' => $user->is_active];
         $newState = ! $user->is_active;
         $user->update(['is_active' => $newState]);
 
+        if (! $newState) {
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+        }
+
         $this->audit->log($request->user(), $newState ? 'user.activated' : 'user.deactivated', $user, $old, [
             'is_active' => $newState,
             'note' => $request->input('note'),
+            'reassignment_confirmed' => $request->boolean('confirm_reassignment'),
         ]);
 
         return redirect()->route('admin.users.index')->with('success', 'User account status changed.');

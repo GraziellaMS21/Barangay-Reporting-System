@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\People\DeactivatePersonnelRequest;
 use App\Http\Requests\Admin\People\SavePersonnelRequest;
+use App\Models\BarangayCase;
 use App\Models\Personnel;
 use App\Models\Position;
+use App\Models\Report;
 use App\Models\User;
 use App\Services\PersonnelService;
 use App\Services\SignatoryResolver;
@@ -154,6 +156,27 @@ class PersonnelController extends Controller
 
     public function deactivate(DeactivatePersonnelRequest $request, Personnel $personnel): RedirectResponse
     {
+        $personnelUser = $personnel->user;
+        if ($personnelUser !== null) {
+            $activeReportsCount = Report::query()
+                ->where('assigned_to', $personnelUser->id)
+                ->whereNotIn('status', Report::CLOSED_STATUSES)
+                ->count();
+
+            $activeCasesCount = BarangayCase::query()
+                ->where('assigned_to', $personnelUser->id)
+                ->whereNotIn('status', ['settled', 'dismissed', 'repudiated', 'escalated'])
+                ->count();
+
+            $totalActive = $activeReportsCount + $activeCasesCount;
+
+            if ($totalActive > 0 && ! $request->boolean('confirm_reassignment')) {
+                return redirect()->route('admin.personnel.index')
+                    ->with('warning', "Staff member {$personnel->full_name} has {$totalActive} active assignment(s). Confirm deactivation to proceed.")
+                    ->with('requires_reassignment_confirm', $personnel->id);
+            }
+        }
+
         $validated = $request->validated();
         $termEnd = ! empty($validated['term_end'])
             ? Carbon::parse($validated['term_end'])

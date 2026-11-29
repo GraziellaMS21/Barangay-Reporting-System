@@ -6,6 +6,7 @@ use App\Mail\ReferralUpdateMail;
 use App\Models\AuditLog;
 use App\Models\BarangayCase;
 use App\Models\EscalationDestination;
+use App\Models\NotificationLog;
 use App\Models\Office;
 use App\Models\Referral;
 use App\Models\ReferralAttachment;
@@ -45,13 +46,33 @@ class ReferralService
         ?string $residentMessage = null,
         ?int $followUpOwnerId = null
     ): Referral {
+        if (! $office->is_external) {
+            throw new \InvalidArgumentException('Referrals require an external agency.');
+        }
+
+        if (! $office->is_active) {
+            throw new \InvalidArgumentException('The selected agency is inactive.');
+        }
+
         return DB::transaction(function () use ($report, $office, $user, $letterText, $residentMessage, $followUpOwnerId): Referral {
             $lockedReport = Report::query()->whereKey($report->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedReport->is_emergency || $lockedReport->status === 'emergency_flagged') {
+                throw new \InvalidArgumentException('Emergency reports cannot be referred to external agencies.');
+            }
+
+            if (in_array($lockedReport->status, ['resolved', 'no_action', 'merged'], true)) {
+                throw new \InvalidArgumentException('Closed or resolved reports cannot be referred.');
+            }
 
             $referral = Referral::query()
                 ->where('report_id', $lockedReport->id)
                 ->where('office_id', $office->id)
                 ->first();
+
+            if ($referral !== null && in_array($referral->status, ['sent', 'acknowledged', 'action_taken'], true)) {
+                throw new \InvalidArgumentException("An active referral ({$referral->reference_no}) is already in progress with {$office->name}.");
+            }
 
             $letter = $letterText !== null && trim($letterText) !== ''
                 ? $letterText
@@ -473,6 +494,11 @@ class ReferralService
         TPL;
     }
 
+    public function getResidentVisibleTimeline(Referral $referral): Collection
+    {
+        return $referral->residentVisibleUpdates()->get();
+    }
+
     /**
      * Notify the resident by email when the referral is sent or updated.
      * Wrapped in try/catch; a mail failure never breaks the request.
@@ -481,6 +507,25 @@ class ReferralService
     {
         if ($report->is_anonymous || ! $report->reporter_email) {
             return;
+        }
+
+        // Prevent duplicate notification on rapid retry for referral_sent and referral_closed events
+        if (in_array($type, ['referral_sent', 'referral_closed'], true)) {
+            $alreadySent = NotificationLog::query()
+                ->where('report_id', $report->id)
+                ->where('type', $type)
+                ->where('status', 'sent')
+                ->where('created_at', '>=', now()->subMinutes(10))
+                ->exists();
+
+            if ($alreadySent) {
+                Log::info('Skipping duplicate referral notification.', [
+                    'report_id' => $report->id,
+                    'type' => $type,
+                ]);
+
+                return;
+            }
         }
 
         try {

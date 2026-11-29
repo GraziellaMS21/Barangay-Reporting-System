@@ -58,9 +58,12 @@ class AgencyManagementController extends Controller
         $validated = $request->validate([
             'office_id' => ['required', 'exists:offices,id'],
             'is_office_admin' => ['nullable', 'boolean'],
+            'note' => ['nullable', 'string', 'min:5', 'max:500'],
         ]);
 
-        DB::transaction(function () use ($registration, $validated, $request, $auditLogger) {
+        $note = ! empty($validated['note']) ? $validated['note'] : 'Registration approved by administrator.';
+
+        DB::transaction(function () use ($registration, $validated, $request, $auditLogger, $note) {
             $user = $registration->user;
             if ($user) {
                 $user->update([
@@ -83,7 +86,7 @@ class AgencyManagementController extends Controller
                 'agency.approved',
                 $registration,
                 ['status' => 'pending'],
-                ['status' => 'approved', 'office_id' => $validated['office_id']]
+                ['status' => 'approved', 'office_id' => $validated['office_id'], 'note' => $note]
             );
         });
 
@@ -154,7 +157,13 @@ class AgencyManagementController extends Controller
 
     public function reinstate(Request $request, AgencyRegistration $registration, AuditLogger $auditLogger): RedirectResponse
     {
-        DB::transaction(function () use ($registration, $request, $auditLogger) {
+        $validated = $request->validate([
+            'note' => ['nullable', 'string', 'min:5', 'max:500'],
+        ]);
+
+        $note = ! empty($validated['note']) ? $validated['note'] : 'Agency account reinstated by administrator.';
+
+        DB::transaction(function () use ($registration, $request, $auditLogger, $note) {
             $oldStatus = $registration->status;
             $registration->update([
                 'status' => 'approved',
@@ -171,7 +180,7 @@ class AgencyManagementController extends Controller
                 'agency.reinstated',
                 $registration,
                 ['status' => $oldStatus],
-                ['status' => 'approved']
+                ['status' => 'approved', 'note' => $note]
             );
         });
 

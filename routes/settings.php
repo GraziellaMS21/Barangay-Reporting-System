@@ -60,6 +60,7 @@ Route::middleware(['auth', 'role:staff'])->group(function () {
         Route::get('/', [PurokController::class, 'index'])->name('index');
         Route::post('/', [PurokController::class, 'store'])->name('store');
         Route::put('/{purok}', [PurokController::class, 'update'])->name('update');
+        Route::patch('/{purok}/toggle-active', [PurokController::class, 'toggleActive'])->name('toggle-active');
         Route::delete('/{purok}', [PurokController::class, 'destroy'])->name('destroy');
     });
 

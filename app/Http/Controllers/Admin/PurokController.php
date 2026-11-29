@@ -21,6 +21,8 @@ class PurokController extends Controller
     {
         $puroks = Purok::query()
             ->withCount('reports')
+            ->selectRaw('id, name, is_active, code, boundary_geometry IS NOT NULL AS has_boundary')
+            ->orderBy('is_active', 'desc')
             ->orderBy('name')
             ->get();
 
@@ -56,6 +58,20 @@ class PurokController extends Controller
         return redirect()->route('admin.puroks.index')->with('success', "Purok / Zone updated to \"{$purok->name}\".");
     }
 
+    public function toggleActive(Request $request, Purok $purok): RedirectResponse
+    {
+        $old = ['is_active' => $purok->is_active];
+        $newState = ! $purok->is_active;
+        $purok->update(['is_active' => $newState]);
+
+        $this->audit->log($request->user(), 'purok.toggled_active', $purok, $old, ['is_active' => $newState]);
+
+        $label = $newState ? 'activated' : 'deactivated';
+
+        return redirect()->route('admin.puroks.index')
+            ->with('success', "Purok / Zone \"{$purok->name}\" {$label}.");
+    }
+
     public function destroy(Request $request, Purok $purok): RedirectResponse
     {
         $blocking = [];
@@ -79,7 +95,7 @@ class PurokController extends Controller
         if (! empty($blocking)) {
             $details = implode(', ', $blocking);
 
-            return back()->with('error', "Cannot delete \"{$purok->name}\" because it is linked to existing {$details}.");
+            return back()->with('error', "Cannot delete \"{$purok->name}\" because it is linked to existing {$details}. Consider deactivating it instead.");
         }
 
         $old = $purok->toArray();

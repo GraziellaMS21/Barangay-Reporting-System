@@ -31,14 +31,16 @@
     <em>Please note: Receiving this report confirms it has entered the barangay triage queue. It does not mean the issue has already been resolved or field work has commenced.</em>
   </p>
 
+  @if($trackingUrl)
   <p style="margin: 1.25rem 0;">
     <a href="{{ $trackingUrl }}" style="display: inline-block; background-color: #1e40af; color: #ffffff; text-decoration: none; padding: 0.65rem 1.25rem; border-radius: 6px; font-weight: 600; font-size: 0.92rem;">
       Track your report &rarr;
     </a>
   </p>
+  @endif
 
   <p style="margin: 0; font-size: 0.85rem; color: #64748b;">
-    You may use the button above or visit the tracking portal with code <strong>{{ $trackingCode }}</strong> to monitor updates.
+    Keep the private access link secure. The reference code <strong>{{ $trackingCode }}</strong> is for barangay staff inquiries and does not grant access.
   </p>
 
   <p style="margin: 1.75rem 0 0; padding-top: 1rem; border-top: 1px solid #e2e8f0; color: #64748b; font-size: .85rem;">

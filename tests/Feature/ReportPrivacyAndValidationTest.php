@@ -191,6 +191,8 @@ class ReportPrivacyAndValidationTest extends TestCase
                     && ! array_key_exists('reporter_contact', $queueReport->getAttributes())
             ));
 
+        $this->authorizeResidentReport($report);
+
         $this->get(route('track.show', $report->tracking_code))
             ->assertOk()
             ->assertDontSee($reporterName)
@@ -555,6 +557,8 @@ class ReportPrivacyAndValidationTest extends TestCase
             'status' => 'awaiting_confirmation',
         ]);
 
+        $this->authorizeResidentReport($report);
+
         $this->get(route('track.show', $report->tracking_code))
             ->assertOk()
             ->assertSee('Please verify: Is the problem actually fixed?')
@@ -579,7 +583,7 @@ class ReportPrivacyAndValidationTest extends TestCase
         $trackResponse = $this->get(route('track.index'));
         $trackResponse->assertOk()
             ->assertSee('id="tracking_code"', false)
-            ->assertSee('placeholder="e.g. BRG-AB12CD"', false)
+            ->assertSee('placeholder="Paste your private access key"', false)
             ->assertSee('id="recent-codes-wrap"', false)
             ->assertSee('BRG-XXXXXX')
             ->assertSee('data-i18n="track_title"', false)
@@ -607,6 +611,8 @@ class ReportPrivacyAndValidationTest extends TestCase
             'description' => 'Blocked drainage culvert on corner lot.',
             'photo_path' => 'reports/test_before.jpg',
         ]);
+
+        $this->authorizeResidentReport($report);
 
         $staffUser = User::factory()->create(['role' => 'staff']);
 
@@ -671,7 +677,8 @@ class ReportPrivacyAndValidationTest extends TestCase
             ->assertSee('data-cat-filter="all"', false)
             ->assertSee('id="purok-zoom-select"', false)
             ->assertSee('Public Transparency Mode')
-            ->assertSee($report->tracking_code)
+            ->assertSee('Garbage Collection')
+            ->assertDontSee($report->tracking_code)
             ->assertDontSee('BRG-EMERG1');
     }
 }

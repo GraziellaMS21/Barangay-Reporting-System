@@ -15,6 +15,11 @@ class Report extends Model
 {
     use BelongsToFiscalYear, HasFactory;
 
+    protected $hidden = [
+        'resident_access_token_hash',
+        'resident_access_token',
+    ];
+
     public const SOURCE_WEB = 'web';
 
     public const SOURCE_VOICE = 'voice';
@@ -168,6 +173,8 @@ class Report extends Model
     protected $fillable = [
         'fiscal_year_id',
         'tracking_code',
+        'resident_access_token_hash',
+        'resident_access_token',
         'status',
         'source',
         'no_action_reason',
@@ -237,6 +244,7 @@ class Report extends Model
             'due_at' => 'datetime',
             'escalated_at' => 'datetime',
             'resolution_confirmed_at' => 'datetime',
+            'resident_access_token' => 'encrypted',
         ];
     }
 
@@ -590,5 +598,10 @@ class Report extends Model
         } while (static::where('tracking_code', $code)->exists());
 
         return $code;
+    }
+
+    public static function generateResidentAccessToken(): string
+    {
+        return bin2hex(random_bytes(32));
     }
 }

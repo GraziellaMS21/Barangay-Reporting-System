@@ -21,7 +21,7 @@ Municipal GovTech Civic Issue Management and Dispute Conciliation Platform for l
 Traditional incident reporting and case management in Philippine barangays rely on physical walk-ins to the barangay hall, phone calls to personal mobile numbers, paper logbooks, or unorganized group chats. This leads to lost requests, lack of accountability, no status visibility for residents, and difficulty triaging critical public safety hazards versus routine municipal maintenance.
 
 The system provides a lightweight, mobile-responsive web platform where:
-1. **Residents** can submit public civic concerns (and dispute complaint requests) without friction or mandatory account creation, tracking resolution progress via a secure tracking code.
+1. **Residents** can submit public civic concerns (and dispute complaint requests) without friction or mandatory account creation. The `BRG-XXXXXX` code is a staff-facing public reference; residents use a separate private access key for tracking.
 2. **Barangay Officials** receive AI-assisted triage with human-in-the-loop verification, automated priority scoring, structured internal dispatch, and tracked external agency referrals.
 3. **Lupon Tagapamayapa Members** manage formal dispute conciliation proceedings under statutory Katarungang Pambarangay rules (Republic Act 7160).
 
@@ -52,7 +52,7 @@ The system provides a lightweight, mobile-responsive web platform where:
 - **Explicitly Deferred Features (`[DEFERRED]` — Do NOT Build)**:
   - *Real Telephony & Softphone Integration*: No PBX, SIP trunking, Twilio voice gateway, or live call recording.
   - *Real-Time Streaming Transcription*: No live streaming WebSocket speech-to-text during active phone calls.
-  - *SMS Gateway Broadcasts*: No cellular SMS gateway broadcasts or automated SMS delivery (relies on web tracking codes and transactional email).
+  - *SMS Gateway Broadcasts*: No cellular SMS gateway broadcasts or automated SMS delivery (private resident access is provided on the protected receipt and, for eligible identified residents, by transactional email).
   - *Dialect-Specific Acoustic Models*: No custom speech models for Bisaya or Chavacano.
   - *Mandatory Citizen Accounts*: No native mobile app store builds, password gates, or national ID identity verification tiers for basic community problem reporting.
 
@@ -202,7 +202,7 @@ flowchart TD
 ```
 
 ### Detailed Operational Steps
-1. **Intake & Persist**: Resident submits online (`/report`) or desk officer logs phone intake (`/admin/reports/phone`). Record is stored immediately in status `submitted`, stamped with active fiscal year and unique tracking code (`BRG-XXXXXX`). Server protects against rapid double-clicks ($\le 20\text{s}$) `[IMPLEMENTED]`.
+1. **Intake & Persist**: Resident submits online (`/report`) or desk officer logs phone intake (`/admin/reports/phone`). Record is stored immediately in status `submitted`, stamped with active fiscal year and unique public reference (`BRG-XXXXXX`). Online resident submissions also receive a separate private access key. Same-session rapid resubmission protection remains enabled ($\le 20\text{s}$) `[IMPLEMENTED]`.
 2. **Advisory AI Triage & Failure Resilience**:
    - *Successful AI Processing*: AI extracts suggested category, urgency, executive summary, photo mismatch flag, and emergency keywords, storing output in `report_ai_results`. If emergency keywords are detected, status moves to `emergency_flagged` `[IMPLEMENTED]`.
    - *AI Failure / Timeout Path*: If Gemini times out (30s) or fails, the report is **never discarded or blocked**. The record remains safely saved in status `submitted` with `ai_status = 'failed'` `[IMPLEMENTED]`. The report detail page (`review-workflow.blade.php`) displays an `"AI suggestions are not available..."` notice and a `"Retry AI analysis"` button `[IMPLEMENTED]`.
@@ -216,7 +216,7 @@ flowchart TD
    - **Non-Actionable**: Moved to `no_action` with 1 of 6 mandatory reason codes and an explanation note `[IMPLEMENTED]`.
 5. **Field Work & Response/Remediation Monitoring (`Concern Management — TR4`)**: Assigned crew logs updates under `in_progress`. Delays (e.g. waiting for replacement materials) are logged via `waiting_materials` self-transitions without disrupting the active status `[IMPLEMENTED]`. For external referrals reported complete by a partner agency (`outcome === 'resolved'`), `ReferralService::close()` transitions the concern `referred -> in_progress` (not directly to `resolved`) so barangay staff verify completion and attach proof before final closure `[IMPLEMENTED — full agency workflow verification gated on TR7.1 [AUDIT FIRST]]`.
 6. **Resolution Proposal**: Staff invokes `proposeResolution` to move a report from `in_progress` to `awaiting_confirmation` `[IMPLEMENTED]`. The system strictly requires at least one canonical `ReportProofPhoto` record belonging to the report before the transition can proceed: staff must either upload new proof photos via `proof_photos[]` in the proposal request or have previously attached proof photos via `storeProofPhotos` (a legacy single `photo` record alone is rejected). If proof photos are missing or unreadable, a validation exception is thrown and the report status remains unchanged. Upon successful proposal with proof, `ResolutionProof` and `ReportProofPhoto` records are stored, the report transitions to `awaiting_confirmation` via `ReportStatusService::transition()`, and the `ResolutionProposed` event is dispatched.
-7. **Citizen Verification & Closure**: Resident inspects Before & After photos on `/track/{code}`:
+7. **Citizen Verification & Closure**: A resident who has authorized access with the private key inspects Before & After photos on `/track/{reference}`:
    - *Confirmed Fixed*: `TrackController@confirmResolution` moves status from `awaiting_confirmation` to `resolved` through `ReportStatusService::transition()`, updates `resolution_confirmed_at`, saves optional 1–5 star rating and comments in `Feedback`, and dispatches the `ResolutionConfirmed` event `[IMPLEMENTED]`.
    - *Still Needs Work*: Resident enters dispute explanation ($\ge 10$ chars); `TrackController@reopen` moves status to `reopened` through `ReportStatusService::transition()`, clears `resolution_confirmed_at`, and dispatches `ResolutionConfirmed` ($confirmed = false$) `[IMPLEMENTED]`.
    - *Manual Close*: If citizen does not confirm, `Admin\ReportController@closeManually` allows administrative resolution `[IMPLEMENTED]`. Manual closure is strictly restricted to `role: admin` (staff users receive HTTP 403), requires the report to be in `awaiting_confirmation`, requires at least one canonical `ReportProofPhoto` record (legacy `ResolutionProof` alone is rejected), enforces a mandatory justification of 10–1000 characters, transitions status to `resolved` via `ReportStatusService::transition()`, and transactionally records an `AuditLog` entry (`action: 'manual_close_report'`). The waiting window prior to manual closure remains subject to BR-10 `[PENDING VALIDATION]`.
@@ -406,7 +406,7 @@ Google Gemini REST API (default `gemini-3.1-flash-lite` via `config('services.ge
    - **Access Restrictions**: The raw audio file (`.webm`, `.wav`) and raw transcript (`report_audios.transcript`) are stored exclusively on the private storage disk (`storage/app/private/`) and are accessible only to authenticated, authorized barangay staff `[IMPLEMENTED]`.
    - **Unresolved Privacy & Retention Policy**: A formal third-party Data Processing Agreement (DPA) with Google Cloud, specific voice audio retention schedules, and resident right-to-erasure workflows have not been formally ratified and are marked `[PENDING VALIDATION]`.
 3. **Anonymous Mode Integrity**: Checking "Report anonymously" completely clears and disables contact fields, logs no citizen identity, and stores zero IP address or device fingerprint `[IMPLEMENTED]`.
-4. **Public Map Privacy**: The public transparency map (`/map`) and nearby reports API (`/api/nearby-reports`) display only category, purok, and status. Narratives, photos, audio clips, reporter names, and emergency incidents are completely scrubbed `[IMPLEMENTED]`.
+4. **Public Map Privacy**: The public transparency map (`/map`) exposes category, Purok, status, coordinates, and relative submission time; `/api/nearby-reports` exposes category, status, distance, and relative time. Neither public surface includes tracking codes, resident access keys, narratives, photos, reporter details, or emergency incidents. Public references do not authorize report access or resident actions `[IMPLEMENTED — FC1.1 focused regressions passed]`.
 5. **Private Disk Storage**: Voice recordings, resolution proofs, partner agency identity documents, and database backup archives reside strictly on the private storage disk (`storage/app/private/`) accessed via authenticated streaming endpoints `[IMPLEMENTED]`.
 
 ### 9.2 Roles and Access Tiers
@@ -476,7 +476,7 @@ The following business rules represent established system logic and approved ope
 | **BR-03** | Safe Technical | Voice Recording Limit | Spoken voice recordings capped at 120 seconds (2 minutes). | Setting `voice.max_seconds` `[IMPLEMENTED]` |
 | **BR-04** | Safe Technical | Narrative Minimum Length | Minimum 10 characters on resident web form; minimum 5 characters on staff phone log. | Validation rules `[IMPLEMENTED]` |
 | **BR-05** | Configurable Default | Referral Follow-Up Interval | Scheduled follow-up interval for external referrals is provisionally defaulted to **3 calendar days** from transmission, reflecting recorded staff preference (Secretary interview Q12). | Setting `referral.follow_up_days` `[IMPLEMENTED; PENDING VALIDATION]` |
-| **BR-06** | Approved Default | Clarification Resumption | Submitting an answer on `/track/{code}` automatically resumes report status to its previous active operational state. | `TrackController` `[APPROVED DESIGN]` |
+| **BR-06** | Approved Default | Clarification Resumption | Submitting an answer on `/track/{reference}` from a session authorized with the resident's private key resumes report status to its previous active operational state. | `TrackController` `[APPROVED DESIGN]` |
 | **BR-07** | Approved Default | Declined Referral Decision Point | A declined referral creates a staff review decision point; it never automatically closes or forces an arbitrary status. | `ReferralService` `[APPROVED DESIGN]` |
 | **BR-08** | Approved Default | Resolution Proof Requirement | Standalone proof upload requires $\ge 1$ image (`storeProofPhotos` `[IMPLEMENTED]`); entering `awaiting_confirmation` requires at least one canonical `ReportProofPhoto` record belonging to the report (either attached earlier or uploaded with `proposeResolution`) `[IMPLEMENTED]`. | `AdminReportController` `[IMPLEMENTED]` |
 
@@ -531,7 +531,7 @@ To align the codebase with this authoritative specification, implementation must
 
 ## 14. Acceptance Criteria
 
-1. **Submission Performance Target**: A resident submits a report on a 375px mobile device without creating an account and receives an instant `BRG-XXXXXX` tracking code, targeting sub-second server response times under normal network conditions once asynchronous queues are activated `[APPROVED DESIGN]`.
+1. **Submission Performance Target**: A resident submits a report on a 375px mobile device without creating an account and receives an immediate `BRG-XXXXXX` public staff reference plus a separate private access key, targeting sub-second server response times under normal network conditions once asynchronous queues are activated `[APPROVED DESIGN]`.
 2. **AI Failure Resilience & Screening**: If Google Gemini times out (30s) or fails, the report is saved safely in status `submitted` with `ai_status = 'failed'` `[IMPLEMENTED]`, displays an unavailable notice with retry on the detail page `[IMPLEMENTED]`, shows an explicit failure badge in the staff queue `[APPROVED DESIGN]`, and requires manual emergency screening before triage `[APPROVED DESIGN]`.
 3. **Emergency Containment & Safety Integrity**: Checked emergency reports immediately surface national 911 dialing prompts, hide from public maps, alert officials, and pin to the top of the queue `[IMPLEMENTED]`. Redirection to 911 must never be treated as proof that a physical hazard is resolved.
 4. **Human Review Gate**: Staff can compare resident inputs, AI recommendations, and final values side-by-side; "Confirm and route" is strictly blocked until category and urgency are verified `[IMPLEMENTED]`.

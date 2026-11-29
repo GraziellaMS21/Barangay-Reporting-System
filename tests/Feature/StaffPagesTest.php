@@ -47,6 +47,7 @@ class StaffPagesTest extends TestCase
             ->assertSee('Track a report');
 
         $report = Report::factory()->create();
+        $this->authorizeResidentReport($report);
 
         $this->get(route('reports.success', $report->tracking_code))
             ->assertOk()

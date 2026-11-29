@@ -157,6 +157,8 @@ class ResidentReportingPhase9Test extends TestCase
             'question' => 'Which house number is nearest to the problem?',
         ]);
 
+        $this->authorizeResidentReport($report);
+
         $showResponse = $this->get(route('track.show', $report->tracking_code));
         $showResponse->assertOk();
         $showResponse->assertSee('Which house number is nearest to the problem?');
@@ -194,6 +196,8 @@ class ResidentReportingPhase9Test extends TestCase
             'status' => 'needs_info',
             'tracking_code' => 'BRG-TST-RESUME',
         ]);
+
+        $this->authorizeResidentReport($report);
 
         StatusLog::create([
             'report_id' => $report->id,
@@ -248,6 +252,8 @@ class ResidentReportingPhase9Test extends TestCase
             'updated_at' => now()->subMinutes(10),
         ]);
 
+        $this->authorizeResidentReport($report);
+
         $secondRequest = InfoRequest::forceCreate([
             'report_id' => $report->id,
             'requested_by' => $staff->id,
@@ -296,6 +302,8 @@ class ResidentReportingPhase9Test extends TestCase
             'tracking_code' => 'BRG-TST002',
         ]);
 
+        $this->authorizeResidentReport($report);
+
         $showResponse = $this->get(route('track.show', $report->tracking_code));
         $showResponse->assertOk();
         $showResponse->assertSee('Please verify: Is the problem actually fixed?');
@@ -339,6 +347,8 @@ class ResidentReportingPhase9Test extends TestCase
             'tracking_code' => 'BRG-TST-INVALID-CONFIRM',
         ]);
 
+        $this->authorizeResidentReport($report);
+
         $response = $this->post(route('track.confirm', $report->tracking_code), [
             'rating' => 5,
         ]);
@@ -364,6 +374,8 @@ class ResidentReportingPhase9Test extends TestCase
             'tracking_code' => 'BRG-TST003',
             'reopened_count' => 0,
         ]);
+
+        $this->authorizeResidentReport($report);
 
         $response = $this->post(route('track.reopen', $report->tracking_code), [
             'reason' => 'Water is still not draining properly when it rained yesterday.',
@@ -399,6 +411,8 @@ class ResidentReportingPhase9Test extends TestCase
             'resolution_confirmed_at' => now(),
         ]);
 
+        $this->authorizeResidentReport($report);
+
         $response = $this->post(route('track.reopen', $report->tracking_code), [
             'reason' => 'The clog came back after two days and water is spilling again.',
         ]);
@@ -432,6 +446,8 @@ class ResidentReportingPhase9Test extends TestCase
             'reopened_count' => 0,
         ]);
 
+        $this->authorizeResidentReport($report);
+
         $response = $this->post(route('track.reopen', $report->tracking_code), [
             'reason' => 'Attempting to reopen an unreviewed submitted report.',
         ]);
@@ -453,6 +469,8 @@ class ResidentReportingPhase9Test extends TestCase
             'status' => 'awaiting_confirmation',
             'tracking_code' => 'BRG-TST004',
         ]);
+
+        $this->authorizeResidentReport($report);
 
         $response = $this->from(route('track.show', $report->tracking_code))
             ->post(route('track.reopen', $report->tracking_code), [
@@ -483,8 +501,8 @@ class ResidentReportingPhase9Test extends TestCase
 
         $response->assertOk();
         $response->assertJsonFragment([
-            'tracking_code' => 'BRG-NEARBY',
             'category' => $category->name,
         ]);
+        $response->assertJsonMissing(['tracking_code' => 'BRG-NEARBY']);
     }
 }

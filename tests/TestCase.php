@@ -5,6 +5,7 @@ namespace Tests;
 use App\Models\AgencyRegistration;
 use App\Models\FiscalYear;
 use App\Models\Office;
+use App\Models\Report;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\PermissionService;
@@ -115,5 +116,22 @@ abstract class TestCase extends BaseTestCase
         ]);
 
         return $this->actingAs($user);
+    }
+
+    protected function authorizeResidentReport(Report $report): void
+    {
+        $token = $report->resident_access_token;
+
+        if (! is_string($token) || $token === '') {
+            $token = Report::generateResidentAccessToken();
+            $report->forceFill([
+                'resident_access_token_hash' => hash('sha256', $token),
+                'resident_access_token' => $token,
+            ])->save();
+        }
+
+        $this->post(route('track.search'), ['tracking_code' => $token])
+            ->assertRedirect(route('track.show', $report->tracking_code));
+        $this->withSession(['resident_submission_access.'.$report->id => $token]);
     }
 }

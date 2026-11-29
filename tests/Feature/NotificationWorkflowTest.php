@@ -236,6 +236,8 @@ class NotificationWorkflowTest extends TestCase
             'uploaded_by' => $this->staff->id,
         ]);
 
+        $this->authorizeResidentReport($report);
+
         $this->post(route('track.reopen', $report->tracking_code), [
             'reason' => 'The streetlight is still blinking every night.',
         ])->assertRedirect();
@@ -319,6 +321,8 @@ class NotificationWorkflowTest extends TestCase
             'status' => ReportStatus::AWAITING_CONFIRMATION,
             'assigned_to' => $this->staff->id,
         ]);
+
+        $this->authorizeResidentReport($report);
 
         $this->post(route('track.confirm', $report->tracking_code), [
             'rating' => 5,
@@ -575,11 +579,14 @@ class NotificationWorkflowTest extends TestCase
             'reporter_name' => null,
         ]);
 
-        $trackingUrl = route('track.show', $report->tracking_code);
+        $this->authorizeResidentReport($report);
+
+        $trackingUrl = route('track.index').'#'.$report->resident_access_token;
         $adminReviewUrl = route('admin.reports.show', $report);
 
         $receivedHtml = (new ReportReceivedMail($report))->render();
         $this->assertStringContainsString($trackingUrl, $receivedHtml);
+        $this->assertStringNotContainsString(route('track.show', $report->tracking_code), $receivedHtml);
         $this->assertStringContainsString($report->tracking_code, $receivedHtml);
         $this->assertStringNotContainsString('/admin/reports/', $receivedHtml);
         $this->assertStringNotContainsString('storage/app', $receivedHtml);

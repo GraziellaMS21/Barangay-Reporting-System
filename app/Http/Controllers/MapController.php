@@ -12,7 +12,7 @@ class MapController extends Controller
     public function index(): View
     {
         $reports = Report::query()
-            ->select(['id', 'tracking_code', 'category_id', 'purok_id', 'status', 'lat', 'lng', 'is_emergency', 'created_at'])
+            ->select(['id', 'category_id', 'purok_id', 'status', 'lat', 'lng', 'is_emergency', 'created_at'])
             ->with(['purok:id,name', 'category:id,name,slug'])
             ->where(function ($query) {
                 $query->where('is_emergency', false)

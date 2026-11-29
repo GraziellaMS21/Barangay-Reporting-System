@@ -58,15 +58,47 @@ The test suite extends `Tests\TestCase` and is organized into functional feature
 
 | Test File | Critical Coverage Scope |
 | :--- | :--- |
-| `tests/Feature/ResidentReportingPhase9Test.php` | Single-card submission, required consent, client photo handling, dynamic question schemas, and tracking code generation. |
+| `tests/Feature/ResidentReportingPhase9Test.php` | Single-card submission, required consent, client photo handling, dynamic question schemas, public reference generation, and authorized resident tracking lifecycle. |
 | `tests/Feature/StaffCaseManagementTest.php` | Staff authentication, triage queue sorting, 3-way review card comparison, manual status updates, and proof photo uploads. |
 | `tests/Feature/ReferralAndProofWorkflowTest.php` | Mode B referral creation, `REF-YYYY-NNNN` generation, printable letter views, and agency update logging. Asserts follow-up date (3 days per Secretary answer [A Q12]). |
 | `tests/Feature/ReferralsAndRoutingDirectoryTest.php` | Unified destination directory (`offices`), internal vs external filtering, and deactivation constraints. |
 | `tests/Feature/ReportProgressUpdateTest.php` | Milestone updates (e.g. work started, inspection scheduled) and progress update logging. |
 | `tests/Feature/ReportQueueAndInfoThreadTest.php` | Two-way `info_requests` clarification threads and resident reply integration. |
 | `tests/Feature/ReportPrivacyAndValidationTest.php` | RA 10173 compliance: reporter PII exclusion from public endpoints, maps, and AI prompts. |
+| `tests/Feature/ResidentTrackingAuthorizationTest.php` | FC1.1: public map/nearby credential privacy, reference-code denial, private-key guest/anonymous access, session-bound confirmation, and unauthorized mutation denial. |
 | `tests/Feature/GeminiExtractionTest.php` | Structured Gemini JSON extraction, prompt injection defense, emergency flag detection, and API failure fallbacks. |
 | `tests/Feature/AdminSettingsTest.php` | Role authorization gates, category question builder updates, priority weight persistence, and audit logging. |
+
+### FC1.1 Focused Verification (2026-11-30)
+
+The correction was based on `dev` at `b0ed10b` and verified with focused suites; this is not a full TR9 exit run.
+
+| Command | Result |
+| :--- | :--- |
+| `php artisan test tests/Feature/ResidentTrackingAuthorizationTest.php` | Passed: 5 tests, 47 assertions. |
+| `php artisan test tests/Feature/ResidentReportingPhase9Test.php` | Passed: 14 tests, 113 assertions. |
+| `php artisan test tests/Feature/StaffPagesTest.php` | Passed: 9 tests, 111 assertions. |
+| `php artisan test tests/Feature/ReportPrivacyAndValidationTest.php` | Passed: 27 tests, 165 assertions. |
+| `php artisan test tests/Feature/NotificationWorkflowTest.php` | Passed: 17 tests, 77 assertions. |
+
+Total across these non-overlapping focused suites: 72 passed tests and 513 assertions. Coverage includes code-only denial, private-key path denial, authorized resident confirmation and feedback, anonymous receipt key delivery, map/nearby payload privacy, clarification, confirmation, reopening, secure email fragment handoff, and tracking view regression. New online-submission keys are confirmed hash-indexed and encrypted at rest. Staff-entered phone reports do not currently receive a resident key and remain staff-managed. A browser was not available for FC1.1; static client handoff assertions passed. The latest interactive browser limitations remain the separately dated audit evidence above.
+
+The full `php vendor/bin/pint --test` run still reports these 14 existing files; targeted Pint passed on FC1.1 PHP changes:
+
+- `app/Http/Controllers/Admin/BoundaryDatasetController.php`
+- `app/Http/Controllers/Admin/PersonnelController.php`
+- `app/Http/Controllers/Admin/ReferralActionController.php`
+- `app/Http/Controllers/Admin/UserController.php`
+- `app/Services/BoundaryImportService.php`
+- `tests/Feature/Admin/BoundaryImportTest.php`
+- `tests/Feature/Admin/ControlledReferenceDataTest.php`
+- `tests/Feature/Admin/UserAccountSafetyTest.php`
+- `tests/Feature/Agency/AgencyWorkflowInventoryDefectsTest.php`
+- `tests/Feature/Agency/ReferralFollowUpAndHistoryTest.php`
+- `tests/Feature/Agency/ReferralPreparationAndEligibilityTest.php`
+- `tests/Feature/Agency/ReferralTransmissionAndInboxTest.php`
+- `tests/Feature/Agency/ReferralUpdatesAndOutcomesTest.php`
+- `tests/Feature/ConcernManagementLifecycleTest.php`
 
 ### Implemented Workstream Feature Test Suites
 - `tests/Feature/Setup/SetupWizardTest.php` (WS1): Complete 5-step wizard, resume on step, admin creation, fiscal year activation.
@@ -98,7 +130,7 @@ The test suite extends `Tests\TestCase` and is organized into functional feature
 - `tests/Feature/Voice/PhoneReportIntakeTest.php`:
   - Permission enforcement: verifies `/admin/reports/phone` requires `reports.log_phone` permission.
   - Mandatory verbal consent validation (`verbal_consent = true`) and staff recorder tracking (`consent_recorded_by`).
-  - Generated tracking code response with copyable payload.
+  - Staff phone-intake public reference response; resident bearer keys are issued by online resident submissions, not by desk-entered phone reports.
 - `tests/Feature/Voice/StaffPhoneReportIntakeUiTest.php`:
   - Staff "Log phone report" UI verification: requires `reports.log_phone` permission.
   - Record-first workflow: verbal consent gate strictly ABOVE recorder, read-aloud spoken script card, recorder locked until verbal consent checked.
@@ -136,7 +168,7 @@ Use this step-by-step walkthrough for thesis defenses, official client demonstra
    - Highlight the single-card layout, emergency 911 hotline prompt, and data privacy notice.
    - Fill out an incident report (e.g., Taglish drainage complaint, attached photo, map pin in Calarian).
    - *(Optional Planned WS7 Demo)*: Demonstrate the optional "Record instead of typing" recorder. In demo mode with `voice.demo_sample_enabled` or `local` environment, click "Use sample recording" to demonstrate canned transcription without requiring microphone hardware or an active Gemini API key. Show text populating into description for review and editing before submission.
-   - Submit and display the generated `BRG-XXXXXX` tracking code.
+   - Submit and display the generated `BRG-XXXXXX` public reference and separate private access key.
 3. **Staff Triage & AI Comparison**:
    - Log in at `/login` as staff (`staff@calarian.gov.ph` / `password123`).
    - Open `/admin/reports` and show the queue sorted by the numerical priority score.
@@ -241,7 +273,7 @@ Before submitting pull requests or concluding workstream tasks, every developer 
 ### 5.8 Guest and Anonymous Community Reports
 - Assert community problem report can be submitted as a guest without creating an account or logging in.
 - Assert anonymous report stores `is_anonymous = true` with null reporter name, contact, email, and stores no IP address or device identifier.
-- Assert optional one-time tracking code is generated for guest status lookup via `/track/{code}`.
+- Assert guest receipt provides a private access key; the public `BRG-XXXXXX` reference alone does not authorize `/track/{reference}`.
 - Assert complaint form continues to reject anonymity.
 
 ### 5.9 Regression Verification

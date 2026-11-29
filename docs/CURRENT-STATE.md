@@ -4,11 +4,17 @@
 
 The latest comprehensive implementation and integration audit was conducted on `dev` at `60ed46caa7a508bfcda2e4e3583847543db39da1`. At audit start the working tree was clean; after fetch, local `dev` matched `origin/dev` at 0 ahead / 0 behind. The detailed status matrix, confirmed defects, severity, remaining acceptance criteria, and proposed correction sequence are in the **Verified Dev Audit Register** in the Master Specification.
 
-Current assessment: TR1 verified; TR2 prototype with official GIS externally pending; TR3 remains accepted under D-4; TR4 core lifecycle present with critical tracking-authority follow-up; TR5 partial with D-6 enforcement incomplete; TR6 partial with authorization and boundary concerns; TR7 partial with referral lifecycle gaps; TR8 partial with provisional definitions; TR9 incomplete.
+Assessment at the audit baseline: TR1 verified; TR2 prototype with official GIS externally pending; TR3 remains accepted under D-4; TR4 core lifecycle present with critical tracking-authority follow-up; TR5 partial with D-6 enforcement incomplete; TR6 partial with authorization and boundary concerns; TR7 partial with referral lifecycle gaps; TR8 partial with provisional definitions; TR9 incomplete.
 
 Fresh verification produced 648 passed, 10 failed, and 4,373 assertions in an isolated full PHPUnit run. The standard Artisan runner reached PHP's 128 MB limit. Pint identified 14 files. Browser capture was limited to three public pages at a requested 375 px width, with home-page capture timing out. See [TESTING.md](TESTING.md) for detailed classification and caveats.
 
 Historical snapshots and implementation evidence below are retained as dated records and must not be read as current acceptance results.
+
+## FC1.1 Resident Tracking Security (2026-11-30; working tree based on `dev` at `b0ed10b`)
+
+The audited public tracking-code exposure was reproduced and corrected. Public map and nearby responses no longer include a tracking code or resident access credential. The public `BRG-XXXXXX` identifier is now a staff reference only. New web submissions receive a random 256-bit private key; its SHA-256 hash is used for lookup and the encrypted value is available to secure notification links. A valid key authorizes that report in the resident session; tracking details, proof photos, clarification, feedback, confirmation, and reopening require that session. The submission receipt is session-protected and provides the key to guest and anonymous residents. Tracking pages send `Referrer-Policy: no-referrer`.
+
+Historical report rows and status history are preserved, but existing public codes are revoked as credentials and no private keys are backfilled without a safe delivery channel. These residents require verified staff-assisted reissue; a controlled self-service recovery flow remains unimplemented. Staff-entered phone reports are also staff-managed and do not currently issue a resident key. Focused regression results: tracking authorization 5/5 tests (47 assertions), resident lifecycle 14/14 (113), staff pages 9/9 (111), report privacy 27/27 (165), and notification workflow 17/17 (77). Targeted Pint passed; full Pint still reports 14 unrelated files. Full TR9 browser/UAT verification remains open.
 
 This document records a code-verified implementation snapshot against the authoritative master specification [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md). Its original baseline was `dev` at `29b038d` (`2026-11-28`); the branch subsequently advanced to `ae365cd` on `2026-11-29`. A limited Member 4 read-only verification of the latter is recorded in § 7 and is not a full system re-audit.
 

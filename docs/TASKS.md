@@ -9,17 +9,21 @@ Active, outcome-driven roadmap governed by [**`docs/BARANGAY_WORKFLOW_MASTER_SPE
 > - TR3 was accepted by the user under Decision D-4 on 2026-11-29; preserve that accepted status and its caveats.
 > - Do not mark TR4–TR9 complete based on historical implementation reports. See the Verified Dev Audit Register in the Master Specification, based on `dev` at `60ed46c` (2026-11-30).
 
-## Verified current status note (2026-11-30)
+## Historical verified audit status (2026-11-30; baseline `60ed46c`)
 
 The latest audit found TR1 verified, TR2 prototype with official GIS externally pending, TR3 accepted under D-4, TR4 implemented with a critical resident-tracking authorization finding, TR5 partial with D-6 unenforced on legacy paths, TR6 partial with role and GIS activation findings, TR7 partial with referral lifecycle guards missing, TR8 partial with provisional metrics, and TR9 incomplete.
 
-Fresh isolated full-suite evidence is 648 passed, 10 failed, and 4,373 assertions. Pint reports 14 files. Browser checks were limited to public-page capture, with the home page timing out. Detailed results and issue severities are recorded in [TESTING.md](TESTING.md) and the Master Specification audit register. This status note supplements the roadmap without replacing its task IDs or owner allocation.
+At that audit baseline, the isolated full suite reported 648 passed, 10 failed, and 4,373 assertions. Pint reported 14 files. Browser checks were limited to public-page capture, with the home page timing out. These remain historical audit evidence and do not describe the focused FC1.1 checks below.
+
+## Current functional correction status (2026-11-30; `dev` baseline `b0ed10b`)
+
+FC1.1 reproduced and corrected the resident tracking authorization exposure in the working tree. Public references no longer authorize private tracking or resident actions; new submissions receive a separate private access key. See the FC1.1 implementation record in the Master Specification and the focused test evidence in [TESTING.md](TESTING.md). Existing historical reports remain preserved but require a verified staff-assisted key reissue before self-service tracking can be restored.
 
 ## Immediate Functional Completion Plan
 
 The FC1–FC7 groupings in the Master Specification provide near-term functional sequencing across the original TR roadmap. They do not replace TR IDs, owners, dependencies, or D-1–D-7.
 
-1. **FC1 Resident Portal (TR2, TR9)** — correct resident tracking authorization first, then verify concern submission, advisory AI, voice prototype, GIS/manual location, photos, consent/anonymity, online complaints, and resident actions.
+1. **FC1 Resident Portal (TR2, TR9)** — FC1.1 resident tracking authorization correction implemented; continue verification of concern submission, advisory AI, voice prototype, GIS/manual location, photos, consent/anonymity, online complaints, and remaining resident journeys.
 2. **FC2 Concern Intake and Concern Management (TR3, TR4)** — preserve D-4 acceptance, retain working review/assignment/progress/resolution functions, and verify handoffs without automatic record creation.
 3. **FC3 Formal Records (TR5)** — preserve three modules and KP functionality, enforce D-6 across case creation, preserve D-7, strengthen complaint transitions, duplicate prevention, and explicit links.
 4. **FC4 Agency Referrals (TR7)** — enforce transmission and lifecycle access, update, outcome, parent synchronization, and office-isolation rules.
@@ -28,6 +32,8 @@ The FC1–FC7 groupings in the Master Specification provide near-term functional
 7. **FC7 End-to-End Verification (TR9)** — verify resident, staff, admin, and agency workflows and record test/browser/UAT evidence.
 
 **FC1 scope:** resident concern and complaint entry; pre-submission advisory AI; existing record-and-transcribe voice prototype; GPS, pin, Purok detection, and manual location; photo/contact/anonymity/consent; submission and receipt; secure tracking, clarification, confirmation, and reopening; public map/nearby payload privacy; 375 px browser checks and failure cases where available. Official GIS data and human/policy acceptance remain external. No formal record may be auto-created from a concern.
+
+**FC1.1 status:** implemented, with public map/nearby privacy, anonymous receipt access, private-key lookup, authorized resident actions, and denial of code-only mutations covered by passing focused tests. Wider browser/UAT coverage, historical key reissue, and whether staff-entered phone reports need a resident key remain open.
 
 ---
 

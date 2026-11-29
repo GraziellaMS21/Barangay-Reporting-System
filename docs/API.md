@@ -133,51 +133,61 @@ Routing is modularized under `routes/` and registered via `routes/web.php`:
 
 ### `GET /report/success/{tracking_code}`
 - **Controller**: `ReportController@success`
-- **Status**: Built
-- **Description**: Displays confirmation card with the generated `BRG-XXXXXX` tracking code. For anonymous guest submissions, displays one-time tracking code with notice that status can be viewed via `/track/{code}`.
+- **Status**: Built; session-protected to the just-submitted report.
+- **Description**: Displays the public staff-reference code and a separate 256-bit resident access key. The access key is available to the submitting session and is also delivered through secure email when an identified resident supplied a valid email. Anonymous and guest residents can use the key from the receipt without creating an account.
 
-### `GET /track/{tracking_code}`
+### `GET /track/{reference}`
 - **Controller**: `TrackController@show`
-- **Status**: Built
-- **Description**: Displays report status timeline, public staff notes, and proof gallery. Never reveals reporter PII, internal notes, or emergency reports. Shows status only.
+- **Status**: Built; private access key required.
+- **Description**: Displays a report only when its public reference is already authorized in the resident session. A public `BRG-XXXXXX` reference alone does not reveal report details or authorize actions. Tracking pages send `Referrer-Policy: no-referrer`. A private key supplied in the path is not accepted.
 
-### `GET /track/{tracking_code?}`
-- **Controller**: `TrackController@show`
+### `GET /track/{tracking_code}/proof-photos/{proofPhoto}` and `GET /track/{tracking_code}/legacy-proof/{proof}`
+- **Controller**: `TrackController@proofPhoto`, `TrackController@legacyProofPhoto`
 - **Status**: Built
-- **Description**: Public incident progression tracker, official timeline, and feedback forms.
+- **Description**: Streams report proof only after the report has been authorized in the resident session.
 
-### `POST /track/{tracking_code}/clarification`
-- **Controller**: `TrackController@replyClarification`
+### `POST /track` (search)
+- **Controller**: `TrackController@search`
+- **Status**: Built
+- **Description**: Accepts the private access key in the POST body, SHA-256 checks it, establishes report access in the resident session, and redirects to the public reference. Email links place the key in a URL fragment; browser JavaScript submits it in the form body, so the fragment is not sent in the HTTP request. A public reference can reopen an already-authorized report only in that resident's session; it is not an access credential.
+
+### `POST /track/{tracking_code}/info-response`
+- **Controller**: `TrackController@respondToInfoRequest`
 - **Status**: Built
 - **Payload**: `response` (string, required, max: 2000).
-- **Description**: Resident response to a staff `needs_info` inquiry.
+- **Description**: Resident response to a staff `needs_info` inquiry. Requires the report to be authorized in the resident session by its private key.
 
 ### `POST /track/{tracking_code}/confirm`
 - **Controller**: `TrackController@confirmResolution`
 - **Status**: Built
 - **Payload**: `rating` (integer, 1–5, optional), `comment` (string, optional).
-- **Description**: Resident verifies work is completed; transitions report from `awaiting_confirmation` $\rightarrow$ `resolved`.
+- **Description**: Resident verifies work is completed; transitions report from `awaiting_confirmation` $\rightarrow$ `resolved`. Requires resident-session authorization.
 
 ### `POST /track/{tracking_code}/reopen`
 - **Controller**: `TrackController@reopen`
 - **Status**: Built
 - **Payload**: `reason` (string, required, min: 10, max: 1000).
-- **Description**: Resident disputes resolution; transitions report to `reopened`.
+- **Description**: Resident disputes resolution; transitions report to `reopened`. Requires resident-session authorization.
+
+### `POST /track/{tracking_code}/feedback`
+- **Controller**: `TrackController@feedback`
+- **Status**: Built
+- **Description**: Saves resident service feedback. Requires resident-session authorization.
 
 ### `GET /map`
 - **Controller**: `MapController@index`
 - **Status**: Built
-- **Description**: Public transparency map showing active public reports (emergencies strictly excluded).
+- **Description**: Public transparency map showing active public reports (emergencies strictly excluded). It exposes no tracking codes, access keys, reporter contact details, report narratives, or photos.
 
 ---
 
 ## 3. Engine & Utility Routes (`routes/engine.php`)
 
 ### `GET /api/nearby-reports`
-- **Controller**: `NearbyReportController@index`
+- **Controller**: `routes/engine.php` nearby-reports route
 - **Status**: Built
 - **Parameters**: `lat` (float, required), `lng` (float, required), `category_id` or `category` (optional).
-- **Description**: Calculates Haversine distance and returns open incidents within $300\text{m}$.
+- **Description**: Calculates Haversine distance and returns open incidents within $300\text{m}$ with category, status, distance, and relative time only; no tracking codes or resident access credentials.
 
 ---
 
@@ -360,7 +370,7 @@ Protected by `auth`, `role:staff`, `permission:imports.manage`.
 | `POST` | `/admin/reports/phone/analyze` | `admin.reports.phone.analyze` | `auth`, `role:staff`, `permission:reports.log_phone` | Staff phone intake: analyzes audio, returns transcript, extracted contact details, category & urgency suggestions. | Implemented |
 | `POST` | `/report/voice/transcribe` | `reports.voice.transcribe` | `public`, `throttle:5,1` | Legacy raw transcription endpoint (backward compatibility). | Implemented |
 | `GET` | `/admin/reports/phone` | `admin.reports.phone.create` | `auth`, `role:staff`, `permission:reports.log_phone` | Renders the hotline phone complaint intake form. | Implemented |
-| `POST` | `/admin/reports/phone` | `admin.reports.phone.store` | `auth`, `role:staff`, `permission:reports.log_phone` | Submits telephone report with verbal consent (`consent_recorded_by`) and audio token. | Implemented |
+| `POST` | `/admin/reports/phone` | `admin.reports.phone.store` | `auth`, `role:staff`, `permission:reports.log_phone` | Submits staff-managed telephone report with verbal consent (`consent_recorded_by`) and audio token. The reference is not a resident access credential; no resident key handoff is currently implemented. | Implemented; resident access follow-up open |
 | `GET` | `/admin/reports/{report}/audio` | `admin.reports.audio` | `auth`, `role:staff`, `permission:reports.view` | Streams private audio with HTTP Range support (`Cache-Control: private, no-store`). | Implemented |
 | `POST` | `/admin/reports/{report}/audio/verify` | `admin.reports.audio.verify` | `auth`, `role:staff`, `permission:reports.view` | Staff listens to uncertain audio, confirms/inputs text, and clears review gate. | Implemented |
 

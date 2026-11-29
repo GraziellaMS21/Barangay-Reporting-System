@@ -5,9 +5,9 @@
 |---|---|
 | Structure | **Part 1** Resident Side → **Part 2** Admin / Barangay Staff Side → **Part 3** Implementation Roadmap by TR |
 | Supersedes | The earlier "Decision Summary", chat-derived roadmaps, and any conflicting documents |
-| Current position (verified on `dev` at `60ed46c`, 2026-11-30) | TR1 verified · TR2 prototype (official GIS externally pending) · TR3 accepted under D-4 with follow-up evidence caveats · TR4 implemented with focused tests, cross-module privacy finding open · TR5 partially implemented, D-6 enforcement incomplete · TR6 partially implemented, authorization and boundary activation findings open · TR7 partially implemented, lifecycle enforcement findings open · TR8 partial and metrics provisional · TR9 incomplete; full suite 648 passed / 10 failed / 4,373 assertions |
+| Current position | Comprehensive audit evidence is from `dev` at `60ed46c` (2026-11-30). FC1.1 was implemented and focused regressions passed in the working tree based on `dev` at `b0ed10b` (see FC1.1 record below). TR1 verified · TR2 prototype (official GIS externally pending) · TR3 accepted under D-4 with follow-up evidence caveats · TR4 lifecycle implemented; FC1.1 tracking exposure corrected, broader TR4 acceptance remains open · TR5 partially implemented, D-6 enforcement incomplete · TR6 partially implemented, authorization and boundary activation findings open · TR7 partially implemented, lifecycle enforcement findings open · TR8 partial and metrics provisional · TR9 incomplete; historical full suite 648 passed / 10 failed / 4,373 assertions |
 | Immediate functional completion plan | FC1–FC7 are the current sequencing plan. FC groups supplement the original TR1–TR9 roadmap and do not change task IDs, ownership, dependencies, or approved decisions. |
-| Last consolidated | 2026-11-29 |
+| Last consolidated | 2026-11-30 |
 | Revision note | **Revision 4 (2026-11-29):** includes Revisions 2–3 (D-1 to D-5) and adds D-6 (a Barangay Case exists only as the result of a complaint) and D-7 (staff can create a Blotter entry and a Complaint directly for walk-in residents). See the Decision Record at the start of Part 2. |
 
 ---
@@ -94,7 +94,7 @@ AI intake classes are **intake guidance, not official classifications.** Staff c
 
 **Flow**
 ```
-Home ─┬─► Report a Concern ─► Step 1 ► Step 2 ► Step 3 ► Tracking code
+Home ─┬─► Report a Concern ─► Step 1 ► Step 2 ► Step 3 ► Public reference + private access key
       ├─► File a Complaint (existing, unchanged)
       └─► Emergency guidance (never gated by AI)
 ```
@@ -233,13 +233,13 @@ Submit ─► backend revalidates
 
 ### Step 3 — Photo and Contact Information (Flow R4)
 
-**Preserve existing functionality exactly:** optional photo upload; name; mobile number; email; anonymous reporting; data privacy consent; existing validation; tracking-code generation; submission confirmation; queued post-submission AI processing.
+**Preserve existing functionality:** optional photo upload; name; mobile number; email; anonymous reporting; data privacy consent; existing validation; public staff-reference code generation; private resident access-key generation; submission confirmation; queued post-submission AI processing.
 
-**Steps:** add optional photo → provide contact (or anonymous per existing rules) → accept privacy consent → submit → receive tracking code.
+**Steps:** add optional photo → provide contact (or anonymous per existing rules) → accept privacy consent → submit → receive a public reference code and a separate private access key/link.
 
 **Frontend:** layout and behavior unchanged apart from terminology.
 
-**Acceptance:** submission succeeds even when AI assistance and location detection are unavailable (subject to existing required-field rules); tracking code and confirmation work.
+**Acceptance:** submission succeeds even when AI assistance and location detection are unavailable (subject to existing required-field rules); the public reference code supports staff inquiries, while only the private access key authorizes resident tracking and actions.
 
 ---
 
@@ -254,6 +254,7 @@ Submit ─► backend revalidates
 | Possible blotter | Does not automatically create an official blotter |
 | Purok detection | Based on official geographic boundaries |
 | Location outside Calarian | Show warning |
+| Resident access | Public reference codes are never resident credentials; a separate private access key authorizes report viewing and resident actions. Public map and nearby suggestions contain no key or reference code. |
 | AI/GPS unavailable | Provide a manual fallback |
 | Emergency | Must not wait for AI |
 | Privacy | Personal contact details never sent to Gemini |
@@ -360,7 +361,7 @@ Handles submissions from *Report a Concern*: garbage, damaged streetlights, drai
 
 | # | Section | Contents |
 |---|---|---|
-| 1 | Concern Information | Tracking code; **original description (immutable)**; submitted date/time; photos/attachments; voice transcript; AI summary, suggested classification, confidence, failure info |
+| 1 | Concern Information | Public tracking reference; **original description (immutable)**; submitted date/time; photos/attachments; voice transcript; AI summary, suggested classification, confidence, failure info |
 | 2 | Reporter Information | Name or anonymous status; contact (permission-gated); available residence info; residence verified? **Never assume incident Purok = reporter's residential Purok** |
 | 3 | Incident Information | What happened; people/property involved; incident date/time; reported location; supporting evidence |
 | 4 | Geographic Verification | Map with reported pin; Barangay boundary and Purok polygons; detected Purok; resident-selected Purok; landmark; coordinates; staff verification result |
@@ -756,7 +757,7 @@ Do not force strict serial execution where a dependency does not require it. Con
 
 **Current TR3 position:** TR3 remains accepted under D-4. Its historical 15-file regression report records 138 tests and 887 assertions. On the audited tree, classification override tests and staff jurisdiction tests were inspected. Current whole-suite failures include an outdated Gemini override fixture. This is follow-up evidence, not a reversal of the recorded acceptance.
 
-**Current TR4 position (audit 2026-11-30):** Core assignment, progress, proof, notification, and reopening paths are implemented; the focused concern lifecycle suite passed in the isolated integration run. Full TR4 acceptance remains open because public map/nearby responses disclose tracking codes accepted by resident action endpoints (TR4.6, TR9.1, TR9.6). TR3.7 history enrichment remains deferred as previously recorded.
+**Current TR4 position:** Core assignment, progress, proof, notification, and reopening paths are implemented. FC1.1 removed public tracking credentials and added session-bound authorization for resident tracking/actions; focused TR4 and security regressions pass. Full TR4 acceptance remains open for the other cross-module findings and broader browser/UAT evidence. TR3.7 history enrichment remains deferred as previously recorded.
 
 **Official GIS dependency:** TR2's resident prototype can continue to operate with provisional data. Official boundary import and final verification remain dependent on records supplied/validated by Barangay Calarian (gate D-5b). This does not block TR4, TR5, TR7, or TR8 development.
 
@@ -1055,10 +1056,10 @@ Concern Intake (TR3)
 **Expected user flow**
 1. A qualifying event occurs: report received, clarification requested, resident-visible status/progress update, referral outcome requiring resident awareness, resolution proposed, resident dispute/reopen, or other approved event.
 2. The system determines whether the report has a reachable, consented notification destination.
-3. For anonymous reports or reports without a valid email, do not attempt email delivery; the resident tracking page remains the authoritative channel.
+3. For anonymous reports or reports without a valid email, do not attempt email delivery; the private access key on the protected submission receipt remains the resident's credential and tracking page remains the authoritative status channel.
 4. For eligible residents, enqueue a concise notification.
 5. Record notification outcome (queued/sent/failed) using existing notification logging.
-6. Resident follows the tracking link or signs in through the existing secure process to view current details.
+6. Resident follows the private access link/key to view current details; the public tracking reference is not an access credential.
 
 **UI expectations**
 - Resident tracking page remains the canonical live status view.
@@ -1076,7 +1077,7 @@ Concern Intake (TR3)
 - Queue delivery where the project already uses queued mail; record failure without failing the underlying transaction.
 - Never send internal notes, restricted contact details, unnecessary incident details, or AI private diagnostics.
 - Verify email addresses and existing consent/communication rules. Do not infer consent from a provided email address.
-- Avoid exposing tracking codes in public or guessable URLs; use existing secure access/token behavior.
+- Never expose the resident access key publicly. Public references may appear in staff/public contexts only as non-authorizing identifiers; resident actions require private-key session authorization.
 
 **Required tests**
 - Eligible resident receives each approved event notification.
@@ -2373,7 +2374,7 @@ These work groups express the immediate functional priority across existing TR t
 
 | Functional group | Related TRs | Scope and current assessment |
 |---|---|---|
-| FC1 — Resident Portal | TR2, TR9 | Keep the concern form, advisory AI, voice prototype, map/GPS/Purok assistance, manual location, photo/contact/anonymity/consent, submission, and complaint form. First correction: secure tracking authorization because public map and nearby responses expose codes consumed by clarification, confirmation, and dispute/reopen actions. Preserve legitimate guest tracking. Verify resident journeys, AI/GPS failures, privacy, and mobile behavior. Official GIS remains externally blocked. |
+| FC1 — Resident Portal | TR2, TR9 | Keep the concern form, advisory AI, voice prototype, map/GPS/Purok assistance, manual location, photo/contact/anonymity/consent, submission, secure tracking, and complaint form. FC1.1 tracking authorization correction is implemented; the remaining FC1 resident journey, AI/GIS failure, privacy, and mobile acceptance work remains. Official GIS remains externally blocked. |
 | FC2 — Concern Intake and Concern Management | TR3, TR4 | Preserve TR3 acceptance under D-4. Reuse queue, staff classification, reporter/incident checks, jurisdiction assessment, assignment, updates, notes, clarification, resolution proof, confirmation, reopening, and closure. Verify concern handoffs without automatic formal-record creation. Fix only confirmed defects. |
 | FC3 — Blotter, Complaints, and Barangay Cases | TR5 | Preserve three separate modules and existing KP proceedings. Keep D-7 walk-in Blotter and Complaint creation. Enforce D-6 complaint-origin cases on every route, strengthen complaint intake transitions and duplicate docket protection, establish explicit relationships, and reconcile legacy records non-destructively without changing identifiers. |
 | FC4 — Referrals and Agency Portal | TR7 | Reuse referral preparation, transmission, inbox, acknowledgement, updates, documents, outcomes, barangay verification, parent synchronization, and account isolation. Enforce sent-state and lifecycle authorization, especially same-office access and terminal transitions. |
@@ -2396,13 +2397,23 @@ FC1 is the first functional completion task. Its scope is limited to resident-fa
 
 **Acceptance:** residents can complete eligible concern and complaint workflows, track only with intended authorization, and gain no state-changing authority from public map/nearby data. Public surfaces expose no emergency report or reporter PII. AI remains advisory. Official GIS accuracy, human UAT, and barangay-approved procedures remain external acceptance items. FC1 must not create Blotter entries, Complaints, or Cases automatically from a concern.
 
+### FC1.1 — Resident Tracking Security (implemented on working tree; baseline `dev` at `b0ed10b`)
+
+**Finding reproduced:** the public map embedded `tracking_code`, `/api/nearby-reports` returned it, and `/track/{tracking_code}` used that same value to display private report progress and authorize clarification, confirmation, feedback, and reopening.
+
+**Implementation:** `reports.tracking_code` remains the public staff-reference identifier. New online Report a Concern submissions receive a cryptographically random 256-bit `resident_access_token`; a SHA-256 hash is used for lookup and the encrypted token is retained for secure email links. The protected submission receipt displays the key, including for anonymous/guest submissions. The key is posted in the tracking form body to establish report authorization in the resident's session. Email links place the key in a URL fragment, which browser JavaScript consumes and posts; fragments are not sent in the HTTP request. Resident actions, progress, and proof photos require that session authorization. Tracking and receipt responses use `Referrer-Policy: no-referrer`. The public map retains category, Purok, status, coordinates, and relative time but no tracking credential; nearby suggestions retain category/status/distance/time but no reference or credential. Recent reference codes remain useful only inside an authorized browser session.
+
+**Legacy credential response:** historical public reference codes are no longer accepted as access credentials. Existing rows are not rewritten, deleted, or assigned a new key that cannot be delivered safely. Their `resident_access_token_hash` and encrypted token remain null until a verified reissue process exists. Residents who lost access or whose old code was exposed must contact barangay staff for identity/purpose verification and staff-assisted secure reissue; no self-service recovery based only on the public reference is permitted. Existing records and status history are preserved. Staff-entered telephone reports also remain staff-managed and do not currently issue a resident key; define a secure handoff before claiming self-service telephone tracking. This leaves legacy and telephone-report resident access pending an approved controlled process.
+
+**Verification:** `ResidentTrackingAuthorizationTest` (5 tests, 47 assertions), `ResidentReportingPhase9Test` (14 tests, 113 assertions), `StaffPagesTest` (9 tests, 111 assertions), `ReportPrivacyAndValidationTest` (27 tests, 165 assertions), and `NotificationWorkflowTest` (17 tests, 77 assertions) passed. Targeted Pint passed; the full Pint run still reports 14 unrelated style files. Full-suite/browser limitations are recorded in [TESTING.md](TESTING.md). This closes the specific public credential disclosure finding; it does not complete all TR4, TR9, or FC1 acceptance criteria.
+
 ### Verified Dev Audit Register — 2026-11-30
 
 This register supplements the original implementation roadmap and preserves its task IDs and member assignments. It records the audit of `dev` at `60ed46c`. Severity describes the confirmed risk in the audited implementation.
 
 | Severity | Finding and evidence | Affected TRs | Remaining acceptance criteria |
 |---|---|---|---|
-| Critical | Public map and nearby-report responses expose tracking codes accepted by resident endpoints that submit clarification, confirm resolution, and reopen reports. A code disclosed on public surfaces can therefore authorize state-changing actions. | TR4.6, TR9.1, TR9.6 | Protect action authorization; verify public payloads do not disclose action authority; preserve legitimate resident tracking and test unauthorized requests. |
+| Critical (historical; corrected by FC1.1) | At audit baseline `60ed46c`, public map and nearby-report responses exposed tracking codes accepted by resident endpoints for clarification, confirmation, feedback, and reopening. FC1.1 separated public references from 256-bit private access keys, removed references from public payloads, and requires session authorization. | TR4.6, TR9.1, TR9.6 | Focused public-payload, guest/anonymous access, unauthorized action, clarification, confirmation, feedback, and reopening regressions pass. Remaining: verified legacy-key reissue and broader TR9/browser/UAT evidence. |
 | High | Legacy case creation accepts walk-in or concern-origin data without a complaint, and concern conversion still links to that form. This violates D-6. | TR5.1, TR5.7, TR5.9, TR9.3 | Enforce complaint-origin case creation across every route; preserve D-7 direct walk-in Complaint and Blotter creation; test legacy URLs and POSTs. |
 | High | Complaint docketing and later reject/clarify/refer actions do not consistently enforce an eligible current state, accepted status, affirmative screening, and one-case linkage. | TR5.5, TR5.7, TR5.9 | Define permitted state transitions, affirmative eligibility and authority checks, duplicate protection, and immutable relationships. |
 | High | Same-office agencies can access prepared referrals through all-status/detail paths; update handlers do not consistently enforce sent status or valid transition stages. Staff dispatch also lacks a prior-stage guard. Cross-office isolation itself passed focused tests. | TR7.1, TR7.4, TR7.5, TR7.7, TR9.4 | Gate agency access and updates on transmission and lifecycle state; test same-office draft, terminal-state, cross-office, and retry paths. |
@@ -2430,7 +2441,7 @@ This is a proposed sequencing aid. It supplements the original roadmap and does 
 
 | Sequence | Original task IDs and owner | Proposed work and acceptance |
 |---|---|---|
-| 1 | TR9.6 (Member 4 coordinates; Member 1 owns TR4 changes) | Close resident tracking authorization exposure. Verify public map/nearby payloads, legitimate tracking, clarification, confirmation, reopening, and unauthorized actions. |
+| 1 | TR9.6 (Member 4 coordinates; Member 1 owns TR4 changes) | **FC1.1 implemented.** Separate public references from private access keys; confirm map/nearby payload privacy, guest/anonymous tracking, clarification, confirmation, feedback, reopening, and unauthorized request denial. Legacy key reissue and wider TR9 verification remain. |
 | 2 | TR5.1, TR5.5, TR5.7, TR5.9 (Member 2) | Enforce D-6 on every case creation path and complaint state; preserve D-7; prove one eligible complaint yields at most one linked case; exercise legacy endpoints. |
 | 3 | TR6.5, TR6.8 (Member 3) | Enforce least-privilege role matrix, confidential case and related-record scoping, and export authorization with direct-request tests. |
 | 4 | TR7.1, TR7.4–TR7.7 (Member 3) | Enforce dispatch and same-office referral lifecycle transitions; verify agency isolation, parent synchronization, visibility, retries, and terminal states. |

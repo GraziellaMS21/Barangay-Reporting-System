@@ -13,6 +13,7 @@ use App\Services\ReportStatusService;
 use App\Support\ReportStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -21,19 +22,38 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TrackController extends Controller
 {
-    public function index(): View
+    public function index(): Response
     {
-        return view('resident.track');
+        return response()->view('resident.track')->header('Referrer-Policy', 'no-referrer');
     }
 
     public function search(Request $request): RedirectResponse
     {
-        $request->validate(['tracking_code' => 'required|string|max:30']);
+        $request->validate(['tracking_code' => 'required|string|max:100']);
 
-        return redirect()->route('track.show', strtoupper(trim($request->tracking_code)));
+        $credential = trim($request->tracking_code);
+        if (preg_match('/^[a-f0-9]{64}$/i', $credential) === 1) {
+            $credential = strtolower($credential);
+            $report = Report::query()
+                ->where('resident_access_token_hash', hash('sha256', $credential))
+                ->first();
+
+            if (! $report) {
+                return redirect()->route('track.index')
+                    ->withErrors(['tracking_code' => 'No report found with that private access key.']);
+            }
+
+            session()->put($this->sessionKey($report), true);
+
+            return redirect()->route('track.show', $report->tracking_code);
+        } else {
+            $credential = strtoupper($credential);
+        }
+
+        return redirect()->route('track.show', $credential);
     }
 
-    public function show(string $trackingCode): View|RedirectResponse
+    public function show(string $trackingCode): View|RedirectResponse|Response
     {
         $report = Report::query()
             ->select([
@@ -74,15 +94,16 @@ class TrackController extends Controller
             ->where('tracking_code', $trackingCode)
             ->first();
 
-        if (! $report) {
+        if (! $report || ! (bool) session()->get($this->sessionKey($report))) {
             return redirect()->route('track.index')
-                ->withErrors(['tracking_code' => 'No report found with that code.']);
+                ->withErrors(['tracking_code' => 'Use the private access link or access key from your submission receipt.']);
         }
 
         $pendingInfoRequest = $report->infoRequests->first(fn ($req) => $req->responded_at === null);
         $latestResolutionProof = $report->resolutionProofs->first();
 
-        return view('resident.show', compact('report', 'pendingInfoRequest', 'latestResolutionProof'));
+        return response()->view('resident.show', compact('report', 'pendingInfoRequest', 'latestResolutionProof'))
+            ->header('Referrer-Policy', 'no-referrer');
     }
 
     public function respondToInfoRequest(
@@ -97,7 +118,7 @@ class TrackController extends Controller
             'response.min' => 'Response must be at least 2 characters.',
         ]);
 
-        $report = Report::where('tracking_code', $trackingCode)->firstOrFail();
+        $report = $this->authorizedReport($trackingCode);
         $infoRequest = $report->infoRequests()->whereNull('responded_at')->latest('id')->first();
 
         if (! $infoRequest) {
@@ -157,7 +178,7 @@ class TrackController extends Controller
             'comment' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $report = Report::where('tracking_code', $trackingCode)->firstOrFail();
+        $report = $this->authorizedReport($trackingCode);
 
         if ($report->status !== ReportStatus::AWAITING_CONFIRMATION) {
             return redirect()->route('track.show', $report->tracking_code)
@@ -208,7 +229,7 @@ class TrackController extends Controller
             'reason.min' => 'Explanation must be at least 10 characters.',
         ]);
 
-        $report = Report::where('tracking_code', $trackingCode)->firstOrFail();
+        $report = $this->authorizedReport($trackingCode);
 
         if (! in_array($report->status, [ReportStatus::AWAITING_CONFIRMATION, ReportStatus::RESOLVED], true)) {
             return redirect()->route('track.show', $report->tracking_code)
@@ -245,7 +266,7 @@ class TrackController extends Controller
             'rating.required' => 'Please select a rating from 1 to 5 stars.',
         ]);
 
-        $report = Report::where('tracking_code', $trackingCode)->firstOrFail();
+        $report = $this->authorizedReport($trackingCode);
 
         Feedback::updateOrCreate(
             ['report_id' => $report->id],
@@ -264,7 +285,7 @@ class TrackController extends Controller
         ReportProofPhoto $proofPhoto,
         ProofPhotoService $proofPhotoService
     ): StreamedResponse {
-        $report = Report::where('tracking_code', $trackingCode)->firstOrFail();
+        $report = $this->authorizedReport($trackingCode);
         abort_unless($proofPhoto->report_id === $report->id, 404);
 
         return $proofPhotoService->response($proofPhoto);
@@ -274,7 +295,7 @@ class TrackController extends Controller
         string $trackingCode,
         ResolutionProof $proof
     ): StreamedResponse {
-        $report = Report::where('tracking_code', $trackingCode)->firstOrFail();
+        $report = $this->authorizedReport($trackingCode);
         abort_unless($proof->report_id === $report->id && $proof->photo_path, 404);
 
         if (Storage::disk('public')->exists($proof->photo_path)) {
@@ -284,5 +305,18 @@ class TrackController extends Controller
         abort_unless(Storage::disk('local')->exists($proof->photo_path), 404);
 
         return Storage::disk('local')->response($proof->photo_path);
+    }
+
+    private function authorizedReport(string $trackingCode): Report
+    {
+        $report = Report::where('tracking_code', $trackingCode)->firstOrFail();
+        abort_unless((bool) session()->get($this->sessionKey($report)), 404);
+
+        return $report;
+    }
+
+    private function sessionKey(Report $report): string
+    {
+        return 'resident_report_access.'.$report->id;
     }
 }

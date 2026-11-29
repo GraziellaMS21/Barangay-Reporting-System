@@ -15,6 +15,7 @@ use App\Services\GeminiService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -305,29 +306,33 @@ class ReportController extends Controller
         $isEmergency = $reportType === 'emergency';
         $consentAt = ($request->boolean('consent') || ! $request->has('has_consent_field')) ? now() : null;
 
-        // Server-side duplicate protection against rapid re-submits or double clicks
         $recentDuplicateQuery = Report::query()
             ->where('description', $data['description'])
             ->where('created_at', '>=', now()->subSeconds(20));
-
         if (! empty($data['category_id'])) {
             $recentDuplicateQuery->where('category_id', $data['category_id']);
         } else {
             $recentDuplicateQuery->whereNull('category_id');
         }
-
         $recentDuplicate = $recentDuplicateQuery->first();
-
         if ($recentDuplicate) {
-            return redirect()->route('reports.success', $recentDuplicate->tracking_code);
+            $sessionToken = session('resident_submission_access.'.$recentDuplicate->id);
+            if (is_string($sessionToken)
+                && is_string($recentDuplicate->resident_access_token_hash)
+                && hash_equals($recentDuplicate->resident_access_token_hash, hash('sha256', $sessionToken))) {
+                return redirect()->route('reports.success', $recentDuplicate->tracking_code);
+            }
         }
 
         $report = DB::transaction(function () use ($data, $request, $photoPaths, $reportType, $isEmergency, $isAnonymous, $consentAt) {
             $fiscalYear = app(FiscalYearService::class)->forNewRecord();
             $fiscalYear = app(FiscalYearService::class)->forNewRecord();
+            $residentAccessToken = Report::generateResidentAccessToken();
             $report = Report::create([
                 'fiscal_year_id' => $fiscalYear->id,
                 'tracking_code' => Report::generateTrackingCode(),
+                'resident_access_token_hash' => hash('sha256', $residentAccessToken),
+                'resident_access_token' => $residentAccessToken,
                 'source' => ! empty($data['audio_token']) ? Report::SOURCE_VOICE : Report::SOURCE_WEB,
                 'report_type' => $reportType,
                 'category_id' => $data['category_id'] ?? null,
@@ -466,17 +471,22 @@ class ReportController extends Controller
         // Contract: Dispatches ReportSubmitted; does not call Gemini, mail, or routing directly
         ReportSubmitted::dispatch($report);
 
+        session()->put('resident_submission_access.'.$report->id, $report->resident_access_token);
+
         return redirect()->route('reports.success', $report->tracking_code);
     }
 
-    public function success(string $trackingCode): View
+    public function success(string $trackingCode): View|Response
     {
         $report = Report::query()
             ->select(['id', 'tracking_code', 'status', 'created_at'])
             ->where('tracking_code', $trackingCode)
             ->firstOrFail();
+        $residentAccessToken = session('resident_submission_access.'.$report->id);
+        abort_unless(is_string($residentAccessToken) && $residentAccessToken !== '', 404);
         $contacts = EmergencyContact::query()->active()->ordered()->get();
 
-        return view('resident.success', compact('report', 'contacts'));
+        return response()->view('resident.success', compact('report', 'contacts', 'residentAccessToken'))
+            ->header('Referrer-Policy', 'no-referrer');
     }
 }

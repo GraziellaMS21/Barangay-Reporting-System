@@ -326,7 +326,6 @@
       @if($report->lat !== null && $report->lng !== null)
         {
           id: {{ $report->id }},
-          tracking_code: "{{ $report->tracking_code }}",
           category_id: {{ $report->category_id ?? 0 }},
           category_name: "{{ addslashes($report->category?->name ?? 'Community Concern') }}",
           purok_id: {{ $report->purok_id ?? 0 }},
@@ -366,11 +365,6 @@
         </div>
         <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:0.65rem;">
           ${dict.lbl_reported} ${r.created_relative}
-        </div>
-        <div style="border-top:1px solid #f1f5f9;padding-top:0.5rem;text-align:right;">
-          <a href="/track/${r.tracking_code}" class="btn btn-outline btn-small" style="padding:0.25rem 0.65rem;font-size:0.78rem;font-weight:700;text-decoration:none;">
-            ${dict.btn_track} &rarr;
-          </a>
         </div>
       </div>
     `;

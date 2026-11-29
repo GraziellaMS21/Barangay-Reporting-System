@@ -13,7 +13,7 @@
 >
 > Interpersonal disputes and formal records follow Part 2-B of the Master Specification (§ 8 below). Concerns may be submitted by guests, identified residents, or anonymously (`is_anonymous = true`), advancing through the canonical 12 statuses.
 
-1. **Intake (`Flow R2`)**: Resident submits a concern via `/report` (optionally using Step 1 advisory `POST /report/analyze-concern` or consented voice intake) and receives an immediate unique tracking code (`BRG-XXXXXX`). The concern is persisted immediately in status `submitted` while preserving original `description`, coordinates (`lat`, `lng`), and location inputs.
+1. **Intake (`Flow R2`)**: Resident submits a concern via `/report` (optionally using Step 1 advisory `POST /report/analyze-concern` or consented voice intake) and receives an immediate unique public staff-reference code (`BRG-XXXXXX`) plus a separate private 256-bit access key/link. The concern is persisted immediately in status `submitted` while preserving original `description`, coordinates (`lat`, `lng`), and location inputs.
 2. **Post-Submission AI Triage (`ProcessNewReport`, Queued)**: `App\Listeners\Engine\ProcessNewReport` (`ShouldQueue`) asynchronously invokes `GeminiService::analyze()` and `DuplicateService::recordSuggestions()` (sending description, category answers, and optional photo only—never typed reporter contact details). If staff already reviewed the concern (`reviewed_at !== null`), AI screening is skipped so official decisions are never overwritten. If Gemini times out or fails, the concern remains actionable with `ai_status = failed`.
 3. **Branching**:
    - **Emergency Path**: If flagged as an emergency or crime, routing and priority scoring are bypassed; emergency hotlines are shown to the resident, Captain/tanods are alerted, and the concern is pinned to the top of the queue.
@@ -26,6 +26,8 @@
    - **No Action**: If invalid, verified outside territory/authority without referral, or unreachable, moved to `no_action` with a required reason code and explanation.
 6. **Concern Management & Execution (`TR4`)**: Assigned staff log progress updates (e.g., "Work started", "Inspection scheduled", or `waiting_materials` self-transitions under `in_progress`). If clarification is needed, status moves to `needs_info`. When an external agency closes a referral as `resolved`, `ReferralService::close()` moves the concern `referred -> in_progress` so barangay staff verify completion and attach proof rather than auto-resolving the concern.
 7. **Resolution & Resident Verification (`TR4.5`–`TR4.6`)**: Staff attach resolution proof photos (`ReportProofPhoto`, 1–5 images) and a closing note, moving the concern to `awaiting_confirmation`. The resident tracks the concern, reviews the proof, submits an optional 1–5 star rating, and either **Confirms Fixed** (`resolved`) or **Reopens** (`reopened`).
+
+**Resident tracking authorization (FC1.1):** only the private access key establishes a resident report authorization in the browser session. The public reference code alone cannot reveal report details or authorize clarification, feedback, confirmation, reopening, or proof-photo access. Public map and nearby-suggestion payloads contain neither code nor key. New keys are hash-indexed for lookup and encrypted at rest for secure email links. Existing historical reports have no safely deliverable key; do not restore access based only on their previously public reference. Use staff-assisted verified reissue when a controlled process is available.
 
 ---
 

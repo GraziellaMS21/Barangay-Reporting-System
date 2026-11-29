@@ -97,6 +97,8 @@ erDiagram
 - `id` (bigint unsigned, PK)
 - `fiscal_year_id` (foreignId `fiscal_years`, nullable)
 - `tracking_code` (string, unique, indexed) — Format: `BRG-XXXXXX`
+- `resident_access_token_hash` (string(64), nullable, unique) — SHA-256 hash of the separate resident bearer key; null on historical records until safe reissue.
+- `resident_access_token` (text, nullable, encrypted cast) — Encrypted resident key for submission receipts and secure notification links; hidden from model JSON serialization.
 - `source` (string(20), default: `web`) — `web`, `voice`, `phone_log`
 - `description` (text) — Immutable resident-submitted description
 - `staff_description` (text, nullable) — Staff-reviewed/edited operational description
@@ -724,9 +726,9 @@ Stores citizen-initiated dispute complaint requests prior to staff review and of
 > [!NOTE]
 > **PII & Respondent Isolation Rule**: Respondent details submitted by the resident are stored strictly as unverified free text in `complaint_intakes`. They are **never** auto-created in the canonical `parties` or `case_parties` tables until authorized staff verify and confirm them during the "Docket this" step.
 
-### Planned Schema Additions on `reports` (Guest & Anonymous Reporting, D7, P11)
+### Existing and Historical Schema Notes on `reports` (Guest & Anonymous Reporting, D7, P11)
 - `reports.is_anonymous`: Existing boolean column; enforced to drop/hide reporter name, phone, and email on submit.
-- `reports.tracking_code_hash`: (string 64, nullable, indexed; Planned) — SHA-256 hash of single-view tracking code for anonymous lookups without revealing personal data.
+- Resident access fields are deployed by `2026_12_07_000001_add_resident_access_credentials_to_reports_table.php`. New web submissions receive a random private key; historical rows remain null and require verified staff-assisted reissue. The public `tracking_code` remains unchanged as a staff reference and is not an authorization credential.
 - **Privacy Rule**: Rate limiting uses transient ephemeral cache keys; IP addresses and hardware device identifiers are **never** stored in the database.
 
 ### Planned Settings Keys (`settings` table)

@@ -50,7 +50,6 @@ Route::get('/api/nearby-reports', function (Request $request) {
         return $distance <= 300;
     })->map(function ($report) {
         return [
-            'tracking_code' => $report->tracking_code,
             'category' => $report->category?->name ?? 'Issue',
             'status' => Report::STATUSES[$report->status] ?? ucfirst($report->status),
             'distance_m' => $report->distance_m,

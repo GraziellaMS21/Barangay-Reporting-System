@@ -28,11 +28,15 @@
     <em>Please note: A proposed resolution does not permanently close your report. We ask that you inspect the work and confirm whether the problem is fixed.</em>
   </p>
 
+  @if($trackingUrl)
   <p style="margin: 1.25rem 0;">
     <a href="{{ $trackingUrl }}" style="display: inline-block; background-color: #15803d; color: #ffffff; text-decoration: none; padding: 0.65rem 1.25rem; border-radius: 6px; font-weight: 600; font-size: 0.92rem;">
       Review proof &amp; confirm resolution &rarr;
     </a>
   </p>
+  @else
+  <p>Contact Barangay Calarian to receive a replacement private access link to review this proposal.</p>
+  @endif
 
   <p style="margin: 0; font-size: 0.85rem; color: #64748b;">
     On the tracking page, you can view the Before &amp; After photo comparison and choose to either <strong>Confirm Fix</strong> or <strong>Dispute Resolution</strong> if further work is required.

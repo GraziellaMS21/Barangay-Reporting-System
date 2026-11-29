@@ -3580,8 +3580,6 @@
             modalBody.innerHTML = reports.map(r => `
               <div style="padding:0.75rem 0.9rem;border:1px solid var(--line);border-radius:10px;background:#f8fafc;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;">
                 <div>
-                  <strong class="font-mono text-blue-700">${r.tracking_code}</strong>
-                  <span style="color:#64748b;margin:0 0.35rem;">·</span>
                   <span style="font-weight:600;">${r.category}</span>
                 </div>
                 <span class="status-badge" style="font-size:0.72rem;">${r.status}</span>

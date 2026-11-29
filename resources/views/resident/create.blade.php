@@ -1468,6 +1468,32 @@
             </div>
           @endif
 
+          <!-- Problem Description -->
+          <div class="field" style="margin-bottom:1rem;">
+            <div class="desc-label-row">
+              <label for="description" style="font-size:0.93rem;font-weight:700;margin:0;display:inline-flex;align-items:center;gap:0.4rem;">
+                <i class="fa-solid fa-align-left" style="color:var(--wiz-blue);"></i>
+                <span id="description-label" data-i18n="lbl_description">What is your concern?</span>
+                <span style="color:var(--wiz-red);">*</span>
+              </label>
+              <div id="description-char-counter" style="font-size:0.78rem;font-weight:700;color:#64748b;" aria-live="polite">
+                <span id="desc-char-count">0</span> / 10 <span id="desc-char-status">min</span>
+              </div>
+            </div>
+            <textarea id="description" name="description" class="wizard-textarea" rows="4" required minlength="10" maxlength="2000"
+              placeholder="Please describe the issue in detail...">{{ old('description') }}</textarea>
+            <p class="field-hint" data-i18n="hint_description" style="margin:0.35rem 0 0;font-size:0.78rem;color:var(--wiz-muted);">
+              English, Filipino, Bisaya, or Chavacano
+            </p>
+            <div id="step1-error" class="step-inline-error" role="alert">
+              <i class="fa-solid fa-circle-exclamation"></i>
+              <span data-i18n="err_step1_desc">Please enter at least 10 characters describing your concern.</span>
+            </div>
+            @error('description')
+              <p class="field-error" style="margin-top:0.35rem;">{{ $message }}</p>
+            @enderror
+          </div>
+
           <!-- Category Selection -->
           <div class="card-section-heading" id="category-heading" aria-label="Choose a category (optional)">
             <div class="card-section-icon"><i class="fa-solid fa-tags"></i></div>
@@ -1496,37 +1522,6 @@
           @error('category_id')
             <p class="field-error" style="margin-top:-0.4rem;margin-bottom:0.85rem;">{{ $message }}</p>
           @enderror
-
-          <!-- Dynamic Questions (Rendered on Category Selection) -->
-          <div id="dynamic-questions-container" style="display:none;">
-            <div id="dynamic-questions-fields"></div>
-          </div>
-
-          <!-- Problem Description -->
-          <div class="field" style="margin-bottom:1rem;">
-            <div class="desc-label-row">
-              <label for="description" style="font-size:0.93rem;font-weight:700;margin:0;display:inline-flex;align-items:center;gap:0.4rem;">
-                <i class="fa-solid fa-align-left" style="color:var(--wiz-blue);"></i>
-                <span id="description-label" data-i18n="lbl_description">What is your concern?</span>
-                <span style="color:var(--wiz-red);">*</span>
-              </label>
-              <div id="description-char-counter" style="font-size:0.78rem;font-weight:700;color:#64748b;" aria-live="polite">
-                <span id="desc-char-count">0</span> / 10 <span id="desc-char-status">min</span>
-              </div>
-            </div>
-            <textarea id="description" name="description" class="wizard-textarea" rows="3" required minlength="10" maxlength="2000"
-              placeholder="Please describe the issue in detail...">{{ old('description') }}</textarea>
-            <p class="field-hint" data-i18n="hint_description" style="margin:0.35rem 0 0;font-size:0.78rem;color:var(--wiz-muted);">
-              English, Filipino, Bisaya, or Chavacano
-            </p>
-            <div id="step1-error" class="step-inline-error" role="alert">
-              <i class="fa-solid fa-circle-exclamation"></i>
-              <span data-i18n="err_step1_desc">Please enter at least 10 characters describing your concern.</span>
-            </div>
-            @error('description')
-              <p class="field-error" style="margin-top:0.35rem;">{{ $message }}</p>
-            @enderror
-          </div>
 
           <!-- AI Assistance (Manual Trigger, Advisory Only) -->
           <div id="ai-assist-section" class="ai-assist-card">
@@ -1583,7 +1578,7 @@
                   <span style="font-size:0.78rem;font-weight:700;color:var(--wiz-muted);" data-i18n="ai_lbl_classification">Suggested type:</span>
                   <span id="ai-assist-class-badge" class="ai-class-badge is-community"></span>
                 </div>
-                <span id="ai-assist-confidence" style="font-size:0.75rem;color:var(--wiz-muted);font-weight:600;"></span>
+                <span id="ai-assist-confidence" hidden></span>
               </div>
 
               <!-- Emergency Indication (Advisory Only) -->
@@ -1608,7 +1603,7 @@
               <!-- Summary (Separate from Resident Description) -->
               <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;padding:0.65rem 0.85rem;">
                 <div style="font-size:0.75rem;font-weight:700;color:var(--wiz-muted);text-transform:uppercase;letter-spacing:0.03em;margin-bottom:0.2rem;" data-i18n="ai_lbl_summary">
-                  AI Summary (for your review)
+                  Here's what we understood
                 </div>
                 <p id="ai-assist-summary" style="margin:0;font-size:0.85rem;color:var(--wiz-ink);line-height:1.45;"></p>
               </div>
@@ -1639,6 +1634,12 @@
                 <ul id="ai-assist-questions-list" style="margin:0;padding-left:1.15rem;font-size:0.81rem;color:var(--wiz-muted);line-height:1.5;"></ul>
               </div>
             </div>
+          </div>
+
+          <!-- Dynamic Questions (Rendered on Category Selection) -->
+          <div id="dynamic-questions-container" style="display:none;">
+            <h2 class="card-section-title" data-i18n="additional_optional">A few more details (optional)</h2>
+            <div id="dynamic-questions-fields"></div>
           </div>
 
           <!-- Danger Right Now Checkbox -->
@@ -2062,7 +2063,7 @@
                 </div>
                 <div>
                   <h3 id="voice-modal-title" style="margin:0;font-size:1.05rem;font-weight:800;color:var(--wiz-ink);" data-i18n="voice_modal_title">
-                    Quick report by voice
+                    Voice Reporting Assistant
                   </h3>
                   <p style="margin:0;font-size:0.76rem;color:var(--wiz-muted);" data-i18n="voice_modal_sub">
                     Record your concern or upload an audio file to prefill the form.
@@ -2072,6 +2073,11 @@
               <button type="button" class="review-modal-close" onclick="closeVoiceModal()" aria-label="Close">&times;</button>
             </div>
 
+            <div class="voice-session-intro" style="text-align:center;background:#0b1f4b;color:#fff;border-radius:14px;padding:1.25rem;margin-top:1rem;">
+              <div style="font-size:0.72rem;letter-spacing:.08em;text-transform:uppercase;color:#cbd5e1;">Barangay Calarian ? Simulated Session</div>
+              <div aria-hidden="true" style="display:grid;place-items:center;width:72px;height:72px;margin:.8rem auto;border-radius:50%;background:#244f99;font-size:1.7rem;"><i class="fa-solid fa-microphone-lines"></i></div>
+              <p style="margin:.4rem auto 0;max-width:30rem;font-size:.85rem;color:#e2e8f0;">This automated assistant records your concern for transcription. No live officer is connected.</p>
+            </div>
             <div style="margin-top:1rem;">
               <x-voice.recorder target-input="description" origin="resident" analyze-url="{{ route('reports.voice.analyze') }}" />
             </div>
@@ -2156,6 +2162,7 @@
         wiz_step_2: "Location & Photo",
         wiz_step_3: "Contact & Submit",
         btn_quick_locate: "Use GPS",
+        additional_optional: "A few more details (optional)",
         voice_title: "Prefer to speak? Quick Report by Voice",
         voice_desc: "AI transcribes English, Filipino, Bisaya, or Chavacano to prefill fields.",
         voice_btn_trigger: "Record / Try Demo",
@@ -2228,7 +2235,7 @@
         ai_assist_stale: "Your description or selected category has changed since the last analysis. These earlier suggestions may no longer apply — click Analyze Concern to refresh.",
         ai_assist_max_len: "Your concern description cannot exceed 2000 characters.",
         ai_lbl_classification: "Suggested type:",
-        ai_lbl_summary: "AI Summary (for your review)",
+        ai_lbl_summary: "Here's what we understood",
         ai_lbl_category: "AI Suggested Category:",
         ai_lbl_questions: "Helpful details you may want to add (optional):",
         ai_btn_accept_cat: "Accept Suggestion",

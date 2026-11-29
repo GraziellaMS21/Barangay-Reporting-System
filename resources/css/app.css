@@ -6755,7 +6755,7 @@ body.chat-modal-open {
     }
 }
 
-/* Full-screen Loading Overlay (replaces Turbo top header progress bar) */
+/* Admin navigation and content loading indicators */
 .turbo-progress-bar {
     display: none !important;
     visibility: hidden !important;
@@ -6763,16 +6763,40 @@ body.chat-modal-open {
 
 .app-loading-overlay {
     position: fixed;
-    inset: 0;
-    z-index: 1000;
+    z-index: 20;
     display: none;
     align-items: center;
     justify-content: center;
-    background: rgba(15, 23, 42, 0.35);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: rgba(255, 255, 255, 0.65);
     pointer-events: auto;
-    cursor: wait;
+}
+
+.staff-content { position: relative; }
+.admin-navigation-progress {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 3px;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+}
+.admin-navigation-progress.is-active { visibility: visible; }
+.admin-navigation-progress::after {
+    content: '';
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--blue, #2456d6);
+    transform-origin: left;
+    transform: scaleX(0);
+    transition: transform 0.3s ease-out;
+}
+.admin-navigation-progress.is-active::after { transform: scaleX(0.82); transition: transform 4s cubic-bezier(.1,.4,.2,1); }
+.admin-navigation-progress.is-active.is-complete::after { transform: scaleX(1); transition: transform 0.25s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+    .admin-navigation-progress::after { transition-duration: 0.01ms !important; }
 }
 
 .app-loading-overlay.is-active {

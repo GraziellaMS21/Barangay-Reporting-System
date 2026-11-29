@@ -1,5 +1,7 @@
 # Current Implementation State & Code Gap Analysis
 
+Admin navigation uses a progress bar in the header during Turbo page visits. Turbo form submissions from the main admin content show a loading overlay confined to that content; the header and sidebar remain outside the overlay. This does not cover asynchronous button actions that do not submit a Turbo form.
+
 ## Verified Dev Audit Snapshot (2026-11-30)
 
 The latest comprehensive implementation and integration audit was conducted on `dev` at `60ed46caa7a508bfcda2e4e3583847543db39da1`. At audit start the working tree was clean; after fetch, local `dev` matched `origin/dev` at 0 ahead / 0 behind. The detailed status matrix, confirmed defects, severity, remaining acceptance criteria, and proposed correction sequence are in the **Verified Dev Audit Register** in the Master Specification.

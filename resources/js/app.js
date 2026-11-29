@@ -16,15 +16,17 @@ window.Turbo = Turbo;
 
 const ensureLoadingOverlay = () => {
   let overlay = document.getElementById('app-loading-overlay');
-  if (!overlay && document.body) {
+  const content = document.querySelector('.staff-content');
+  if (!content) return null;
+  if (!overlay) {
     overlay = document.createElement('div');
     overlay.id = 'app-loading-overlay';
-    overlay.className = 'app-loading-overlay fixed inset-0 z-[1000] backdrop-blur-md';
+    overlay.className = 'app-loading-overlay';
     overlay.setAttribute('role', 'status');
     overlay.setAttribute('aria-live', 'polite');
     overlay.setAttribute('aria-label', 'Loading');
     overlay.innerHTML = '<div class="app-loading-spinner" aria-hidden="true"></div>';
-    document.body.appendChild(overlay);
+    content.appendChild(overlay);
   }
   return overlay;
 };
@@ -32,8 +34,10 @@ const ensureLoadingOverlay = () => {
 export const showLoadingOverlay = () => {
   const overlay = ensureLoadingOverlay();
   if (!overlay) return;
+  setNavigationLoading(false);
+  positionLoadingOverlay();
   overlay.classList.add('is-active');
-  document.body?.setAttribute('aria-busy', 'true');
+  overlay.parentElement?.setAttribute('aria-busy', 'true');
 };
 
 export const hideLoadingOverlay = () => {
@@ -41,8 +45,46 @@ export const hideLoadingOverlay = () => {
   if (overlay) {
     overlay.classList.remove('is-active');
   }
-  document.body?.removeAttribute('aria-busy');
+  document.querySelector('.staff-content')?.removeAttribute('aria-busy');
 };
+
+let progressTimer;
+let pendingNavigation = 'content';
+const positionLoadingOverlay = () => {
+  const overlay = document.getElementById('app-loading-overlay');
+  const content = document.querySelector('.staff-content');
+  if (!overlay || !content) return;
+  const rect = content.getBoundingClientRect();
+  const top = Math.max(0, rect.top);
+  const left = Math.max(0, rect.left);
+  const right = Math.min(window.innerWidth, rect.right);
+  const bottom = Math.min(window.innerHeight, rect.bottom);
+  Object.assign(overlay.style, { top: `${top}px`, left: `${left}px`, width: `${Math.max(0, right-left)}px`, height: `${Math.max(0, bottom-top)}px` });
+};
+window.addEventListener('resize', positionLoadingOverlay);
+window.addEventListener('scroll', positionLoadingOverlay, true);
+const setNavigationLoading = (active, complete = false) => {
+  const bar = document.querySelector('.admin-navigation-progress');
+  clearTimeout(progressTimer);
+  if (!bar) return;
+  if (active) {
+    hideLoadingOverlay();
+    bar.classList.remove('is-complete');
+    bar.classList.add('is-active');
+  } else if (complete && bar.classList.contains('is-active')) {
+    bar.classList.add('is-complete');
+    progressTimer = setTimeout(() => bar.classList.remove('is-active', 'is-complete'), 350);
+  } else {
+    bar.classList.remove('is-active', 'is-complete');
+  }
+};
+document.addEventListener('click', (event) => {
+  const link = event.target.closest?.('a[href]');
+  if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target || link.hasAttribute('download')) return;
+  const url = new URL(link.href, location.href);
+  if (url.origin !== location.origin || (url.pathname === location.pathname && url.search === location.search)) return;
+  pendingNavigation = link.closest('#staff-sidebar, .staff-topbar') ? 'navigation' : 'content';
+}, true);
 
 window.showLoadingOverlay = showLoadingOverlay;
 window.hideLoadingOverlay = hideLoadingOverlay;
@@ -911,20 +953,29 @@ const collapseStaffSidebar = () => {
 document.addEventListener('turbo:before-visit', collapseStaffSidebar);
 document.addEventListener('turbo:visit', () => {
   collapseStaffSidebar();
-  showLoadingOverlay();
+  if (pendingNavigation === 'navigation') setNavigationLoading(true);
+  else showLoadingOverlay();
+  pendingNavigation = 'content';
 });
-document.addEventListener('turbo:submit-start', showLoadingOverlay);
+document.addEventListener('turbo:submit-start', (event) => {
+  const form = event.target;
+  if (form instanceof HTMLFormElement && form.closest('.staff-content')) {
+    showLoadingOverlay();
+  }
+});
 document.addEventListener('turbo:submit-end', hideLoadingOverlay);
-document.addEventListener('turbo:fetch-request-error', hideLoadingOverlay);
-document.addEventListener('turbo:before-cache', hideLoadingOverlay);
-document.addEventListener('pageshow', hideLoadingOverlay);
+document.addEventListener('turbo:fetch-request-error', () => { hideLoadingOverlay(); setNavigationLoading(false); });
+document.addEventListener('turbo:before-cache', () => { hideLoadingOverlay(); setNavigationLoading(false); });
+document.addEventListener('pageshow', () => { hideLoadingOverlay(); setNavigationLoading(false); });
 document.addEventListener('turbo:load', () => {
   initPage();
   collapseStaffSidebar();
   hideLoadingOverlay();
+  setNavigationLoading(false, true);
 });
 document.addEventListener('turbo:render', () => {
   updateSidebarActiveLinks();
   collapseStaffSidebar();
   hideLoadingOverlay();
+  setNavigationLoading(false, true);
 });

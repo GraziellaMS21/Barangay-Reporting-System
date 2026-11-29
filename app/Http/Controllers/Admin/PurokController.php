@@ -7,6 +7,7 @@ use App\Models\Purok;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -57,8 +58,28 @@ class PurokController extends Controller
 
     public function destroy(Request $request, Purok $purok): RedirectResponse
     {
+        $blocking = [];
+
         if ($purok->reports()->exists()) {
-            return back()->with('error', "Cannot delete \"{$purok->name}\" because it is linked to existing reports.");
+            $blocking[] = 'reports';
+        }
+
+        if (DB::table('reports')->where('resident_purok_id', $purok->id)->exists()) {
+            $blocking[] = 'resident review reports';
+        }
+
+        if (DB::table('cases')->where('purok_id', $purok->id)->exists()) {
+            $blocking[] = 'cases';
+        }
+
+        if (DB::table('parties')->where('purok_id', $purok->id)->exists()) {
+            $blocking[] = 'parties';
+        }
+
+        if (! empty($blocking)) {
+            $details = implode(', ', $blocking);
+
+            return back()->with('error', "Cannot delete \"{$purok->name}\" because it is linked to existing {$details}.");
         }
 
         $old = $purok->toArray();

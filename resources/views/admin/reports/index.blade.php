@@ -10,7 +10,8 @@
 
 @php
   $preservedFilters = request()->only([
-    'q', 'purok_id', 'category_id', 'assigned_to', 'status', 'emergency', 'sort', 'direction', 'pin', 'year',
+    'q', 'purok_id', 'category_id', 'current_category_id', 'office_id', 'assigned_to', 'status', 'status_exact',
+    'emergency', 'attention', 'awaiting_review', 'awaiting_resident', 'non_emergency', 'date_from', 'date_to', 'urgency', 'sort', 'direction', 'pin', 'year',
   ]);
 
   // Base params every tab / header link keeps so filters survive navigation.
@@ -52,7 +53,26 @@
   $urgencySort = $sortLink('urgency');
 
   $exportParams = $clearFilterParams;
-  foreach (['q', 'purok_id', 'category_id', 'assigned_to', 'sort', 'direction', 'pin', 'year'] as $exportKey) {
+  foreach ([
+      'q',
+      'purok_id',
+      'category_id',
+      'current_category_id',
+      'office_id',
+      'assigned_to',
+      'status_exact',
+      'attention',
+      'awaiting_review',
+      'awaiting_resident',
+      'non_emergency',
+      'date_from',
+      'date_to',
+      'urgency',
+      'sort',
+      'direction',
+      'pin',
+      'year',
+  ] as $exportKey) {
       if (request()->filled($exportKey)) {
           $exportParams[$exportKey] = request($exportKey);
       }
@@ -115,6 +135,7 @@
   :current-stage="$currentStage"
   :stage-counts="$stageCounts"
   :status-filter="$statusFilter"
+  :exact-status-filter="$exactStatusFilter"
   :status-labels="$statusLabels"
   :status-counts="$statusCounts"
   :status-groups="$statusGroups"
@@ -126,6 +147,7 @@
   :overdue-count="$stageCounts->get('overdue', 0)"
   :puroks="$puroks"
   :categories="$categories"
+  :offices="$offices"
   :staff-users="$staffUsers"
   :fiscal-years="$fiscalYears"
   :ai-status-filter="$aiStatusFilter"
@@ -142,28 +164,33 @@
     @if($workload['is_admin'])
       @foreach($workload['staff'] as $member)
         <span class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-slate-700 whitespace-nowrap">
-          {{ $member['name'] }} <strong class="text-slate-900">{{ $member['count'] }}</strong>
+          {{ $member['name'] }} <strong class="text-slate-900">{{ $member['count'] }}</strong> concerns · {{ $member['referral_follow_ups'] }} referral follow-ups
         </span>
       @endforeach
+      @if($workload['unassigned_referral_follow_ups'] > 0)
+        <span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-amber-800 whitespace-nowrap">
+          Unassigned referral follow-ups <strong>{{ $workload['unassigned_referral_follow_ups'] }}</strong>
+        </span>
+      @endif
       @foreach($workload['offices'] as $office)
         <span class="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-blue-800 whitespace-nowrap">
-          {{ $office['name'] }} <strong>{{ $office['count'] }}</strong>
+          {{ $office['name'] }} <strong>{{ $office['count'] }}</strong> concerns
         </span>
       @endforeach
     @else
       @if($workload['own'])
         <span class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-slate-700 whitespace-nowrap">
-          You <strong class="text-slate-900">{{ $workload['own']['count'] }}</strong>
+          You <strong class="text-slate-900">{{ $workload['own']['count'] }}</strong> concerns · {{ $workload['own']['referral_follow_ups'] }} referral follow-ups
         </span>
       @endif
       @foreach($workload['offices'] as $office)
         <span class="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-blue-800 whitespace-nowrap">
-          {{ $office['name'] }} <strong>{{ $office['count'] }}</strong>
+          {{ $office['name'] }} <strong>{{ $office['count'] }}</strong> concerns
         </span>
       @endforeach
     @endif
     <span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-amber-800 whitespace-nowrap">
-      Unassigned <strong>{{ $workload['unassigned'] }}</strong>
+      Unassigned concerns <strong>{{ $workload['unassigned'] }}</strong>
     </span>
   </div>
 @endif

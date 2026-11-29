@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Office;
 use App\Models\Permission;
+use App\Models\Referral;
 use App\Models\Report;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -156,6 +158,172 @@ class ReportQueueTest extends TestCase
             ->assertSee('aria-pressed="false"', false);
 
         $this->assertSame(0, $response->viewData('emergencyCount'));
+    }
+
+    public function test_workload_includes_referred_concerns_and_scopes_unassigned_counts_by_staff_office(): void
+    {
+        $officeA = Office::create([
+            'name' => 'Office A',
+            'type' => 'internal',
+            'is_internal' => true,
+            'is_active' => true,
+        ]);
+        $officeB = Office::create([
+            'name' => 'Office B',
+            'type' => 'internal',
+            'is_internal' => true,
+            'is_active' => true,
+        ]);
+        $staffA = $this->staffWithReportsView(['office_id' => $officeA->id, 'is_active' => true]);
+        $otherStaff = $this->staffWithReportsView(['office_id' => $officeB->id, 'is_active' => true]);
+        Report::factory()->create([
+            'status' => 'referred',
+            'assigned_to' => $staffA->id,
+            'office_id' => $officeA->id,
+        ]);
+        Report::factory()->create([
+            'status' => 'referred',
+            'office_id' => $officeA->id,
+        ]);
+        Report::factory()->create([
+            'status' => 'referred',
+            'office_id' => $officeB->id,
+        ]);
+        Report::factory()->create([
+            'status' => 'resolved',
+            'assigned_to' => $staffA->id,
+            'office_id' => $officeA->id,
+        ]);
+        $agency = Office::create([
+            'name' => 'External Agency',
+            'type' => 'external',
+            'is_external' => true,
+            'is_active' => true,
+        ]);
+        Referral::create([
+            'office_id' => $agency->id,
+            'referral_text' => 'Scheduled follow-up for staff A.',
+            'status' => 'sent',
+            'follow_up_at' => now()->addDay(),
+            'follow_up_owner_id' => $staffA->id,
+        ]);
+        Referral::create([
+            'office_id' => $agency->id,
+            'referral_text' => 'Closed follow-up should not be counted.',
+            'status' => 'closed',
+            'follow_up_at' => now()->subDay(),
+            'follow_up_owner_id' => $staffA->id,
+        ]);
+        Referral::create([
+            'office_id' => $agency->id,
+            'referral_text' => 'Unassigned follow-up.',
+            'status' => 'acknowledged',
+            'follow_up_at' => now()->addDays(2),
+        ]);
+        Referral::create([
+            'office_id' => $agency->id,
+            'referral_text' => 'Scheduled follow-up for another staff member.',
+            'status' => 'prepared',
+            'follow_up_at' => now()->addDays(3),
+            'follow_up_owner_id' => $otherStaff->id,
+        ]);
+
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $adminResponse = $this->actingAs($admin)
+            ->get(route('admin.reports.index'))
+            ->assertOk();
+        $adminWorkload = $adminResponse->viewData('workload');
+
+        $this->assertSame(1, collect($adminWorkload['staff'])->firstWhere('id', $staffA->id)['count']);
+        $this->assertSame(1, collect($adminWorkload['staff'])->firstWhere('id', $staffA->id)['referral_follow_ups']);
+        $this->assertSame(1, collect($adminWorkload['staff'])->firstWhere('id', $otherStaff->id)['referral_follow_ups']);
+        $this->assertSame(2, collect($adminWorkload['offices'])->firstWhere('id', $officeA->id)['count']);
+        $this->assertSame(2, $adminWorkload['unassigned']);
+        $this->assertSame(1, $adminWorkload['unassigned_referral_follow_ups']);
+        $adminResponse->assertSee('referral follow-ups');
+
+        $staffWorkload = $this->actingAs($staffA)
+            ->get(route('admin.reports.index'))
+            ->assertOk()
+            ->viewData('workload');
+
+        $this->assertSame(1, $staffWorkload['own']['count']);
+        $this->assertSame(1, $staffWorkload['own']['referral_follow_ups']);
+        $this->assertCount(1, $staffWorkload['offices']);
+        $this->assertSame($officeA->id, $staffWorkload['offices'][0]['id']);
+        $this->assertSame(2, $staffWorkload['offices'][0]['count']);
+        $this->assertSame(1, $staffWorkload['unassigned']);
+        $this->assertNull($staffWorkload['unassigned_referral_follow_ups']);
+    }
+
+    public function test_queue_attention_filter_returns_overdue_or_high_priority_open_reports_once(): void
+    {
+        $staff = $this->staffWithReportsView();
+        $overlap = Report::factory()->create([
+            'tracking_code' => 'BRG-ATTN001',
+            'status' => 'in_progress',
+            'urgency' => 'High',
+            'due_at' => now()->subHour(),
+        ]);
+        $overdue = Report::factory()->create([
+            'tracking_code' => 'BRG-ATTN002',
+            'status' => 'routed',
+            'urgency' => 'Low',
+            'due_at' => now()->subHour(),
+        ]);
+        $highPriority = Report::factory()->create([
+            'tracking_code' => 'BRG-ATTN003',
+            'status' => 'under_review',
+            'urgency' => 'Critical',
+        ]);
+        $submittedHigh = Report::factory()->create([
+            'tracking_code' => 'BRG-ATTN004',
+            'status' => 'submitted',
+            'urgency' => 'High',
+        ]);
+        $closedHigh = Report::factory()->create([
+            'tracking_code' => 'BRG-ATTN005',
+            'status' => 'resolved',
+            'urgency' => 'Critical',
+            'due_at' => now()->subHour(),
+        ]);
+
+        $response = $this->actingAs($staff)
+            ->get(route('admin.reports.index', ['attention' => '1']))
+            ->assertOk()
+            ->assertSee($overlap->tracking_code)
+            ->assertSee($overdue->tracking_code)
+            ->assertSee($highPriority->tracking_code)
+            ->assertDontSee($submittedHigh->tracking_code)
+            ->assertDontSee($closedHigh->tracking_code);
+
+        $this->assertSame(3, $response->viewData('reports')->total());
+    }
+
+    public function test_queue_awaiting_review_filter_matches_submitted_and_under_review_statuses(): void
+    {
+        $staff = $this->staffWithReportsView();
+        $submitted = Report::factory()->create([
+            'tracking_code' => 'BRG-REVIEW01',
+            'status' => 'submitted',
+        ]);
+        $underReview = Report::factory()->create([
+            'tracking_code' => 'BRG-REVIEW02',
+            'status' => 'under_review',
+        ]);
+        $reopened = Report::factory()->create([
+            'tracking_code' => 'BRG-REVIEW03',
+            'status' => 'reopened',
+        ]);
+
+        $response = $this->actingAs($staff)
+            ->get(route('admin.reports.index', ['awaiting_review' => '1']))
+            ->assertOk()
+            ->assertSee($submitted->tracking_code)
+            ->assertSee($underReview->tracking_code)
+            ->assertDontSee($reopened->tracking_code);
+
+        $this->assertSame(2, $response->viewData('reports')->total());
     }
 
     public function test_compact_queue_rows_layout_and_priority_badges(): void

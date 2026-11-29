@@ -53,14 +53,28 @@
                 </x-ui.form-field>
             @endif
 
-            @if(in_array($template->key, ['case_summary', 'cases_summary', 'purok_category_matrix', 'problem_reports_summary', 'referral_register', 'referrals_status', 'summons_log'], true))
-                <x-ui.form-field label="Date From" name="date_from">
+            @if(in_array($template->key, ['case_summary', 'cases_summary', 'purok_category_matrix', 'blotter_register', 'complaint_intake_summary', 'problem_reports_summary', 'referral_register', 'referrals_status', 'audit_activity', 'summons_log'], true))
+                <x-ui.form-field
+                    :label="in_array($template->key, ['referral_register', 'referrals_status'], true) ? 'Prepared From' : 'Date From'"
+                    name="date_from">
                     <input type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}"
                            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
                 </x-ui.form-field>
-                <x-ui.form-field label="Date To" name="date_to">
+                <x-ui.form-field
+                    :label="in_array($template->key, ['referral_register', 'referrals_status'], true) ? 'Prepared To' : 'Date To'"
+                    name="date_to">
                     <input type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}"
                            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </x-ui.form-field>
+            @endif
+
+            @if($template->key === 'blotter_register')
+                <x-ui.form-field label="Date Basis" name="date_basis">
+                    <select name="date_basis" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        @foreach($filterOptions['dateBases'] as $dateBasis => $label)
+                            <option value="{{ $dateBasis }}" @selected(($filters['date_basis'] ?? 'reported') === $dateBasis)>{{ $label }}</option>
+                        @endforeach
+                    </select>
                 </x-ui.form-field>
             @endif
 
@@ -75,12 +89,44 @@
                 </x-ui.form-field>
             @endif
 
-            @if(in_array($template->key, ['case_summary', 'problem_reports_summary'], true))
+            @if(in_array($template->key, ['case_summary', 'blotter_register', 'problem_reports_summary'], true))
                 <x-ui.form-field label="Purok" name="purok_id">
                     <select name="purok_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
                         <option value="">All Puroks</option>
                         @foreach($filterOptions['puroks'] as $purok)
                             <option value="{{ $purok->id }}" @selected((string) ($filters['purok_id'] ?? '') === (string) $purok->id)>{{ $purok->name }}</option>
+                        @endforeach
+                    </select>
+                </x-ui.form-field>
+            @endif
+
+            @if($template->key === 'blotter_register')
+                <x-ui.form-field label="Recording Officer" name="recorded_by">
+                    <select name="recorded_by" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        <option value="">All recording officers</option>
+                        @foreach($filterOptions['recordingOfficers'] as $officer)
+                            <option value="{{ $officer->id }}" @selected((string) ($filters['recorded_by'] ?? '') === (string) $officer->id)>{{ $officer->name }}</option>
+                        @endforeach
+                    </select>
+                </x-ui.form-field>
+            @endif
+
+            @php
+                $statusOptions = match ($template->key) {
+                    'case_summary', 'cases_summary' => $filterOptions['caseStatuses'],
+                    'blotter_register' => $filterOptions['blotterStatuses'],
+                    'complaint_intake_summary' => $filterOptions['complaintStatuses'],
+                    'problem_reports_summary' => $filterOptions['reportStatuses'],
+                    'referral_register', 'referrals_status' => $filterOptions['referralStatuses'],
+                    default => [],
+                };
+            @endphp
+            @if($statusOptions !== [])
+                <x-ui.form-field label="Status" name="status">
+                    <select name="status" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        <option value="">All statuses</option>
+                        @foreach($statusOptions as $statusValue => $statusLabel)
+                            <option value="{{ $statusValue }}" @selected(($filters['status'] ?? '') === $statusValue)>{{ $statusLabel }}</option>
                         @endforeach
                     </select>
                 </x-ui.form-field>
@@ -160,14 +206,14 @@
                                  data-turbo="false">
                         <i class="fa-solid fa-file-csv"></i> Export CSV
                     </x-ui.button>
-                @endcan
 
-                <x-ui.button variant="primary"
-                             :href="route('admin.reports-center.show', array_merge(['key' => $template->key, 'print' => 1], $filters))"
-                             target="_blank"
-                             data-turbo="false">
-                    <i class="fa-solid fa-print"></i> Print
-                </x-ui.button>
+                    <x-ui.button variant="primary"
+                                 :href="route('admin.reports-center.show', array_merge(['key' => $template->key, 'print' => 1], $filters))"
+                                 target="_blank"
+                                 data-turbo="false">
+                        <i class="fa-solid fa-print"></i> Print
+                    </x-ui.button>
+                @endcan
             </div>
         </div>
         @csrf
@@ -190,7 +236,7 @@
             @foreach($applied_filters as $fLabel => $fVal)
                 <span><strong>{{ $fLabel }}:</strong> {{ $fVal }}</span>@if(! $loop->last) · @endif
             @endforeach
-            · Generated {{ now()->format('M d, Y h:i A') }}
+            · Generated {{ $generated_at->format('M d, Y h:i A T') }}
         </p>
     </div>
 

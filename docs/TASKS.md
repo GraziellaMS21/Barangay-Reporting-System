@@ -52,17 +52,20 @@ Per [`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`](BARANGAY_WORKFLOW_MASTER_
 ### Member 4: `TR8–TR9` — Monitoring, Reports & Full-System Verification
 - **`TR8` (`TR8.1–TR8.8`)**: Dashboards, KPI accuracy, hotspot/spatial analytics, DILG/KP statutory reports, exports, and audit logs.
 - **`TR9` (`TR9.1–TR9.9`)**: Coordinate end-to-end cross-module verification, privacy/security audit, responsive UI checks, UAT runbook, and deployment readiness (without taking ownership of fixing defects inside Members 1–3 modules).
+- **Current position (`2026-11-29`, Member 4 branch):** A provisional metric dictionary and wireframe exist; scoped dashboard/report accuracy work, focused regression coverage, and a TR9 verification/UAT evidence plan are implemented. Neither `TR8` nor `TR9` is complete. Remaining dependencies include source/status and role approvals, TR3.4 location provenance, TR5.1/TR7.1 audits, official GIS/formula confirmation, reconciliation, full cross-module verification, real-user UAT, backup/restore, and operational sign-off. See [`docs/TR8.1-METRIC-DICTIONARY-DRAFT.md`](TR8.1-METRIC-DICTIONARY-DRAFT.md) and [`docs/TESTING.md`](TESTING.md).
 
 ---
 
 ## 3. Historical Pre-Consolidation Backlog (`Tasks 1–14` — Reconciled Against `TR1–TR9`)
 
 > [!NOTE]
-> **Historical Context (`2026-11-19` to `2026-11-25`)**: Items below are preserved as historical implementation history from before the `2026-11-28` Master Specification consolidation. Where any item below conflicts with [`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md)—specifically **Task 8** (resident label is now **Report a Concern**, and the upfront VAWC screening gate was superseded by Decisions 85/92), **Task 9** ("two numbers, one record" is superseded by `TR5`'s three distinct records: Blotter Entry, Complaint, and Barangay Case), and **Task 12** ("Community reports" / "Cases & Blotter" renames are superseded by **Concern Intake**, **Concern Management**, and distinct formal-record navigation)—the **Master Specification governs**. Remaining valid engineering items map into `TR3–TR9` (`Task 6` & `Task 13` & `Task 14` -> `TR5`/`TR6`/`TR8`; `Task 1` release merge -> `TR9`).
+> **Historical Context (`2026-11-19` to `2026-11-25`)**: Items below are preserved as historical implementation history from before the `2026-11-28` Master Specification consolidation. Where any item below conflicts with [`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md)—specifically **Task 8** (resident label is now **Report a Concern**, and the upfront VAWC screening gate was superseded by Decisions 85/92), **Task 9** ("two numbers, one record" is superseded by `TR5`'s three distinct records: Blotter Entry, Complaint, and Barangay Case), and **Task 12** ("Community reports" / "Cases & Blotter" renames are superseded by **Concern Intake**, **Concern Management**, and distinct formal-record navigation)—the **Master Specification governs**. Remaining engineering items may inform `TR3–TR9` only after review against their current task definitions (`Task 6`, `Task 13`, and `Task 14` were historical inputs to TR5/TR6/TR8). Task 1's release merge is separate from TR9 acceptance and is not an active Master Specification task.
 
 ### Task 1: Merge `dev` Branch into `main` (Release PR)
 - **Goal**: Bring `main` (currently at Phase 0/WS1) up to parity with `dev` which contains WS1 through WS6, WS7, and the Users/Roles rework.
 - **Scope**: Perform release merge or pull request from `dev` into `main`. Ensure CI/CD passes, Pint is clean, and 337 tests are green.
+
+> **Historical release note:** This pre-consolidation merge proposal is not itself a TR9 exit criterion. The Master Specification defines TR9 verification and deployment-readiness evidence; any `dev` to `main` release merge remains a separate release decision.
 
 ### Task 2: Staff Review Page Redesign (Review Workspace)
 - **Goal**: Streamline the staff review workspace to align with the status-to-action matrix in `docs/WORKFLOW.md` § 11.

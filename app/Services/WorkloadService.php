@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Office;
+use App\Models\Referral;
 use App\Models\Report;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -11,29 +12,55 @@ use Illuminate\Support\Facades\DB;
  * Derived, read-only workload counts for the concern queue.
  *
  * Counts are always calculated from reports and existing relationships. No
- * workload table or cached score is introduced. Closed statuses are excluded
- * from active workload; see Report::CLOSED_STATUSES.
+ * workload table or cached score is introduced. Closed concerns use
+ * Report::WORKLOAD_CLOSED_STATUSES; scheduled referral follow-ups stay separate.
  */
 class WorkloadService
 {
     /**
      * @return array{
      *     is_admin: bool,
-     *     staff: list<array{id: int, name: string, count: int}>,
+     *     staff: list<array{id: int, name: string, count: int, referral_follow_ups: int}>,
      *     offices: list<array{id: int, name: string, count: int}>,
-     *     own: array{id: int, name: string, count: int}|null,
-     *     unassigned: int
+     *     own: array{id: int, name: string, count: int, referral_follow_ups: int}|null,
+     *     unassigned: int,
+     *     unassigned_referral_follow_ups: int|null
      * }
      */
     public function summary(User $viewer): array
     {
         $isAdmin = $viewer->isAdmin();
 
-        $activeReports = Report::query()->whereNotIn('status', Report::CLOSED_STATUSES);
+        $activeReports = Report::query()->whereNotIn('status', Report::WORKLOAD_CLOSED_STATUSES);
 
-        $unassigned = (clone $activeReports)
-            ->whereNull('assigned_to')
-            ->count();
+        $unassignedQuery = (clone $activeReports)->whereNull('assigned_to');
+        if (! $isAdmin) {
+            if ($viewer->office_id === null) {
+                $unassignedQuery->whereRaw('1 = 0');
+            } else {
+                $unassignedQuery->where('office_id', $viewer->office_id);
+            }
+        }
+
+        $unassigned = $unassignedQuery->count();
+
+        $referralFollowUpsQuery = Referral::query()
+            ->whereNotIn('status', ['closed'])
+            ->whereNotNull('follow_up_at');
+
+        if (! $isAdmin) {
+            $referralFollowUpsQuery->where('follow_up_owner_id', $viewer->id);
+        }
+
+        $referralFollowUpCounts = (clone $referralFollowUpsQuery)
+            ->whereNotNull('follow_up_owner_id')
+            ->select('follow_up_owner_id', DB::raw('count(*) as aggregate'))
+            ->groupBy('follow_up_owner_id')
+            ->pluck('aggregate', 'follow_up_owner_id');
+
+        $unassignedReferralFollowUps = $isAdmin
+            ? (clone $referralFollowUpsQuery)->whereNull('follow_up_owner_id')->count()
+            : null;
 
         $staffCounts = (clone $activeReports)
             ->whereNotNull('assigned_to')
@@ -62,6 +89,7 @@ class WorkloadService
                 'id' => $user->id,
                 'name' => $user->name,
                 'count' => (int) $staffCounts->get($user->id, 0),
+                'referral_follow_ups' => (int) $referralFollowUpCounts->get($user->id, 0),
             ])
             ->values()
             ->all();
@@ -93,6 +121,7 @@ class WorkloadService
                 'id' => $viewer->id,
                 'name' => $viewer->name,
                 'count' => (int) $staffCounts->get($viewer->id, 0),
+                'referral_follow_ups' => (int) $referralFollowUpCounts->get($viewer->id, 0),
             ];
 
         return [
@@ -101,6 +130,7 @@ class WorkloadService
             'offices' => $offices,
             'own' => $own,
             'unassigned' => $unassigned,
+            'unassigned_referral_follow_ups' => $unassignedReferralFollowUps,
         ];
     }
 }

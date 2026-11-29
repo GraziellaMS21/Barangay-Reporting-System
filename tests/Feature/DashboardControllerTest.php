@@ -19,11 +19,18 @@ class DashboardControllerTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function staffWithDashboardView(): User
+    private function staffWithDashboardView(array $additionalPermissions = []): User
     {
         $staff = User::factory()->create(['role' => 'staff']);
+        $permissions = ['dashboard.view', ...$additionalPermissions];
         $staff->permissions()->sync([
-            Permission::firstOrCreate(['slug' => 'dashboard.view'], ['label' => 'View Dashboard Analytics', 'group' => 'dashboard'])->id,
+            ...array_map(
+                fn (string $slug): int => Permission::firstOrCreate(
+                    ['slug' => $slug],
+                    ['label' => $slug, 'group' => 'dashboard']
+                )->id,
+                $permissions
+            ),
         ]);
 
         return $staff;
@@ -31,7 +38,8 @@ class DashboardControllerTest extends TestCase
 
     public function test_dashboard_shows_metrics_charts_and_pending_items_in_tables(): void
     {
-        $staff = $this->staffWithDashboardView();
+        $this->freezeTime();
+        $staff = $this->staffWithDashboardView(['reports.view', 'referrals.manage']);
         $priorityReport = Report::factory()->create([
             'status' => 'in_progress',
             'urgency' => 'High',
@@ -40,6 +48,11 @@ class DashboardControllerTest extends TestCase
         Report::factory()->create([
             'status' => 'resolved',
             'created_at' => now()->subHours(6),
+            'resolved_at' => now(),
+        ]);
+        Report::factory()->create([
+            'status' => 'resolved',
+            'created_at' => now()->subHours(12),
             'resolved_at' => now(),
         ]);
         $unreviewedReport = Report::factory()->create(['status' => 'submitted']);
@@ -71,16 +84,115 @@ class DashboardControllerTest extends TestCase
             ->assertSee('Reports by category')
             ->assertSee('Needs attention')
             ->assertSee($priorityReport->tracking_code)
-            ->assertSee($unreviewedReport->tracking_code)
+            ->assertDontSee($unreviewedReport->tracking_code)
+            ->assertSee('Pending duplicates')
             ->assertSee('Referrals needing attention')
             ->assertSee($office->name)
-            ->assertSee('6 h avg resolution')
+            ->assertSee('9 h avg resolution')
             ->assertSee('emergency report')
+            ->assertSee(route('admin.reports.index', ['attention' => '1']), false)
+            ->assertSee('View chart data as a table')
             ->assertSee('role="link"', false)
             ->assertSee('tabindex="0"', false)
             ->assertSee('onkeydown="if(event.key===\'Enter\'', false);
 
-        $this->assertSame(2, substr_count($response->getContent(), '<table'));
+        $this->assertSame(2, substr_count($response->getContent(), 'data-table-cards'));
+    }
+
+    public function test_dashboard_only_access_exposes_aggregate_metrics_not_report_or_referral_records(): void
+    {
+        $staff = $this->staffWithDashboardView();
+        $report = Report::factory()->create([
+            'tracking_code' => 'BRG-PRIVATE1',
+            'description' => 'Private report details must not appear.',
+            'status' => 'in_progress',
+            'urgency' => 'High',
+        ]);
+        $office = Office::create([
+            'name' => 'Private Referral Office',
+            'type' => 'city',
+            'is_internal' => false,
+        ]);
+        Referral::create([
+            'report_id' => $report->id,
+            'office_id' => $office->id,
+            'referral_text' => 'Private referral details.',
+            'status' => 'prepared',
+        ]);
+
+        $this->actingAs($staff)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Needs attention')
+            ->assertDontSee($report->tracking_code)
+            ->assertDontSee('Private report details must not appear.')
+            ->assertDontSee('Referrals needing attention')
+            ->assertDontSee(route('admin.reports.index', ['attention' => '1']), false)
+            ->assertViewHas('needsAttentionReports', fn ($reports): bool => $reports->isEmpty())
+            ->assertViewHas('pendingReferrals', fn ($referrals): bool => $referrals->isEmpty())
+            ->assertViewHas('caseMetrics', fn (?array $metrics): bool => $metrics === null);
+    }
+
+    public function test_dashboard_counts_overlapping_needs_attention_conditions_once(): void
+    {
+        $this->freezeTime();
+        $staff = $this->staffWithDashboardView();
+        Report::factory()->create([
+            'status' => 'in_progress',
+            'urgency' => 'High',
+            'due_at' => now()->subHour(),
+        ]);
+
+        $this->actingAs($staff)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertViewHas('counts', function (array $counts): bool {
+                $this->assertSame(1, $counts['overdue']);
+                $this->assertSame(1, $counts['high_or_critical']);
+                $this->assertSame(1, $counts['needs_attention'] ?? null);
+
+                return true;
+            });
+    }
+
+    public function test_dashboard_shows_no_average_resolution_when_no_reports_are_resolved(): void
+    {
+        $staff = $this->staffWithDashboardView();
+        Report::factory()->create(['status' => 'submitted']);
+
+        $this->actingAs($staff)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertViewHas('averageResolutionHours', function (?float $averageHours): bool {
+                $this->assertSame(null, $averageHours);
+
+                return true;
+            });
+    }
+
+    public function test_dashboard_average_resolution_excludes_negative_durations(): void
+    {
+        $this->freezeTime();
+        $staff = $this->staffWithDashboardView();
+        Report::factory()->create([
+            'status' => 'resolved',
+            'created_at' => now()->subHours(6),
+            'resolved_at' => now(),
+        ]);
+        Report::factory()->create([
+            'status' => 'resolved',
+            'created_at' => now(),
+            'resolved_at' => now()->subHours(12),
+        ]);
+
+        $this->actingAs($staff)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertViewHas('averageResolutionHours', function (?float $averageHours): bool {
+                $this->assertSame(6.0, $averageHours);
+
+                return true;
+            });
     }
 
     public function test_dashboard_sends_only_aggregate_counts_to_gemini(): void
@@ -146,7 +258,7 @@ class DashboardControllerTest extends TestCase
             ->assertOk()
             ->assertSee('Reports by category')
             ->assertSee('Reports by status')
-            ->assertSee('Reports per week')
+            ->assertSee('Submission trend by week')
             ->assertSee('Reports by purok')
             ->assertSee('Urgency breakdown')
             ->assertSee('No reports yet.');
@@ -191,9 +303,97 @@ class DashboardControllerTest extends TestCase
                 $this->assertSame([0, 0, 1, 0], $chartData['urgency']['counts']);
                 $this->assertSame(['Purok 4'], $chartData['purok']['labels']);
                 $this->assertSame([2], $chartData['purok']['counts']);
-                $this->assertSame(2, array_sum($chartData['weekly']['counts']));
+                $this->assertSame(2, array_sum($chartData['trend']['counts']));
 
                 return true;
             });
+    }
+
+    public function test_dashboard_applies_date_status_and_dimension_filters_to_its_metrics(): void
+    {
+        $this->freezeTime();
+        $staff = $this->staffWithDashboardView(['reports.view']);
+        $category = Category::create([
+            'name' => 'Drainage',
+            'slug' => 'drainage',
+            'risk_weight' => 1,
+            'is_active' => true,
+        ]);
+        $office = Office::create([
+            'name' => 'Public Works',
+            'type' => 'barangay',
+            'is_internal' => true,
+        ]);
+
+        Report::factory()->create([
+            'status' => 'resolved',
+            'category_id' => $category->id,
+            'office_id' => $office->id,
+            'is_emergency' => false,
+            'created_at' => now()->subDays(3),
+            'resolved_at' => now(),
+        ]);
+        Report::factory()->create([
+            'status' => 'submitted',
+            'category_id' => $category->id,
+            'office_id' => $office->id,
+            'is_emergency' => false,
+            'created_at' => now()->subDays(2),
+        ]);
+        Report::factory()->create([
+            'status' => 'resolved',
+            'category_id' => $category->id,
+            'office_id' => $office->id,
+            'is_emergency' => false,
+            'created_at' => now()->subDays(20),
+            'resolved_at' => now(),
+        ]);
+        Report::factory()->create([
+            'status' => 'emergency_flagged',
+            'category_id' => $category->id,
+            'office_id' => $office->id,
+            'is_emergency' => true,
+            'created_at' => now()->subDays(1),
+        ]);
+
+        $this->actingAs($staff)
+            ->get(route('admin.dashboard', [
+                'date_from' => now()->subDays(7)->format('Y-m-d'),
+                'date_to' => now()->format('Y-m-d'),
+                'status' => 'resolved',
+                'current_category_id' => $category->id,
+                'office_id' => $office->id,
+                'emergency' => '0',
+            ]))
+            ->assertOk()
+            ->assertViewHas('counts', function (array $counts): bool {
+                $this->assertSame(2, $counts['submitted']);
+                $this->assertSame(1, $counts['resolved']);
+
+                return true;
+            })
+            ->assertViewHas('chartData', function (array $chartData): bool {
+                $this->assertSame(['Drainage'], $chartData['category']['labels']);
+                $this->assertSame([1], $chartData['category']['counts']);
+                $this->assertSame(1, array_sum($chartData['trend']['counts']));
+
+                return true;
+            })
+            ->assertViewHas('averageResolutionHours', 72.0);
+    }
+
+    public function test_invalid_dashboard_date_range_is_reported_in_the_filter_panel(): void
+    {
+        $staff = $this->staffWithDashboardView();
+
+        $this->actingAs($staff)
+            ->followingRedirects()
+            ->get(route('admin.dashboard', [
+                'date_from' => '2026-02-01',
+                'date_to' => '2026-01-31',
+            ]))
+            ->assertOk()
+            ->assertSee('Some report filters were not applied')
+            ->assertSee('date to field must be a date after or equal to date from');
     }
 }

@@ -500,7 +500,10 @@ The following operational policies cannot be decided by technical teams alone an
 
 ---
 
-## 13. Development Priorities and Implementation Roadmap
+## 13. Historical Development Priorities (Superseded)
+
+> [!NOTE]
+> The priority list below is preserved as historical planning context and is not the active roadmap. The authoritative current work, task statuses, dependencies, and approval gates are in [`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) and [`docs/TASKS.md`](TASKS.md). In particular, TR1 is complete and TR3 is reopened for its R1 redo; do not treat the priorities below as active tasks without re-auditing them against the Master Specification.
 
 To align the codebase with this authoritative specification, implementation must proceed through discrete, non-breaking tasks:
 

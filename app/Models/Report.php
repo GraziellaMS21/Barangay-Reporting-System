@@ -159,6 +159,12 @@ class Report extends Model
         'referred',
     ];
 
+    public const WORKLOAD_CLOSED_STATUSES = [
+        'resolved',
+        'no_action',
+        'merged',
+    ];
+
     protected $fillable = [
         'fiscal_year_id',
         'tracking_code',

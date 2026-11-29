@@ -4,78 +4,155 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\BarangayCase;
+use App\Models\Category;
 use App\Models\DuplicateSuggestion;
+use App\Models\Office;
+use App\Models\Purok;
 use App\Models\Referral;
 use App\Models\Report;
+use App\Models\User;
 use App\Services\DashboardAnalyticsService;
 use App\Services\DashboardInsightsService;
 use App\Services\OverdueService;
 use App\Support\CaseStatus;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
     public function index(
+        Request $request,
         DashboardAnalyticsService $dashboardAnalyticsService,
         DashboardInsightsService $dashboardInsightsService
-    ): View {
+    ): View|RedirectResponse {
+        $filterValidator = Validator::make($request->query(), [
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+            'status' => ['nullable', Rule::in(['all', ...array_keys(Report::STATUSES)])],
+            'current_category_id' => [
+                'nullable',
+                Rule::when(
+                    $request->input('current_category_id') === 'unclassified',
+                    [Rule::in(['unclassified'])],
+                    ['integer', Rule::exists('categories', 'id')]
+                ),
+            ],
+            'purok_id' => [
+                'nullable',
+                Rule::when(
+                    $request->input('purok_id') === 'unassigned',
+                    [Rule::in(['unassigned'])],
+                    ['integer', Rule::exists('puroks', 'id')]
+                ),
+            ],
+            'office_id' => [
+                'nullable',
+                Rule::when(
+                    $request->input('office_id') === 'unassigned',
+                    [Rule::in(['unassigned'])],
+                    ['integer', Rule::exists('offices', 'id')]
+                ),
+            ],
+            'assigned_to' => [
+                'nullable',
+                Rule::when(
+                    $request->input('assigned_to') === 'unassigned',
+                    [Rule::in(['unassigned'])],
+                    ['integer', Rule::exists('users', 'id')]
+                ),
+            ],
+            'emergency' => ['nullable', Rule::in(['all', '0', '1'])],
+        ]);
+        if ($filterValidator->fails()) {
+            return redirect()
+                ->route('admin.dashboard')
+                ->withErrors($filterValidator)
+                ->withInput($request->query());
+        }
+
+        $dashboardFilters = $filterValidator->validated();
+        $user = auth()->user();
+        abort_unless($user instanceof User, 403);
+
+        $canViewReports = $user->hasPermission('reports.view');
+        abort_if(isset($dashboardFilters['assigned_to']) && ! $canViewReports, 403);
+        $canManageReferrals = $user->hasPermission('referrals.manage');
+        $canViewCases = $user->hasPermission('cases.view');
+        $asOf = now();
+        $reportQuery = fn (): Builder => $dashboardAnalyticsService->reportQuery($dashboardFilters);
+        $submissionFilters = $dashboardFilters;
+        unset($submissionFilters['status']);
         $counts = [
-            'needs_review' => Report::query()->whereIn('status', ['submitted', 'under_review'])->count(),
-            'awaiting_review' => Report::query()->whereIn('status', ['submitted', 'under_review'])->count(),
-            'high_or_critical' => Report::query()->whereIn('status', ['under_review', 'in_progress', 'routed'])->whereIn('urgency', ['High', 'Critical'])->count(),
-            'in_progress' => Report::query()->where('status', 'in_progress')->count(),
-            'overdue' => Report::query()->whereNotNull('due_at')->where('due_at', '<', now())->whereNotIn('status', Report::CLOSED_STATUSES)->count(),
-            'awaiting_resident' => Report::query()->whereIn('status', ['needs_info', 'awaiting_confirmation'])->count(),
-            'resolved' => Report::query()->where('status', 'resolved')->count(),
-            'emergency' => Report::query()
+            'submitted' => $dashboardAnalyticsService->reportQuery($submissionFilters)->count(),
+            'needs_review' => $reportQuery()->whereIn('status', ['submitted', 'under_review'])->count(),
+            'awaiting_review' => $reportQuery()->whereIn('status', ['submitted', 'under_review'])->count(),
+            'high_or_critical' => $reportQuery()->whereIn('status', ['under_review', 'in_progress', 'routed'])->whereIn('urgency', ['High', 'Critical'])->count(),
+            'in_progress' => $reportQuery()->where('status', 'in_progress')->count(),
+            'overdue' => $reportQuery()->whereNotNull('due_at')->where('due_at', '<', $asOf)->whereNotIn('status', Report::CLOSED_STATUSES)->count(),
+            'needs_attention' => $reportQuery()
+                ->where(function ($query) use ($asOf): void {
+                    $query->where(function ($overdueQuery) use ($asOf): void {
+                        $overdueQuery->whereNotNull('due_at')
+                            ->where('due_at', '<', $asOf)
+                            ->whereNotIn('status', Report::CLOSED_STATUSES);
+                    })->orWhere(function ($priorityQuery): void {
+                        $priorityQuery->whereIn('status', ['under_review', 'in_progress', 'routed'])
+                            ->whereIn('urgency', ['High', 'Critical']);
+                    });
+                })
+                ->count(),
+            'awaiting_resident' => $reportQuery()->whereIn('status', ['needs_info', 'awaiting_confirmation'])->count(),
+            'resolved' => $reportQuery()->where('status', 'resolved')->count(),
+            'reopened' => $reportQuery()->where('status', 'reopened')->count(),
+            'referred' => $reportQuery()->where('status', 'referred')->count(),
+            'emergency' => $reportQuery()
                 ->where(fn ($query) => $query
                     ->where('is_emergency', true)
                     ->orWhere('status', 'emergency_flagged'))
                 ->count(),
         ];
 
-        $chartData = $dashboardAnalyticsService->chartData();
-        $recentReports = Report::query()->with('category')->latest()->limit(5)->get();
-        $resolvedReports = Report::query()
-            ->where('status', 'resolved')
-            ->whereNotNull('resolved_at')
-            ->get(['created_at', 'resolved_at']);
-        $averageResolutionHours = $resolvedReports->isEmpty()
-            ? null
-            : round($resolvedReports->avg(
-                fn (Report $report): float => abs($report->created_at->diffInMinutes($report->resolved_at)) / 60
-            ), 1);
-        $topPriorityReports = Report::query()
-            ->whereNotIn('status', [...Report::CLOSED_STATUSES, 'emergency_flagged'])
-            ->orderByDesc('priority_score')
-            ->orderByDesc('created_at')
-            ->limit(5)
-            ->get(['id', 'tracking_code', 'priority_score', 'urgency', 'status']);
-        $needsAttentionReports = Report::query()
-            ->with(['category:id,name', 'purok:id,name'])
-            ->whereNotIn('status', Report::CLOSED_STATUSES)
-            ->orderByDesc('is_emergency')
-            ->orderByRaw('CASE WHEN due_at IS NOT NULL AND due_at < ? THEN 0 ELSE 1 END', [now()->toDateTimeString()])
-            ->orderByDesc('priority_score')
-            ->orderBy('created_at')
-            ->limit(5)
-            ->get(['id', 'tracking_code', 'description', 'category_id', 'purok_id', 'priority_score', 'urgency', 'status', 'reopened_count', 'due_at', 'created_at', 'is_emergency']);
-        $pendingDuplicateCount = DuplicateSuggestion::query()->where('decision', 'pending')->count();
-        $pendingReferralCount = Referral::query()->needsAttention()->count();
-        $pendingDuplicateSuggestions = DuplicateSuggestion::query()
+        $chartData = $dashboardAnalyticsService->chartData($dashboardFilters);
+        $averageResolutionHours = $dashboardAnalyticsService->averageResolutionHours($dashboardFilters);
+        $needsAttentionReports = $canViewReports
+            ? $reportQuery()
+                ->with(['category:id,name', 'purok:id,name'])
+                ->whereNotIn('status', Report::CLOSED_STATUSES)
+                ->where(function ($query) use ($asOf): void {
+                    $query->where(function ($overdueQuery) use ($asOf): void {
+                        $overdueQuery->whereNotNull('due_at')
+                            ->where('due_at', '<', $asOf);
+                    })->orWhere(function ($priorityQuery): void {
+                        $priorityQuery->whereIn('status', ['under_review', 'in_progress', 'routed'])
+                            ->whereIn('urgency', ['High', 'Critical']);
+                    });
+                })
+                ->orderByDesc('is_emergency')
+                ->orderByRaw('CASE WHEN due_at IS NOT NULL AND due_at < ? THEN 0 ELSE 1 END', [$asOf->toDateTimeString()])
+                ->orderByDesc('priority_score')
+                ->orderBy('created_at')
+                ->limit(5)
+                ->get(['id', 'tracking_code', 'description', 'category_id', 'purok_id', 'priority_score', 'urgency', 'status', 'reopened_count', 'due_at', 'created_at', 'is_emergency'])
+            : collect();
+        $pendingDuplicateCount = DuplicateSuggestion::query()
             ->where('decision', 'pending')
-            ->with(['report:id,tracking_code', 'candidate:id,tracking_code'])
-            ->latest()
-            ->limit(5)
-            ->get();
-        $pendingReferrals = Referral::query()
-            ->needsAttention()
-            ->with(['report:id,tracking_code', 'case:id,case_number', 'office:id,name'])
-            ->orderByRaw('CASE WHEN follow_up_at IS NOT NULL AND follow_up_at < ? THEN 0 ELSE 1 END', [now()->toDateTimeString()])
-            ->latest('id')
-            ->limit(5)
-            ->get();
+            ->whereIn('report_id', $reportQuery()->select('reports.id'))
+            ->count();
+        $pendingReferralCount = $canManageReferrals ? Referral::query()->needsAttention()->count() : 0;
+        $pendingReferrals = $canManageReferrals
+            ? Referral::query()
+                ->needsAttention()
+                ->with(['report:id,tracking_code', 'case:id,case_number', 'office:id,name'])
+                ->orderByRaw('CASE WHEN follow_up_at IS NOT NULL AND follow_up_at < ? THEN 0 ELSE 1 END', [$asOf->toDateTimeString()])
+                ->latest('id')
+                ->limit(5)
+                ->get()
+            : collect();
         $dashboardInsights = $dashboardInsightsService->generate([
             'reports_awaiting_review' => $counts['awaiting_review'],
             'reports_high_or_critical' => $counts['high_or_critical'],
@@ -95,13 +172,14 @@ class DashboardController extends Controller
         $casesEnabled = (bool) setting('cases.enabled', true);
         $caseMetrics = null;
 
-        if ($casesEnabled) {
-            $openCasesCount = BarangayCase::whereIn('status', [CaseStatus::FILED, CaseStatus::IN_MEDIATION, CaseStatus::IN_CONCILIATION])->count();
-            $filedCount = BarangayCase::where('status', CaseStatus::FILED)->count();
-            $settledCount = BarangayCase::where('status', CaseStatus::SETTLED)->count();
-            $escalatedCount = BarangayCase::where('status', CaseStatus::ESCALATED)->count();
+        if ($casesEnabled && $canViewCases) {
+            $visibleCases = BarangayCase::query()->visibleTo($user);
+            $openCasesCount = (clone $visibleCases)->whereIn('status', [CaseStatus::FILED, CaseStatus::IN_MEDIATION, CaseStatus::IN_CONCILIATION])->count();
+            $filedCount = (clone $visibleCases)->where('status', CaseStatus::FILED)->count();
+            $settledCount = (clone $visibleCases)->where('status', CaseStatus::SETTLED)->count();
+            $escalatedCount = (clone $visibleCases)->where('status', CaseStatus::ESCALATED)->count();
 
-            $settledCases = BarangayCase::where('status', CaseStatus::SETTLED)
+            $settledCases = (clone $visibleCases)->where('status', CaseStatus::SETTLED)
                 ->whereNotNull('filed_on')
                 ->whereNotNull('settled_on')
                 ->get(['filed_on', 'settled_on']);
@@ -112,7 +190,7 @@ class DashboardController extends Controller
 
             $overdueCount = 0;
             $overdueService = app(OverdueService::class);
-            foreach (BarangayCase::whereIn('status', [CaseStatus::IN_MEDIATION, CaseStatus::IN_CONCILIATION])->get() as $c) {
+            foreach ((clone $visibleCases)->whereIn('status', [CaseStatus::IN_MEDIATION, CaseStatus::IN_CONCILIATION])->get() as $c) {
                 if ($overdueService->forCase($c)['is_overdue']) {
                     $overdueCount++;
                 }
@@ -128,9 +206,33 @@ class DashboardController extends Controller
             ];
         }
 
+        $dashboardQueueFilters = array_filter(
+            $dashboardFilters,
+            fn (mixed $value): bool => $value !== null && $value !== '' && $value !== 'all'
+        );
+        $filterCategories = Category::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']);
+        $filterPuroks = Purok::query()->orderBy('name')->get(['id', 'name']);
+        $filterOffices = Office::query()->orderBy('name')->get(['id', 'name']);
+        $filterAssignees = $canViewReports
+            ? User::query()
+                ->whereIn('role', ['admin', 'staff'])
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name'])
+            : collect();
+
         return view('admin.dashboard', compact(
             'counts',
             'chartData',
+            'dashboardFilters',
+            'dashboardQueueFilters',
+            'canViewReports',
+            'canManageReferrals',
+            'canViewCases',
+            'filterCategories',
+            'filterPuroks',
+            'filterOffices',
+            'filterAssignees',
             'needsAttentionReports',
             'averageResolutionHours',
             'pendingDuplicateCount',
@@ -138,7 +240,8 @@ class DashboardController extends Controller
             'pendingReferrals',
             'dashboardInsights',
             'casesEnabled',
-            'caseMetrics'
+            'caseMetrics',
+            'asOf'
         ));
     }
 }

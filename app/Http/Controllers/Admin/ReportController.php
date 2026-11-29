@@ -50,6 +50,7 @@ class ReportController extends Controller
         $validated = $this->validateQueueFilters($request);
 
         $statusFilter = $validated['status'] ?? null;
+        $exactStatusFilter = $validated['status_exact'] ?? null;
         $emergencyOnly = (string) ($validated['emergency'] ?? '') === '1';
         $currentStage = $validated['stage'] ?? 'all';
         $assignedToFilter = $validated['assigned_to'] ?? null;
@@ -65,6 +66,12 @@ class ReportController extends Controller
             $currentStage = 'all';
         } elseif ($statusFilter !== null && $statusFilter !== 'all') {
             $currentStage = $this->stageForStatus($statusFilter) ?? $currentStage;
+        }
+
+        if ($exactStatusFilter !== null) {
+            $statusFilter = null;
+            $emergencyOnly = false;
+            $currentStage = 'all';
         }
 
         $query = $this->queueQuery($validated, $currentStage, $statusFilter, $emergencyOnly, $assignedToFilter);
@@ -109,6 +116,7 @@ class ReportController extends Controller
         $statusLabels = Report::STATUSES;
         $puroks = Purok::orderBy('name')->get();
         $categories = Category::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']);
+        $offices = Office::query()->orderBy('name')->get(['id', 'name']);
         $staffUsers = User::query()
             ->whereIn('role', ['admin', 'staff'])
             ->where('is_active', true)
@@ -131,9 +139,11 @@ class ReportController extends Controller
             'unreadReplies',
             'puroks',
             'categories',
+            'offices',
             'staffUsers',
             'currentStage',
             'statusFilter',
+            'exactStatusFilter',
             'assignedToFilter',
             'emergencyOnly',
             'isMyCases',
@@ -150,10 +160,41 @@ class ReportController extends Controller
         return $request->validate([
             'stage' => ['nullable', Rule::in([...array_keys(Report::STATUS_GROUPS), 'my_cases', 'overdue'])],
             'status' => ['nullable', Rule::in(['all', ...array_keys(Report::STATUSES)])],
+            'status_exact' => ['nullable', Rule::in(array_keys(Report::STATUSES))],
             'emergency' => ['nullable', Rule::in(['0', '1'])],
+            'attention' => ['nullable', Rule::in(['1'])],
+            'awaiting_review' => ['nullable', Rule::in(['1'])],
+            'awaiting_resident' => ['nullable', Rule::in(['1'])],
+            'non_emergency' => ['nullable', Rule::in(['1'])],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+            'urgency' => ['nullable', Rule::in(['Low', 'Medium', 'High', 'Critical'])],
             'my_cases' => ['nullable', Rule::in(['0', '1'])],
-            'purok_id' => ['nullable', 'integer', Rule::exists('puroks', 'id')],
+            'purok_id' => [
+                'nullable',
+                Rule::when(
+                    $request->input('purok_id') === 'unassigned',
+                    [Rule::in(['unassigned'])],
+                    ['integer', Rule::exists('puroks', 'id')]
+                ),
+            ],
             'category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')],
+            'current_category_id' => [
+                'nullable',
+                Rule::when(
+                    $request->input('current_category_id') === 'unclassified',
+                    [Rule::in(['unclassified'])],
+                    ['integer', Rule::exists('categories', 'id')]
+                ),
+            ],
+            'office_id' => [
+                'nullable',
+                Rule::when(
+                    $request->input('office_id') === 'unassigned',
+                    [Rule::in(['unassigned'])],
+                    ['integer', Rule::exists('offices', 'id')]
+                ),
+            ],
             'assigned_to' => ['nullable', 'string'],
             'overdue' => ['nullable', Rule::in(['0', '1'])],
             'year' => ['nullable', 'string', 'max:10'],
@@ -213,6 +254,10 @@ class ReportController extends Controller
             $query->where('status', $statusFilter);
         }
 
+        if (isset($validated['status_exact'])) {
+            $query->where('status', $validated['status_exact']);
+        }
+
         if ($emergencyOnly) {
             $query->where(fn ($emergencyQuery) => $emergencyQuery
                 ->where('is_emergency', true)
@@ -223,8 +268,51 @@ class ReportController extends Controller
             $query->whereNotNull('due_at')->where('due_at', '<', now())->whereNotIn('status', Report::CLOSED_STATUSES);
         }
 
+        if (filled($validated['date_from'] ?? null)) {
+            $query->whereDate('created_at', '>=', $validated['date_from']);
+        }
+
+        if (filled($validated['date_to'] ?? null)) {
+            $query->whereDate('created_at', '<=', $validated['date_to']);
+        }
+
+        if (isset($validated['urgency'])) {
+            $query->where('urgency', $validated['urgency']);
+        }
+
+        if ((string) ($validated['non_emergency'] ?? '') === '1') {
+            $query->where('is_emergency', false)
+                ->where('status', '!=', 'emergency_flagged');
+        }
+
+        if ((string) ($validated['attention'] ?? '') === '1') {
+            $asOf = now();
+            $query->whereNotIn('status', Report::CLOSED_STATUSES)
+                ->where(function (Builder $attentionQuery) use ($asOf): void {
+                    $attentionQuery->where(function (Builder $overdueQuery) use ($asOf): void {
+                        $overdueQuery->whereNotNull('due_at')
+                            ->where('due_at', '<', $asOf);
+                    })->orWhere(function (Builder $priorityQuery): void {
+                        $priorityQuery->whereIn('status', ['under_review', 'in_progress', 'routed'])
+                            ->whereIn('urgency', ['High', 'Critical']);
+                    });
+                });
+        }
+
+        if ((string) ($validated['awaiting_resident'] ?? '') === '1') {
+            $query->whereIn('status', ['needs_info', 'awaiting_confirmation']);
+        }
+
+        if ((string) ($validated['awaiting_review'] ?? '') === '1') {
+            $query->whereIn('status', ['submitted', 'under_review']);
+        }
+
         if (isset($validated['purok_id'])) {
-            $query->where('purok_id', $validated['purok_id']);
+            if ($validated['purok_id'] === 'unassigned') {
+                $query->whereNull('purok_id');
+            } else {
+                $query->where('purok_id', $validated['purok_id']);
+            }
         }
 
         if (isset($validated['category_id'])) {
@@ -232,6 +320,22 @@ class ReportController extends Controller
                 $categoryQuery->where('category_id', $validated['category_id'])
                     ->orWhere('resident_category_id', $validated['category_id']);
             });
+        }
+
+        if (isset($validated['current_category_id'])) {
+            if ($validated['current_category_id'] === 'unclassified') {
+                $query->whereNull('category_id');
+            } else {
+                $query->where('category_id', $validated['current_category_id']);
+            }
+        }
+
+        if (isset($validated['office_id'])) {
+            if ($validated['office_id'] === 'unassigned') {
+                $query->whereNull('office_id');
+            } else {
+                $query->where('office_id', $validated['office_id']);
+            }
         }
 
         if ($assignedToFilter !== null && $assignedToFilter !== 'all') {

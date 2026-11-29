@@ -139,6 +139,10 @@ const initializeDashboardCharts = () => {
       existingChart.destroy();
     }
     const chartData = JSON.parse(container.dataset.reportChart);
+    const reportQueueUrl = container.dataset.reportQueueUrl;
+    const dashboardFilters = reportQueueUrl
+      ? JSON.parse(container.dataset.dashboardFilters || '{}')
+      : {};
     const isDoughnut = container.dataset.chartType === 'doughnut';
     const isHorizontal = container.dataset.chartType === 'horizontal-bar';
     const isLine = container.dataset.chartType === 'line';
@@ -151,7 +155,7 @@ const initializeDashboardCharts = () => {
       data: {
         labels: chartData.labels,
         datasets: [{
-          label: 'Reports',
+          label: 'Concern records',
           data: chartData.counts,
           backgroundColor: isLine ? 'rgb(36 86 214 / 16%)' : datasetColors,
           borderColor: isLine ? '#2456d6' : (isDoughnut ? '#fff' : datasetColors),
@@ -167,6 +171,27 @@ const initializeDashboardCharts = () => {
         maintainAspectRatio: false,
         indexAxis: isHorizontal ? 'y' : 'x',
         cutout: isDoughnut ? '62%' : undefined,
+        onClick: (event, elements) => {
+          const element = elements[0];
+          if (!reportQueueUrl || !element || chartData.counts[element.index] < 1) return;
+
+          const drilldown = chartData.drilldowns?.[element.index];
+          if (!drilldown) return;
+
+          const target = new URL(reportQueueUrl, window.location.origin);
+          Object.entries(dashboardFilters).forEach(([key, value]) => {
+            target.searchParams.set(key, String(value));
+          });
+          Object.entries(drilldown).forEach(([key, value]) => {
+            target.searchParams.set(key, String(value));
+          });
+          window.location.assign(target.toString());
+        },
+        onHover: (event, elements) => {
+          if (event.native?.target) {
+            event.native.target.style.cursor = reportQueueUrl && elements.length > 0 ? 'pointer' : 'default';
+          }
+        },
         plugins: {
           legend: {
             display: isDoughnut,

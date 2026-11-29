@@ -2,6 +2,7 @@
     'currentStage' => 'all',
     'stageCounts' => collect(),
     'statusFilter' => null,
+    'exactStatusFilter' => null,
     'statusLabels' => [],
     'statusCounts' => collect(),
     'statusGroups' => [],
@@ -13,6 +14,7 @@
     'overdueCount' => 0,
     'puroks' => collect(),
     'categories' => collect(),
+    'offices' => collect(),
     'staffUsers' => collect(),
     'fiscalYears' => collect(),
     'aiStatusFilter' => null,
@@ -64,7 +66,22 @@
         : $buildFilterUrl(['emergency' => 1]);
 
     // Active secondary filters count for badge
-    $activeSecondaryKeys = ['purok_id', 'category_id', 'assigned_to', 'status', 'year', 'ai_status'];
+    $activeSecondaryKeys = [
+        'purok_id',
+        'category_id',
+        'current_category_id',
+        'office_id',
+        'assigned_to',
+        'status',
+        'status_exact',
+        'year',
+        'ai_status',
+        'urgency',
+        'attention',
+        'awaiting_review',
+        'awaiting_resident',
+        'non_emergency',
+    ];
     $secondaryFilterCount = 0;
     foreach ($activeSecondaryKeys as $key) {
         if ($key === 'assigned_to' && $isMyCases) {
@@ -74,9 +91,28 @@
             $secondaryFilterCount++;
         }
     }
-
+    if (request()->filled('date_from') || request()->filled('date_to')) {
+        $secondaryFilterCount++;
+    }
     // Secondary filters clear URL
-    $clearSecondaryUrl = $buildFilterUrl([], ['purok_id', 'category_id', 'assigned_to', 'status', 'year', 'ai_status']);
+    $clearSecondaryUrl = $buildFilterUrl([], [
+        'purok_id',
+        'category_id',
+        'current_category_id',
+        'office_id',
+        'assigned_to',
+        'status',
+        'status_exact',
+        'year',
+        'ai_status',
+        'urgency',
+        'date_from',
+        'date_to',
+        'attention',
+        'awaiting_review',
+        'awaiting_resident',
+        'non_emergency',
+    ]);
 
     // Build removable secondary filter chips
     $removableChips = [];
@@ -86,6 +122,12 @@
             'url' => $buildFilterUrl([], ['q']),
         ];
     }
+    if ($exactStatusFilter !== null) {
+        $removableChips[] = [
+            'label' => 'Exact status: ' . ($statusLabels[$exactStatusFilter] ?? $exactStatusFilter),
+            'url' => $buildFilterUrl([], ['status_exact']),
+        ];
+    }
     if (request()->filled('purok_id') && request('purok_id') !== 'all') {
         $purok = $puroks->firstWhere('id', request('purok_id'));
         $removableChips[] = [
@@ -93,11 +135,65 @@
             'url' => $buildFilterUrl([], ['purok_id']),
         ];
     }
+    if (request('non_emergency') === '1') {
+        $removableChips[] = [
+            'label' => 'Non-emergency only',
+            'url' => $buildFilterUrl([], ['non_emergency']),
+        ];
+    }
     if (request()->filled('category_id') && request('category_id') !== 'all') {
         $cat = $categories->firstWhere('id', request('category_id'));
         $removableChips[] = [
             'label' => 'Category: ' . ($cat?->name ?? request('category_id')),
             'url' => $buildFilterUrl([], ['category_id']),
+        ];
+    }
+    if (request()->filled('current_category_id')) {
+        $currentCategory = request('current_category_id') === 'unclassified'
+            ? 'Unclassified'
+            : ($categories->firstWhere('id', request('current_category_id'))?->name ?? request('current_category_id'));
+        $removableChips[] = [
+            'label' => 'Current category: ' . $currentCategory,
+            'url' => $buildFilterUrl([], ['current_category_id']),
+        ];
+    }
+    if (request()->filled('office_id')) {
+        $officeName = request('office_id') === 'unassigned'
+            ? 'Unassigned'
+            : ($offices->firstWhere('id', request('office_id'))?->name ?? request('office_id'));
+        $removableChips[] = [
+            'label' => 'Office: ' . $officeName,
+            'url' => $buildFilterUrl([], ['office_id']),
+        ];
+    }
+    if (request()->filled('date_from') || request()->filled('date_to')) {
+        $removableChips[] = [
+            'label' => 'Submitted: ' . (request('date_from') ?: 'Any date') . ' to ' . (request('date_to') ?: 'Any date'),
+            'url' => $buildFilterUrl([], ['date_from', 'date_to']),
+        ];
+    }
+    if (request()->filled('urgency')) {
+        $removableChips[] = [
+            'label' => 'Urgency: ' . request('urgency'),
+            'url' => $buildFilterUrl([], ['urgency']),
+        ];
+    }
+    if (request('attention') === '1') {
+        $removableChips[] = [
+            'label' => 'Needs attention',
+            'url' => $buildFilterUrl([], ['attention']),
+        ];
+    }
+    if (request('awaiting_resident') === '1') {
+        $removableChips[] = [
+            'label' => 'Awaiting resident',
+            'url' => $buildFilterUrl([], ['awaiting_resident']),
+        ];
+    }
+    if (request('awaiting_review') === '1') {
+        $removableChips[] = [
+            'label' => 'Awaiting review',
+            'url' => $buildFilterUrl([], ['awaiting_review']),
         ];
     }
     if ($statusFilter !== null && $statusFilter !== 'all') {
@@ -202,6 +298,21 @@
         @if($emergencyOnly)
             <input type="hidden" name="emergency" value="1">
         @endif
+        @if(request('attention') === '1')
+            <input type="hidden" name="attention" value="1">
+        @endif
+        @if(request('awaiting_resident') === '1')
+            <input type="hidden" name="awaiting_resident" value="1">
+        @endif
+        @if(request('awaiting_review') === '1')
+            <input type="hidden" name="awaiting_review" value="1">
+        @endif
+        @if(request()->filled('status_exact'))
+            <input type="hidden" name="status_exact" value="{{ request('status_exact') }}">
+        @endif
+        @if(request('non_emergency') === '1')
+            <input type="hidden" name="non_emergency" value="1">
+        @endif
         @if(request('sort'))
             <input type="hidden" name="sort" value="{{ request('sort') }}">
         @endif
@@ -237,7 +348,7 @@
                 <i class="fa-solid fa-chevron-down text-[10px] text-slate-400" aria-hidden="true"></i>
             </summary>
 
-            <div class="absolute right-0 sm:right-auto sm:left-0 top-full mt-2 z-40 w-80 p-4 bg-white rounded-xl shadow-xl border border-slate-200 space-y-3">
+            <div class="absolute right-0 sm:right-auto sm:left-0 top-full mt-2 z-40 w-80 max-h-[70vh] overflow-y-auto p-4 bg-white rounded-xl shadow-xl border border-slate-200 space-y-3">
                 <div class="flex items-center justify-between pb-2 border-b border-slate-100">
                     <strong class="text-xs font-bold text-slate-900">Secondary Filters</strong>
                     @if($secondaryFilterCount > 0)
@@ -250,9 +361,23 @@
                         <label for="queue-filter-purok" class="block font-semibold text-slate-700 mb-1">Purok</label>
                         <select id="queue-filter-purok" name="purok_id" class="w-full rounded border border-slate-300 p-1.5 text-xs bg-white text-slate-800">
                             <option value="">All puroks</option>
+                            <option value="unassigned" @selected(request('purok_id') === 'unassigned')>Unassigned</option>
                             @foreach($puroks as $purok)
                                 <option value="{{ $purok->id }}" @selected((string) request('purok_id') === (string) $purok->id)>
                                     {{ $purok->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="queue-filter-current-category" class="block font-semibold text-slate-700 mb-1">Current classification</label>
+                        <select id="queue-filter-current-category" name="current_category_id" class="w-full rounded border border-slate-300 p-1.5 text-xs bg-white text-slate-800">
+                            <option value="">All current classifications</option>
+                            <option value="unclassified" @selected(request('current_category_id') === 'unclassified')>Unclassified</option>
+                            @foreach($categories as $category)
+                                <option value="{{ $category->id }}" @selected((string) request('current_category_id') === (string) $category->id)>
+                                    {{ $category->name }}
                                 </option>
                             @endforeach
                         </select>
@@ -266,6 +391,40 @@
                                 <option value="{{ $category->id }}" @selected((string) request('category_id') === (string) $category->id)>
                                     {{ $category->name }}
                                 </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="queue-filter-office" class="block font-semibold text-slate-700 mb-1">Office</label>
+                        <select id="queue-filter-office" name="office_id" class="w-full rounded border border-slate-300 p-1.5 text-xs bg-white text-slate-800">
+                            <option value="">All offices</option>
+                            <option value="unassigned" @selected(request('office_id') === 'unassigned')>Unassigned</option>
+                            @foreach($offices as $office)
+                                <option value="{{ $office->id }}" @selected((string) request('office_id') === (string) $office->id)>
+                                    {{ $office->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label for="queue-filter-date-from" class="block font-semibold text-slate-700 mb-1">Submitted from</label>
+                            <input id="queue-filter-date-from" type="date" name="date_from" value="{{ request('date_from') }}" class="w-full rounded border border-slate-300 p-1.5 text-xs bg-white text-slate-800">
+                        </div>
+                        <div>
+                            <label for="queue-filter-date-to" class="block font-semibold text-slate-700 mb-1">Submitted to</label>
+                            <input id="queue-filter-date-to" type="date" name="date_to" value="{{ request('date_to') }}" class="w-full rounded border border-slate-300 p-1.5 text-xs bg-white text-slate-800">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="queue-filter-urgency" class="block font-semibold text-slate-700 mb-1">Urgency</label>
+                        <select id="queue-filter-urgency" name="urgency" class="w-full rounded border border-slate-300 p-1.5 text-xs bg-white text-slate-800">
+                            <option value="">All urgency levels</option>
+                            @foreach(['Low', 'Medium', 'High', 'Critical'] as $urgency)
+                                <option value="{{ $urgency }}" @selected(request('urgency') === $urgency)>{{ $urgency }}</option>
                             @endforeach
                         </select>
                     </div>

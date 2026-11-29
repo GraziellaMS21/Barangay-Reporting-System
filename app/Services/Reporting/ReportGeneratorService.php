@@ -2,9 +2,12 @@
 
 namespace App\Services\Reporting;
 
+use App\Models\AuditLog;
 use App\Models\BarangayCase;
+use App\Models\Blotter;
 use App\Models\CaseType;
 use App\Models\Category;
+use App\Models\ComplaintIntake;
 use App\Models\FiscalYear;
 use App\Models\GeneratedReport;
 use App\Models\Office;
@@ -20,10 +23,15 @@ use App\Services\AuditLogger;
 use App\Services\FiscalYearContext;
 use App\Services\SignatoryResolver;
 use App\Support\CaseStatus;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ReportGeneratorService
 {
+    private const AUDIT_ACTIVITY_ROW_LIMIT = 5000;
+
     public function __construct(
         protected FiscalYearContext $fiscalYearContext,
         protected SignatoryResolver $signatoryResolver,
@@ -92,22 +100,71 @@ class ReportGeneratorService
             ],
             'purok_category_matrix' => [
                 'key' => 'purok_category_matrix',
-                'title' => 'Problems per Purok & Category Matrix',
-                'description' => 'Cross-tabulated matrix showing which community problems and dispute cases happen most in each purok.',
+                'title' => 'Concerns and Formal Records by Purok',
+                'description' => 'Separate counts for concern submissions, blotter entries, complaint intakes, and barangay cases. Unknown locations remain visible.',
                 'source' => 'mixed',
                 'orientation' => 'landscape',
                 'signatory_document_type' => 'monthly_report',
                 'columns' => [
                     ['key' => 'purok', 'label' => 'Purok', 'type' => 'string', 'align' => 'left'],
-                    ['key' => 'problem_reports', 'label' => 'Problem Reports', 'type' => 'int', 'align' => 'right'],
-                    ['key' => 'kp_cases', 'label' => 'KP Cases', 'type' => 'int', 'align' => 'right'],
-                    ['key' => 'top_category', 'label' => 'Top Category / Issue', 'type' => 'string', 'align' => 'left'],
-                    ['key' => 'total', 'label' => 'Total Concerns', 'type' => 'int', 'align' => 'right'],
+                    ['key' => 'concern_submissions', 'label' => 'Concern Submissions', 'type' => 'int', 'align' => 'right'],
+                    ['key' => 'blotter_entries', 'label' => 'Blotter Entries', 'type' => 'int', 'align' => 'right'],
+                    ['key' => 'complaint_intakes', 'label' => 'Complaint Intakes', 'type' => 'int', 'align' => 'right'],
+                    ['key' => 'barangay_cases', 'label' => 'Barangay Cases', 'type' => 'int', 'align' => 'right'],
                 ],
                 'filters' => [
                     ['key' => 'fiscal_year_id', 'type' => 'fiscal_year', 'default' => 'viewing'],
                     ['key' => 'date_from', 'type' => 'date'],
                     ['key' => 'date_to', 'type' => 'date'],
+                ],
+                'is_active' => true,
+                'is_confirmed' => false,
+            ],
+            'blotter_register' => [
+                'key' => 'blotter_register',
+                'title' => 'Blotter Entry Register',
+                'description' => 'A register of recorded blotter entries. Entry counts are distinct from concern, complaint, and case counts; party details are omitted.',
+                'source' => 'blotters',
+                'orientation' => 'landscape',
+                'signatory_document_type' => 'monthly_report',
+                'columns' => [
+                    ['key' => 'blotter_number', 'label' => 'Blotter No.', 'type' => 'string', 'align' => 'left'],
+                    ['key' => 'incident_date', 'label' => 'Incident Date', 'type' => 'date', 'align' => 'left'],
+                    ['key' => 'reported_at', 'label' => 'Date Recorded', 'type' => 'date', 'align' => 'left'],
+                    ['key' => 'incident_type', 'label' => 'Incident Type', 'type' => 'string', 'align' => 'left'],
+                    ['key' => 'purok', 'label' => 'Recorded Purok', 'type' => 'string', 'align' => 'left'],
+                    ['key' => 'source', 'label' => 'Source', 'type' => 'string', 'align' => 'left'],
+                    ['key' => 'status', 'label' => 'Status', 'type' => 'string', 'align' => 'left'],
+                ],
+                'filters' => [
+                    ['key' => 'fiscal_year_id', 'type' => 'fiscal_year', 'default' => 'viewing'],
+                    ['key' => 'date_basis', 'type' => 'select', 'source' => 'blotter_date_basis'],
+                    ['key' => 'date_from', 'type' => 'date'],
+                    ['key' => 'date_to', 'type' => 'date'],
+                    ['key' => 'purok_id', 'type' => 'select', 'source' => 'puroks'],
+                    ['key' => 'recorded_by', 'type' => 'select', 'source' => 'recording_officers'],
+                    ['key' => 'status', 'type' => 'select', 'source' => 'blotter_statuses'],
+                ],
+                'is_active' => true,
+                'is_confirmed' => false,
+            ],
+            'complaint_intake_summary' => [
+                'key' => 'complaint_intake_summary',
+                'title' => 'Complaint Intake by Source and Status',
+                'description' => 'Counts complaint intake records by their stored source and status. This is not a count of cases or blotter entries.',
+                'source' => 'complaint_intakes',
+                'orientation' => 'landscape',
+                'signatory_document_type' => 'monthly_report',
+                'columns' => [
+                    ['key' => 'source', 'label' => 'Recorded Source', 'type' => 'string', 'align' => 'left'],
+                    ['key' => 'status', 'label' => 'Stored Status', 'type' => 'string', 'align' => 'left'],
+                    ['key' => 'intake_count', 'label' => 'Complaint Intakes', 'type' => 'int', 'align' => 'right'],
+                    ['key' => 'linked_case_count', 'label' => 'Intakes Linked to Cases', 'type' => 'int', 'align' => 'right'],
+                ],
+                'filters' => [
+                    ['key' => 'date_from', 'type' => 'date'],
+                    ['key' => 'date_to', 'type' => 'date'],
+                    ['key' => 'status', 'type' => 'select', 'source' => 'complaint_statuses'],
                 ],
                 'is_active' => true,
                 'is_confirmed' => false,
@@ -125,6 +182,7 @@ class ReportGeneratorService
                     ['key' => 'status', 'label' => 'Status', 'type' => 'badge', 'align' => 'center'],
                     ['key' => 'count', 'label' => 'Count', 'type' => 'int', 'align' => 'right'],
                     ['key' => 'avg_days_to_resolve', 'label' => 'Avg Days to Resolve', 'type' => 'string', 'align' => 'right'],
+                    ['key' => 'resolution_sample_size', 'label' => 'Resolution Average Sample Size', 'type' => 'int', 'align' => 'right'],
                 ],
                 'filters' => [
                     ['key' => 'fiscal_year_id', 'type' => 'fiscal_year', 'default' => 'viewing'],
@@ -140,7 +198,7 @@ class ReportGeneratorService
             'referral_register' => [
                 'key' => 'referral_register',
                 'title' => 'External Referrals Register',
-                'description' => 'Register of reports referred beyond barangay authority with agency status, outcome, and follow-up dates.',
+                'description' => 'Separate referral-record counts by status, outcome, and overdue follow-up. Date filters use the referral prepared/created date; referral and concern counts are distinct. Response-time intervals are unavailable because acknowledgment timestamps are not stored consistently.',
                 'source' => 'referrals',
                 'orientation' => 'landscape',
                 'signatory_document_type' => 'monthly_report',
@@ -160,6 +218,28 @@ class ReportGeneratorService
                     ['key' => 'date_to', 'type' => 'date'],
                     ['key' => 'office_id', 'type' => 'select', 'source' => 'offices'],
                     ['key' => 'status', 'type' => 'select', 'source' => 'referral_statuses'],
+                ],
+                'is_active' => true,
+                'is_confirmed' => false,
+            ],
+            'audit_activity' => [
+                'key' => 'audit_activity',
+                'title' => 'Audit Activity Register',
+                'description' => 'Read-only audit activity showing actor, action, record type, record ID, and event time. Requires audit.view; before/after values and other audit details are deliberately excluded.',
+                'source' => 'audit_logs',
+                'orientation' => 'landscape',
+                'signatory_document_type' => 'monthly_report',
+                'columns' => [
+                    ['key' => 'actor', 'label' => 'Actor', 'type' => 'string', 'align' => 'left'],
+                    ['key' => 'action', 'label' => 'Action', 'type' => 'string', 'align' => 'left'],
+                    ['key' => 'record_type', 'label' => 'Record Type', 'type' => 'string', 'align' => 'left'],
+                    ['key' => 'record_id', 'label' => 'Record ID', 'type' => 'string', 'align' => 'left'],
+                    ['key' => 'occurred_at', 'label' => 'Occurred At', 'type' => 'datetime', 'align' => 'left'],
+                ],
+                'filters' => [
+                    ['key' => 'fiscal_year_id', 'type' => 'fiscal_year', 'default' => 'viewing'],
+                    ['key' => 'date_from', 'type' => 'date'],
+                    ['key' => 'date_to', 'type' => 'date'],
                 ],
                 'is_active' => true,
                 'is_confirmed' => false,
@@ -276,6 +356,7 @@ class ReportGeneratorService
      *   summary: array<string, mixed>,
      *   applied_filters: array<string, string>,
      *   signatories: array<int, array<string, mixed>>,
+     *   generated_at: Carbon,
      *   fiscal_year: ?FiscalYear
      * }
      */
@@ -297,14 +378,17 @@ class ReportGeneratorService
         }
 
         $result = match ($key) {
-            'kp_accomplishment' => $this->buildKpAccomplishment($fiscalYear, $filters),
+            'kp_accomplishment' => $this->buildKpAccomplishment($fiscalYear, $filters, $user),
             'case_summary', 'cases_summary', 'kp_monthly' => $this->buildCaseSummary($fiscalYear, $filters, $user, $columns),
-            'purok_category_matrix' => $this->buildPurokCategoryMatrix($fiscalYear, $filters, $columns),
+            'purok_category_matrix' => $this->buildPurokCategoryMatrix($fiscalYear, $filters, $user, $columns),
+            'blotter_register' => $this->buildBlotterRegister($fiscalYear, $filters, $user),
+            'complaint_intake_summary' => $this->buildComplaintIntakeSummary($fiscalYear, $filters, $user),
             'problem_reports_summary' => $this->buildProblemReportsSummary($fiscalYear, $filters),
-            'referral_register', 'referrals_status' => $this->buildReferralRegister($fiscalYear, $filters),
+            'referral_register', 'referrals_status' => $this->buildReferralRegister($fiscalYear, $filters, $user),
+            'audit_activity' => $this->buildAuditActivityReport($fiscalYear, $filters, $user),
             'summons_log' => $this->buildSummonsLog($fiscalYear, $filters, $user),
-            'personnel_list' => $this->buildPersonnelList($filters),
-            'year_over_year' => $this->buildYearOverYear($fiscalYear, $filters, $columns),
+            'personnel_list' => $this->buildPersonnelList($filters, $user),
+            'year_over_year' => $this->buildYearOverYear($fiscalYear, $filters, $columns, $user),
             default => ['rows' => [], 'totals' => [], 'summary' => [], 'columns' => $columns],
         };
 
@@ -320,6 +404,7 @@ class ReportGeneratorService
             'summary' => $result['summary'] ?? [],
             'applied_filters' => $this->describeFilters($fiscalYear, $filters),
             'signatories' => $signatories,
+            'generated_at' => now(),
             'fiscal_year' => $fiscalYear,
         ];
     }
@@ -344,9 +429,19 @@ class ReportGeneratorService
             'report_key' => $template->key,
             'format' => $format,
             'fiscal_year_id' => $fiscalYear?->id,
+            'filters' => $filters,
         ]);
 
         return $record;
+    }
+
+    public function recordDownload(GeneratedReport $generatedReport, User $user): void
+    {
+        $this->audit->log($user, 'report.downloaded', $generatedReport, [], [
+            'report_key' => $generatedReport->report_key,
+            'format' => $generatedReport->format,
+            'generated_report_id' => $generatedReport->id,
+        ]);
     }
 
     /**
@@ -377,21 +472,33 @@ class ReportGeneratorService
         return $normalized;
     }
 
-    protected function buildKpAccomplishment(?FiscalYear $fiscalYear, array $filters): array
+    protected function buildKpAccomplishment(?FiscalYear $fiscalYear, array $filters, User $user): array
     {
+        abort_unless($user->hasPermission('cases.view'), 403);
+
         $caseTypes = CaseType::query()->orderBy('sort_order')->orderBy('name')->get();
-        $query = BarangayCase::query()->forFiscalYear($fiscalYear);
+        $query = BarangayCase::query()->forFiscalYear($fiscalYear)->visibleTo($user);
 
         if (! empty($filters['month'])) {
-            $month = str_pad((string) (int) $filters['month'], 2, '0', STR_PAD_LEFT);
-            $query->whereRaw(" strftime('%m', filed_on) = ? OR MONTH(filed_on) = ? ", [$month, (int) $filters['month']]);
+            $query->whereMonth('filed_on', (int) $filters['month']);
         }
 
-        $cases = $query->get(['id', 'case_type_id', 'status', 'filed_on']);
-        if (! empty($filters['month'])) {
-            $targetMonth = (int) $filters['month'];
-            $cases = $cases->filter(fn (BarangayCase $c) => (int) $c->filed_on?->format('n') === $targetMonth);
-        }
+        $caseTypeGroups = $query
+            ->select('case_type_id')
+            ->selectRaw('COUNT(*) as filed')
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as settled', [CaseStatus::SETTLED])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as unsettled', [CaseStatus::UNSETTLED])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as escalated', [CaseStatus::ESCALATED])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as dismissed', [CaseStatus::DISMISSED])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as withdrawn', [CaseStatus::WITHDRAWN])
+            ->selectRaw('SUM(CASE WHEN status IN (?, ?, ?) THEN 1 ELSE 0 END) as pending', [
+                CaseStatus::FILED,
+                CaseStatus::IN_MEDIATION,
+                CaseStatus::IN_CONCILIATION,
+            ])
+            ->groupBy('case_type_id')
+            ->get()
+            ->keyBy('case_type_id');
 
         $rows = [];
         $totals = [
@@ -406,18 +513,14 @@ class ReportGeneratorService
         ];
 
         foreach ($caseTypes as $type) {
-            $group = $cases->where('case_type_id', $type->id);
-            $filed = $group->count();
-            $settled = $group->where('status', CaseStatus::SETTLED)->count();
-            $unsettled = $group->where('status', CaseStatus::UNSETTLED)->count();
-            $escalated = $group->where('status', CaseStatus::ESCALATED)->count();
-            $dismissed = $group->where('status', CaseStatus::DISMISSED)->count();
-            $withdrawn = $group->where('status', CaseStatus::WITHDRAWN)->count();
-            $pending = $group->whereIn('status', [
-                CaseStatus::FILED,
-                CaseStatus::IN_MEDIATION,
-                CaseStatus::IN_CONCILIATION,
-            ])->count();
+            $group = $caseTypeGroups->get($type->id);
+            $filed = (int) ($group?->filed ?? 0);
+            $settled = (int) ($group?->settled ?? 0);
+            $unsettled = (int) ($group?->unsettled ?? 0);
+            $escalated = (int) ($group?->escalated ?? 0);
+            $dismissed = (int) ($group?->dismissed ?? 0);
+            $withdrawn = (int) ($group?->withdrawn ?? 0);
+            $pending = (int) ($group?->pending ?? 0);
 
             $rows[] = [
                 'case_type' => $type->name,
@@ -453,7 +556,8 @@ class ReportGeneratorService
 
     protected function buildCaseSummary(?FiscalYear $fiscalYear, array $filters, User $user, array $columns): array
     {
-        // Aggregate counts include all cases in scope; row-level data respects visibleTo($user) (SPEC_ADDENDUM 4.2 & 7)
+        abort_unless($user->hasPermission('cases.view'), 403);
+
         $baseQuery = BarangayCase::query()->forFiscalYear($fiscalYear);
 
         if (! empty($filters['date_from'])) {
@@ -473,12 +577,12 @@ class ReportGeneratorService
             $baseQuery->where('purok_id', (int) $filters['purok_id']);
         }
 
-        $totalInScope = (clone $baseQuery)->count();
+        $visibleQuery = (clone $baseQuery)->visibleTo($user);
+        $totalInScope = (clone $visibleQuery)->count();
 
-        $cases = (clone $baseQuery)
-            ->visibleTo($user)
+        $cases = (clone $visibleQuery)
             ->with(['caseType', 'complainants', 'respondents'])
-            ->withCount('activeSummons')
+            ->withCount(['activeSummons', 'hearings'])
             ->orderByDesc('filed_on')
             ->orderByDesc('id')
             ->get();
@@ -500,7 +604,7 @@ class ReportGeneratorService
                 'status' => CaseStatus::labels()[$case->status] ?? ucfirst(str_replace('_', ' ', $case->status)),
                 'summons_count' => (int) $case->active_summons_count,
                 'settled_on' => $case->settled_on?->format('Y-m-d') ?? '—',
-                'hearings_count' => $case->hearings()->count(),
+                'hearings_count' => (int) $case->hearings_count,
                 'outcome' => $case->settlement_terms ?: ($case->outcome_note ?: '—'),
             ];
         }
@@ -510,153 +614,375 @@ class ReportGeneratorService
             'rows' => $rows,
             'totals' => [],
             'summary' => [
-                'Total Cases (Aggregate)' => $totalInScope,
+                'Total Cases (Visible)' => $totalInScope,
                 'Visible Rows' => count($rows),
             ],
         ];
     }
 
-    protected function buildPurokCategoryMatrix(?FiscalYear $fiscalYear, array $filters, array $defaultColumns): array
+    protected function buildBlotterRegister(?FiscalYear $fiscalYear, array $filters, User $user): array
     {
-        $puroks = Purok::query()->orderBy('name')->get();
-        $categories = Category::query()->where('is_active', true)->orderBy('name')->get();
+        abort_unless($user->hasPermission('cases.view'), 403);
 
-        $reportQuery = Report::query()->forFiscalYear($fiscalYear);
-        $caseQuery = BarangayCase::query()->forFiscalYear($fiscalYear);
-
-        if (! empty($filters['date_from'])) {
-            $reportQuery->whereDate('created_at', '>=', $filters['date_from']);
-            $caseQuery->whereDate('filed_on', '>=', $filters['date_from']);
-        }
-        if (! empty($filters['date_to'])) {
-            $reportQuery->whereDate('created_at', '<=', $filters['date_to']);
-            $caseQuery->whereDate('filed_on', '<=', $filters['date_to']);
-        }
-
-        $reports = $reportQuery->get(['id', 'purok_id', 'category_id']);
-        $cases = $caseQuery->get(['id', 'purok_id', 'case_type_id']);
-
-        $columns = [
-            ['key' => 'purok', 'label' => 'Purok', 'type' => 'string', 'align' => 'left'],
-        ];
-        foreach ($categories as $cat) {
-            $columns[] = [
-                'key' => 'cat_'.$cat->id,
-                'label' => $cat->name,
-                'type' => 'int',
-                'align' => 'right',
-            ];
-        }
-        $columns[] = ['key' => 'kp_cases', 'label' => 'KP Cases', 'type' => 'int', 'align' => 'right'];
-        $columns[] = ['key' => 'total', 'label' => 'Total', 'type' => 'int', 'align' => 'right'];
-
-        $rows = [];
-        $totals = ['purok' => 'TOTAL', 'kp_cases' => 0, 'total' => 0];
-        foreach ($categories as $cat) {
-            $totals['cat_'.$cat->id] = 0;
-        }
-
-        foreach ($puroks as $purok) {
-            $purokReports = $reports->where('purok_id', $purok->id);
-            $purokCases = $cases->where('purok_id', $purok->id)->count();
-            $row = ['purok' => $purok->name];
-            $rowTotal = $purokCases;
-
-            foreach ($categories as $cat) {
-                $catCount = $purokReports->where('category_id', $cat->id)->count();
-                $row['cat_'.$cat->id] = $catCount;
-                $totals['cat_'.$cat->id] += $catCount;
-                $rowTotal += $catCount;
-            }
-
-            $row['kp_cases'] = $purokCases;
-            $row['total'] = $rowTotal;
-            $totals['kp_cases'] += $purokCases;
-            $totals['total'] += $rowTotal;
-            $rows[] = $row;
-        }
-
-        return [
-            'columns' => count($categories) > 0 ? $columns : $defaultColumns,
-            'rows' => $rows,
-            'totals' => $totals,
-            'summary' => [
-                'Total Community Reports' => $reports->count(),
-                'Total KP Cases' => $cases->count(),
-                'Combined Concerns' => $totals['total'],
-            ],
-        ];
-    }
-
-    protected function buildProblemReportsSummary(?FiscalYear $fiscalYear, array $filters): array
-    {
-        $query = Report::query()
+        $dateBasis = ($filters['date_basis'] ?? 'reported') === 'incident'
+            ? 'incident_date'
+            : 'reported_at';
+        $query = Blotter::query()
+            ->visibleTo($user)
             ->forFiscalYear($fiscalYear)
-            ->with(['category:id,name', 'purok:id,name']);
+            ->with('purok:id,name')
+            ->orderByDesc($dateBasis)
+            ->orderByDesc('id');
 
         if (! empty($filters['date_from'])) {
-            $query->whereDate('created_at', '>=', $filters['date_from']);
+            $query->whereDate($dateBasis, '>=', $filters['date_from']);
         }
         if (! empty($filters['date_to'])) {
-            $query->whereDate('created_at', '<=', $filters['date_to']);
+            $query->whereDate($dateBasis, '<=', $filters['date_to']);
         }
         if (! empty($filters['purok_id'])) {
             $query->where('purok_id', (int) $filters['purok_id']);
         }
-        if (! empty($filters['category_id'])) {
-            $query->where('category_id', (int) $filters['category_id']);
+        if (! empty($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+        if (! empty($filters['recorded_by'])) {
+            $query->where('recorded_by', (int) $filters['recorded_by']);
+        }
+
+        $blotters = $query->get([
+            'id',
+            'blotter_number',
+            'incident_date',
+            'reported_at',
+            'incident_type',
+            'purok_id',
+            'source',
+            'status',
+        ]);
+        $rows = $blotters->map(fn (Blotter $blotter): array => [
+            'blotter_number' => $blotter->blotter_number,
+            'incident_date' => $blotter->incident_date?->format('Y-m-d') ?? 'Not recorded',
+            'reported_at' => $blotter->reported_at?->format('Y-m-d') ?? 'Not recorded',
+            'incident_type' => $blotter->incident_type ?: 'Not classified',
+            'purok' => $blotter->purok?->name ?? 'Unknown / Unverified',
+            'source' => ucfirst(str_replace('_', ' ', (string) $blotter->source)),
+            'status' => ucfirst(str_replace('_', ' ', (string) $blotter->status)),
+        ])->all();
+
+        return [
+            'rows' => $rows,
+            'totals' => [],
+            'summary' => [
+                'Blotter Entries' => $blotters->count(),
+                'Concern Handoffs' => $blotters->where('source', 'concern_handoff')->count(),
+            ],
+        ];
+    }
+
+    protected function buildComplaintIntakeSummary(?FiscalYear $fiscalYear, array $filters, User $user): array
+    {
+        abort_unless($user->hasPermission('cases.view'), 403);
+
+        $query = ComplaintIntake::query();
+        if ($fiscalYear) {
+            $query
+                ->whereDate('submitted_at', '>=', $fiscalYear->starts_on)
+                ->whereDate('submitted_at', '<=', $fiscalYear->ends_on);
+        }
+        if (! empty($filters['date_from'])) {
+            $query->whereDate('submitted_at', '>=', $filters['date_from']);
+        }
+        if (! empty($filters['date_to'])) {
+            $query->whereDate('submitted_at', '<=', $filters['date_to']);
         }
         if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }
 
-        $reports = $query->get();
+        $groups = $query
+            ->selectRaw("COALESCE(source, 'Not recorded') as source_label")
+            ->addSelect('status')
+            ->selectRaw('COUNT(*) as intake_count')
+            ->selectRaw('COUNT(case when case_id is not null then 1 end) as linked_case_count')
+            ->groupBy('source', 'status')
+            ->orderBy('source_label')
+            ->orderBy('status')
+            ->get();
+        $rows = $groups->map(fn (object $group): array => [
+            'source' => ucfirst(str_replace('_', ' ', $group->source_label)),
+            'status' => ucfirst(str_replace('_', ' ', (string) $group->status)),
+            'intake_count' => (int) $group->intake_count,
+            'linked_case_count' => (int) $group->linked_case_count,
+        ])->all();
 
-        $grouped = $reports->groupBy(fn (Report $r) => ($r->category?->name ?? 'Unassigned').'|'.($r->purok?->name ?? 'Unspecified').'|'.$r->status);
+        return [
+            'rows' => $rows,
+            'totals' => [
+                'source' => 'TOTAL COMPLAINT INTAKES',
+                'status' => '',
+                'intake_count' => (int) $groups->sum('intake_count'),
+                'linked_case_count' => (int) $groups->sum('linked_case_count'),
+            ],
+            'summary' => [
+                'Complaint Intake Records' => (int) $groups->sum('intake_count'),
+                'Complaint Intakes Linked to Cases' => (int) $groups->sum('linked_case_count'),
+            ],
+        ];
+    }
+
+    protected function buildPurokCategoryMatrix(
+        ?FiscalYear $fiscalYear,
+        array $filters,
+        User $user,
+        array $defaultColumns
+    ): array {
+        $puroks = Purok::query()->orderBy('name')->get(['id', 'name']);
+        $categories = Category::query()->orderBy('name')->get(['id', 'name']);
+        $reportQuery = Report::query()->forFiscalYear($fiscalYear);
+
+        if (! empty($filters['date_from'])) {
+            $reportQuery->whereDate('created_at', '>=', $filters['date_from']);
+        }
+        if (! empty($filters['date_to'])) {
+            $reportQuery->whereDate('created_at', '<=', $filters['date_to']);
+        }
+
+        $reportGroups = $reportQuery
+            ->select('purok_id', 'category_id')
+            ->selectRaw('COUNT(*) as record_count')
+            ->groupBy('purok_id', 'category_id')
+            ->get();
+
+        $canViewFormalRecords = $user->hasPermission('cases.view');
+        $blotterGroups = collect();
+        $complaintGroups = collect();
+        $caseGroups = collect();
+
+        if ($canViewFormalRecords) {
+            $blotterQuery = Blotter::query()->forFiscalYear($fiscalYear);
+            $complaintQuery = ComplaintIntake::query();
+            $caseQuery = BarangayCase::query()->forFiscalYear($fiscalYear)->visibleTo($user);
+
+            if ($fiscalYear) {
+                $complaintQuery
+                    ->whereDate('submitted_at', '>=', $fiscalYear->starts_on)
+                    ->whereDate('submitted_at', '<=', $fiscalYear->ends_on);
+            }
+
+            if (! empty($filters['date_from'])) {
+                $blotterQuery->whereDate('reported_at', '>=', $filters['date_from']);
+                $complaintQuery->whereDate('submitted_at', '>=', $filters['date_from']);
+                $caseQuery->whereDate('filed_on', '>=', $filters['date_from']);
+            }
+            if (! empty($filters['date_to'])) {
+                $blotterQuery->whereDate('reported_at', '<=', $filters['date_to']);
+                $complaintQuery->whereDate('submitted_at', '<=', $filters['date_to']);
+                $caseQuery->whereDate('filed_on', '<=', $filters['date_to']);
+            }
+
+            $blotterGroups = $blotterQuery
+                ->select('purok_id')
+                ->selectRaw('COUNT(*) as record_count')
+                ->groupBy('purok_id')
+                ->get()
+                ->keyBy(fn (object $row): string => (string) ($row->purok_id ?? 'unknown'));
+            $complaintGroups = $complaintQuery
+                ->select('purok_id')
+                ->selectRaw('COUNT(*) as record_count')
+                ->groupBy('purok_id')
+                ->get()
+                ->keyBy(fn (object $row): string => (string) ($row->purok_id ?? 'unknown'));
+            $caseGroups = $caseQuery
+                ->select('purok_id')
+                ->selectRaw('COUNT(*) as record_count')
+                ->groupBy('purok_id')
+                ->get()
+                ->keyBy(fn (object $row): string => (string) ($row->purok_id ?? 'unknown'));
+        }
+
+        $categoryKeys = $categories->mapWithKeys(fn (Category $category): array => [
+            $category->id => 'category_'.$category->id,
+        ]);
+        $columns = [
+            ['key' => 'purok', 'label' => 'Recorded Purok', 'type' => 'string', 'align' => 'left'],
+        ];
+        foreach ($categories as $category) {
+            $columns[] = [
+                'key' => 'category_'.$category->id,
+                'label' => $category->name,
+                'type' => 'int',
+                'align' => 'right',
+            ];
+        }
+        $columns[] = ['key' => 'category_unclassified', 'label' => 'Unclassified Concern Submissions', 'type' => 'int', 'align' => 'right'];
+
+        if ($canViewFormalRecords) {
+            $columns[] = ['key' => 'blotter_entries', 'label' => 'Blotter Entries', 'type' => 'int', 'align' => 'right'];
+            $columns[] = ['key' => 'complaint_intakes', 'label' => 'Complaint Intakes', 'type' => 'int', 'align' => 'right'];
+            $columns[] = ['key' => 'barangay_cases', 'label' => 'Barangay Cases', 'type' => 'int', 'align' => 'right'];
+        }
+
+        $totals = ['purok' => 'TOTAL'];
+        foreach ($categoryKeys as $columnKey) {
+            $totals[$columnKey] = 0;
+        }
+        $totals['category_unclassified'] = 0;
+        if ($canViewFormalRecords) {
+            $totals['blotter_entries'] = 0;
+            $totals['complaint_intakes'] = 0;
+            $totals['barangay_cases'] = 0;
+        }
 
         $rows = [];
-        $totalCount = 0;
-        foreach ($grouped as $key => $items) {
-            [$catName, $purokName, $status] = explode('|', $key);
-            $count = $items->count();
-            $totalCount += $count;
+        $purokRows = $puroks->map(fn (Purok $purok): array => [
+            'id' => (string) $purok->id,
+            'name' => $purok->name,
+        ])->all();
+        $purokRows[] = ['id' => 'unknown', 'name' => 'Unknown / Unverified'];
 
-            $resolvedItems = $items->filter(fn (Report $r) => $r->resolved_at !== null && $r->created_at !== null);
-            $avgDays = $resolvedItems->isNotEmpty()
-                ? number_format($resolvedItems->avg(fn (Report $r) => max(0, $r->created_at->diffInHours($r->resolved_at) / 24)), 1).' d'
-                : '—';
+        foreach ($purokRows as $purokRow) {
+            $row = ['purok' => $purokRow['name']];
+            foreach ($categoryKeys as $categoryId => $columnKey) {
+                $count = (int) $reportGroups
+                    ->where('purok_id', $purokRow['id'] === 'unknown' ? null : (int) $purokRow['id'])
+                    ->where('category_id', (int) $categoryId)
+                    ->sum('record_count');
+                $row[$columnKey] = $count;
+                $totals[$columnKey] += $count;
+            }
+
+            $unclassifiedCount = (int) $reportGroups
+                ->where('purok_id', $purokRow['id'] === 'unknown' ? null : (int) $purokRow['id'])
+                ->whereNull('category_id')
+                ->sum('record_count');
+            $row['category_unclassified'] = $unclassifiedCount;
+            $totals['category_unclassified'] += $unclassifiedCount;
+
+            if ($canViewFormalRecords) {
+                $groupKey = $purokRow['id'];
+                $row['blotter_entries'] = (int) ($blotterGroups->get($groupKey)?->record_count ?? 0);
+                $row['complaint_intakes'] = (int) ($complaintGroups->get($groupKey)?->record_count ?? 0);
+                $row['barangay_cases'] = (int) ($caseGroups->get($groupKey)?->record_count ?? 0);
+                $totals['blotter_entries'] += $row['blotter_entries'];
+                $totals['complaint_intakes'] += $row['complaint_intakes'];
+                $totals['barangay_cases'] += $row['barangay_cases'];
+            }
+
+            $rows[] = $row;
+        }
+
+        $summary = [
+            'Concern Submission Records' => array_sum(array_map(
+                fn (string $key): int => (int) $totals[$key],
+                [...$categoryKeys->values()->all(), 'category_unclassified']
+            )),
+        ];
+        if ($canViewFormalRecords) {
+            $summary['Blotter Entries'] = $totals['blotter_entries'];
+            $summary['Complaint Intakes'] = $totals['complaint_intakes'];
+            $summary['Barangay Cases'] = $totals['barangay_cases'];
+        }
+
+        return [
+            'columns' => $columns ?: $defaultColumns,
+            'rows' => $rows,
+            'totals' => $totals,
+            'summary' => $summary,
+        ];
+    }
+
+    protected function buildProblemReportsSummary(?FiscalYear $fiscalYear, array $filters): array
+    {
+        $driver = DB::connection()->getDriverName();
+        $averageDaysExpression = match ($driver) {
+            'sqlite' => 'AVG(CASE WHEN reports.status = ? AND reports.resolved_at IS NOT NULL AND reports.created_at <= reports.resolved_at THEN julianday(reports.resolved_at) - julianday(reports.created_at) END)',
+            'mysql', 'mariadb' => 'AVG(CASE WHEN reports.status = ? AND reports.resolved_at IS NOT NULL AND reports.created_at <= reports.resolved_at THEN TIMESTAMPDIFF(MICROSECOND, reports.created_at, reports.resolved_at) / 86400000000 END)',
+            default => throw new \LogicException("Unsupported database driver [{$driver}] for report resolution aggregation."),
+        };
+        $query = Report::query()
+            ->forFiscalYear($fiscalYear)
+            ->leftJoin('categories', 'reports.category_id', '=', 'categories.id')
+            ->leftJoin('puroks', 'reports.purok_id', '=', 'puroks.id')
+            ->selectRaw("COALESCE(categories.name, 'Unclassified') as category_label")
+            ->selectRaw("COALESCE(puroks.name, 'Unknown / Unverified') as purok_label")
+            ->addSelect('reports.status')
+            ->selectRaw('COUNT(reports.id) as record_count')
+            ->selectRaw('SUM(CASE WHEN reports.status = ? AND reports.resolved_at IS NOT NULL AND reports.created_at <= reports.resolved_at THEN 1 ELSE 0 END) as resolution_sample_size', ['resolved'])
+            ->selectRaw($averageDaysExpression.' as average_days_to_resolve', ['resolved']);
+
+        if (! empty($filters['date_from'])) {
+            $query->whereDate('reports.created_at', '>=', $filters['date_from']);
+        }
+        if (! empty($filters['date_to'])) {
+            $query->whereDate('reports.created_at', '<=', $filters['date_to']);
+        }
+        if (! empty($filters['purok_id'])) {
+            $query->where('reports.purok_id', (int) $filters['purok_id']);
+        }
+        if (! empty($filters['category_id'])) {
+            $query->where('reports.category_id', (int) $filters['category_id']);
+        }
+        if (! empty($filters['status'])) {
+            $statuses = is_array($filters['status']) ? $filters['status'] : [$filters['status']];
+            $query->whereIn('reports.status', array_filter($statuses));
+        }
+
+        $groups = $query
+            ->groupBy('categories.name', 'puroks.name', 'reports.status')
+            ->orderBy('category_label')
+            ->orderBy('purok_label')
+            ->orderBy('reports.status')
+            ->get();
+        $rows = [];
+        $totalCount = 0;
+        $resolvedCount = 0;
+        $resolutionSampleSize = 0;
+
+        foreach ($groups as $group) {
+            $count = (int) $group->record_count;
+            $sampleSize = (int) $group->resolution_sample_size;
+            $totalCount += $count;
+            $resolutionSampleSize += $sampleSize;
+            if ($group->status === 'resolved') {
+                $resolvedCount += $count;
+            }
 
             $rows[] = [
-                'category' => $catName,
-                'purok' => $purokName,
-                'status' => Report::STATUSES[$status] ?? ucfirst(str_replace('_', ' ', $status)),
+                'category' => $group->category_label,
+                'purok' => $group->purok_label,
+                'status' => Report::STATUSES[$group->status] ?? ucfirst(str_replace('_', ' ', $group->status)),
                 'count' => $count,
-                'avg_days_to_resolve' => $avgDays,
+                'avg_days_to_resolve' => $group->average_days_to_resolve === null
+                    ? '—'
+                    : number_format((float) $group->average_days_to_resolve, 1).' d',
+                'resolution_sample_size' => $sampleSize,
             ];
         }
 
         return [
             'rows' => $rows,
             'totals' => [
-                'category' => 'GRAND TOTAL',
+                'category' => 'TOTAL CONCERN SUBMISSIONS',
                 'purok' => '',
                 'status' => '',
                 'count' => $totalCount,
                 'avg_days_to_resolve' => '',
+                'resolution_sample_size' => $resolutionSampleSize,
             ],
             'summary' => [
-                'Total Reports' => $totalCount,
-                'Resolved' => $reports->where('status', 'resolved')->count(),
+                'Concern Submission Records' => $totalCount,
+                'Currently Resolved' => $resolvedCount,
+                'Valid Resolution Durations (n)' => $resolutionSampleSize,
             ],
         ];
     }
 
-    protected function buildReferralRegister(?FiscalYear $fiscalYear, array $filters): array
+    protected function buildReferralRegister(?FiscalYear $fiscalYear, array $filters, User $user): array
     {
-        $query = Referral::query()
-            ->forFiscalYear($fiscalYear)
-            ->with(['office:id,name', 'report.category:id,name'])
-            ->orderByDesc('id');
+        abort_unless($user->hasPermission('referrals.manage'), 403);
+
+        $query = Referral::query()->forFiscalYear($fiscalYear);
 
         if (! empty($filters['date_from'])) {
             $query->whereDate('created_at', '>=', $filters['date_from']);
@@ -671,7 +997,26 @@ class ReportGeneratorService
             $query->where('status', $filters['status']);
         }
 
-        $referrals = $query->get();
+        $asOf = now();
+        $summary = (clone $query)
+            ->selectRaw('COUNT(*) as total_referrals')
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as prepared_referrals', ['prepared'])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as sent_referrals', ['sent'])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as acknowledged_referrals', ['acknowledged'])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as action_taken_referrals', ['action_taken'])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as closed_referrals', ['closed'])
+            ->selectRaw('SUM(CASE WHEN status != ? AND follow_up_at IS NOT NULL AND follow_up_at < ? THEN 1 ELSE 0 END) as overdue_follow_ups', [
+                'closed',
+                $asOf->toDateTimeString(),
+            ])
+            ->selectRaw('SUM(CASE WHEN outcome = ? THEN 1 ELSE 0 END) as declined_outcomes', ['declined'])
+            ->selectRaw('SUM(CASE WHEN outcome = ? THEN 1 ELSE 0 END) as no_response_outcomes', ['no_response'])
+            ->first();
+
+        $referrals = (clone $query)
+            ->with(['office:id,name', 'report.category:id,name'])
+            ->orderByDesc('id')
+            ->get();
         $rows = [];
         foreach ($referrals as $referral) {
             $rows[] = [
@@ -692,14 +1037,80 @@ class ReportGeneratorService
             'rows' => $rows,
             'totals' => [],
             'summary' => [
-                'Total Referrals' => $referrals->count(),
-                'Closed Referrals' => $referrals->where('status', 'closed')->count(),
+                'Total Referral Records' => (int) ($summary?->total_referrals ?? 0),
+                'Prepared (Not Sent)' => (int) ($summary?->prepared_referrals ?? 0),
+                'Sent' => (int) ($summary?->sent_referrals ?? 0),
+                'Acknowledged' => (int) ($summary?->acknowledged_referrals ?? 0),
+                'Action Taken' => (int) ($summary?->action_taken_referrals ?? 0),
+                'Closed' => (int) ($summary?->closed_referrals ?? 0),
+                'Overdue Follow-ups' => (int) ($summary?->overdue_follow_ups ?? 0),
+                'Declined Outcomes' => (int) ($summary?->declined_outcomes ?? 0),
+                'No-response Outcomes' => (int) ($summary?->no_response_outcomes ?? 0),
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{
+     *   rows: array<int, array<string, mixed>>,
+     *   totals: array<string, mixed>,
+     *   summary: array<string, int>
+     * }
+     */
+    protected function buildAuditActivityReport(?FiscalYear $fiscalYear, array $filters, User $user): array
+    {
+        abort_unless($user->hasPermission('audit.view'), 403);
+
+        $query = AuditLog::query()
+            ->select(['id', 'user_id', 'action', 'model', 'model_id', 'created_at'])
+            ->with('user:id,name');
+
+        if ($fiscalYear) {
+            $query
+                ->whereDate('created_at', '>=', $fiscalYear->starts_on)
+                ->whereDate('created_at', '<=', $fiscalYear->ends_on);
+        }
+        if (! empty($filters['date_from'])) {
+            $query->whereDate('created_at', '>=', $filters['date_from']);
+        }
+        if (! empty($filters['date_to'])) {
+            $query->whereDate('created_at', '<=', $filters['date_to']);
+        }
+
+        $auditLogs = $query
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(self::AUDIT_ACTIVITY_ROW_LIMIT + 1)
+            ->get();
+
+        if ($auditLogs->count() > self::AUDIT_ACTIVITY_ROW_LIMIT) {
+            throw ValidationException::withMessages([
+                'date_from' => 'This audit report exceeds the 5,000-row limit. Select a smaller date range or fiscal year.',
+            ]);
+        }
+
+        $rows = $auditLogs->map(fn (AuditLog $auditLog): array => [
+            'actor' => $auditLog->user?->name ?? 'System / deleted user',
+            'action' => $auditLog->action,
+            'record_type' => $auditLog->model ? class_basename($auditLog->model) : 'Not recorded',
+            'record_id' => $auditLog->model_id !== null ? (string) $auditLog->model_id : 'Not recorded',
+            'occurred_at' => $auditLog->created_at?->format('Y-m-d H:i:s') ?? '',
+        ])->all();
+
+        return [
+            'rows' => $rows,
+            'totals' => [],
+            'summary' => [
+                'Audit Events' => count($rows),
             ],
         ];
     }
 
     protected function buildSummonsLog(?FiscalYear $fiscalYear, array $filters, User $user): array
     {
+        abort_unless($user->hasPermission('cases.view'), 403);
+
         $visibleCaseIds = BarangayCase::query()
             ->forFiscalYear($fiscalYear)
             ->visibleTo($user)
@@ -748,8 +1159,10 @@ class ReportGeneratorService
         ];
     }
 
-    protected function buildPersonnelList(array $filters): array
+    protected function buildPersonnelList(array $filters, User $user): array
     {
+        abort_unless($user->hasPermission('personnel.manage'), 403);
+
         $query = Personnel::query()
             ->with('position')
             ->orderByDesc('is_active')
@@ -786,8 +1199,14 @@ class ReportGeneratorService
         ];
     }
 
-    protected function buildYearOverYear(?FiscalYear $fiscalYear, array $filters, array $defaultColumns): array
-    {
+    protected function buildYearOverYear(
+        ?FiscalYear $fiscalYear,
+        array $filters,
+        array $defaultColumns,
+        User $user
+    ): array {
+        abort_unless($user->hasPermission('cases.view'), 403);
+
         $fyB = $fiscalYear ?? FiscalYear::query()->orderByDesc('year')->first();
         $fyA = ! empty($filters['compare_fiscal_year_id'])
             ? FiscalYear::find((int) $filters['compare_fiscal_year_id'])
@@ -818,12 +1237,12 @@ class ReportGeneratorService
                 $fyB ? Referral::query()->where('fiscal_year_id', $fyB->id)->count() : 0,
             ],
             'KP Cases Filed' => [
-                $fyA ? BarangayCase::query()->where('fiscal_year_id', $fyA->id)->count() : 0,
-                $fyB ? BarangayCase::query()->where('fiscal_year_id', $fyB->id)->count() : 0,
+                $fyA ? BarangayCase::query()->visibleTo($user)->where('fiscal_year_id', $fyA->id)->count() : 0,
+                $fyB ? BarangayCase::query()->visibleTo($user)->where('fiscal_year_id', $fyB->id)->count() : 0,
             ],
             'KP Cases Settled' => [
-                $fyA ? BarangayCase::query()->where('fiscal_year_id', $fyA->id)->where('status', CaseStatus::SETTLED)->count() : 0,
-                $fyB ? BarangayCase::query()->where('fiscal_year_id', $fyB->id)->where('status', CaseStatus::SETTLED)->count() : 0,
+                $fyA ? BarangayCase::query()->visibleTo($user)->where('fiscal_year_id', $fyA->id)->where('status', CaseStatus::SETTLED)->count() : 0,
+                $fyB ? BarangayCase::query()->visibleTo($user)->where('fiscal_year_id', $fyB->id)->where('status', CaseStatus::SETTLED)->count() : 0,
             ],
         ];
 
@@ -832,7 +1251,7 @@ class ReportGeneratorService
             $diff = $valB - $valA;
             $pct = $valA > 0
                 ? sprintf('%+.1f%%', ($diff / $valA) * 100)
-                : ($valB > 0 ? '+100.0%' : '0.0%');
+                : 'N/A';
 
             $rows[] = [
                 'metric' => $label,
@@ -863,16 +1282,22 @@ class ReportGeneratorService
         $described = [
             'Fiscal Year' => $fiscalYear ? $fiscalYear->label : 'All Fiscal Years',
         ];
+        $dateBasis = ($filters['date_basis'] ?? 'reported') === 'incident'
+            ? 'incident date'
+            : 'date recorded';
+        if (isset($filters['date_basis'])) {
+            $described['Date basis'] = ucfirst($dateBasis);
+        }
 
         if (! empty($filters['month'])) {
             $monthNum = (int) $filters['month'];
             $described['Month'] = date('F', mktime(0, 0, 0, max(1, min(12, $monthNum)), 1));
         }
         if (! empty($filters['date_from'])) {
-            $described['From'] = (string) $filters['date_from'];
+            $described['From'.(isset($filters['date_basis']) ? ' ('.$dateBasis.')' : '')] = (string) $filters['date_from'];
         }
         if (! empty($filters['date_to'])) {
-            $described['To'] = (string) $filters['date_to'];
+            $described['To'.(isset($filters['date_basis']) ? ' ('.$dateBasis.')' : '')] = (string) $filters['date_to'];
         }
         if (! empty($filters['purok_id'])) {
             $described['Purok'] = Purok::find((int) $filters['purok_id'])?->name ?? (string) $filters['purok_id'];
@@ -888,6 +1313,9 @@ class ReportGeneratorService
         }
         if (! empty($filters['position_id'])) {
             $described['Position'] = Position::find((int) $filters['position_id'])?->name ?? (string) $filters['position_id'];
+        }
+        if (! empty($filters['recorded_by'])) {
+            $described['Recording officer'] = User::find((int) $filters['recorded_by'])?->name ?? (string) $filters['recorded_by'];
         }
         if (! empty($filters['status'])) {
             $statusVal = is_array($filters['status']) ? implode(', ', $filters['status']) : (string) $filters['status'];

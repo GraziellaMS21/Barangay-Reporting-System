@@ -1,11 +1,11 @@
 # Current Implementation State & Code Gap Analysis
 
-This document provides a code-verified audit of what is currently implemented, partially built, and pending in the repository against the authoritative master specification [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`2026-11-28`).
+This document records a code-verified implementation snapshot against the authoritative master specification [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md). Its original baseline was `dev` at `29b038d` (`2026-11-28`); the branch subsequently advanced to `ae365cd` on `2026-11-29`. A limited Member 4 read-only verification of the latter is recorded in § 7 and is not a full system re-audit.
 
 > [!IMPORTANT]
 > **Authority & Current Roadmap Position (`2026-11-28`)**:
 > - **Intended Behavior**: [`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) is the source of truth for intended workflows, terminology, task ownership, dependencies, and approval gates.
-> - **Codebase Reality**: Application code on `dev` (`29b038d`) defines what currently exists.
+> - **Codebase Reality**: The original verified snapshot below is `dev` at `29b038d`. `dev` later advanced to `ae365cd` (`2026-11-29`); see the scoped follow-up verification in § 7 rather than treating every older snapshot claim as re-verified.
 > - **Current `TR1–TR9` Status**:
 >   - `TR1`: Complete.
 >   - `TR2`: Prototype complete (resident-side only; provisional `calarian_simplified.geojson` and simulated mock Puroks; official Barangay Calarian GIS data remains pending).
@@ -18,7 +18,9 @@ This document provides a code-verified audit of what is currently implemented, p
 
 ## 1. Branch Divergence & Integration Status
 
-The project codebase integrates active work on **`dev`** (`29b038d`):
+> **Snapshot note (`2026-11-28`):** The branch and route-count table below describes the earlier `dev` baseline at `29b038d`; it is retained as historical integration context, not a fully refreshed branch inventory at `ae365cd`.
+
+The project codebase was recorded at **`dev`** (`29b038d`) for this snapshot:
 
 | Branch | State | What is Merged | Snapshot / Suite Notes | Routes |
 | :--- | :---: | :--- | :---: | :---: |
@@ -29,7 +31,7 @@ The project codebase integrates active work on **`dev`** (`29b038d`):
 
 > [!IMPORTANT]
 > **Branch Divergence Detail**:
-> The following deliverables are completed on **`dev`**, awaiting final release verification (`TR9`) before merging into **`main`**:
+> The following deliverables were recorded as completed on **`dev`** in this snapshot. Final release verification and any merge into **`main`** are separate release activities; the Master Specification does not make that merge a TR9 exit criterion:
 > - **WS2**: Official personnel directory, positions, signatory matrix with `SignatoryResolver`, granular permission presets, and official DILG/KP compliance reports.
 > - **WS3**: Legacy Katarungang Pambarangay case docketing (`cases.record_type`: blotter vs complaint, plus `complaint_intakes`), party directory with residency verification, duplicate party warnings, and party merging (scheduled for 3-record reconciliation in `TR5`).
 > - **WS4**: Sequential summons without artificial caps, 15-working-day mediation/conciliation countdown (`OverdueService` + `WorkingDays`), hearings calendar, settlement agreement upload, and CFA generation.
@@ -53,6 +55,8 @@ The project codebase integrates active work on **`dev`** (`29b038d`):
 | **WS6 (Stretch): Legacy File Import** | **Done** (in `dev`) | Ingestion wizard for historical records (last 4 years) from CSV/Excel without AI, interactive column mapping, chunked commit, and batch rollback (`/admin/imports`). |
 | **WS7: Voice Intake Prototype** | **Phase A, B, C & D Done** (in `dev`) | "Record first, AI fills form" intake (`POST /report/voice/analyze`, `POST /admin/reports/phone/analyze`), verbal/in-browser consent gates, staff-only transcript, PII-free form description, optional category on resident form, and `needs_verification` routing block. |
 | **Tasks 8–12 & Patch 2: Resident Portal & KP Complaints** | **Done** (in `dev`) | Resident landing screen (`/`), `/complaint` intake & `/complaint/received`, staff "Pending intake" tab & docketing, unified Hearing-Summons-Service chain, KP official printables with `SignatoryResolver`, and legacy `Community reports` / `Cases & Blotter` sidebar labels (to be aligned with Master Spec labels in `TR3–TR5`). |
+| **TR8: Monitoring and Reports** | **In progress; limited Member 4 dashboard/reporting work on this branch** | Dashboard accuracy and stable-source Reports Center improvements are implemented and tested. Metric approval, source/status handoffs, provenance, official formulas, reconciliation, and TR8 exit criteria remain open. |
+| **TR9: Full-System Verification and Deployment Readiness** | **In progress; no exit approval recorded** | Focused regression tests and a verification/UAT runbook are evidence inputs only. Full cross-module verification, authorized-role UAT, privacy/security review, backup/restore, rollback, and operational sign-off remain open. |
 | **First-Run Simulation & Onboarding Docs** | **Branch-Specific** | Executed on `feature/resident-portal-and-complaints`; `docs/ADMIN_FIRST_RUN_GUIDE.md` and `docs/FIRST_RUN_FINDINGS.md` are `(on feature/resident-portal-and-complaints; not yet on dev)`. |
 
 ---
@@ -205,7 +209,9 @@ The items in Sections 2a through 5 below record historical Phase 9–12 mileston
 
 ---
 
-## 7. Verified Spec-vs-Code Discrepancy Summary (`2026-11-28`)
+## 7. Verified Spec-vs-Code Discrepancy Summary (`2026-11-28` snapshot)
+
+> The table below preserves findings recorded against `dev` at `29b038d`. The scoped `2026-11-29` follow-up below records evidence from `ae365cd`; older rows are not silently re-certified by that review.
 
 | Area | Current Codebase (`dev` @ `29b038d`) | Intended Master Specification (`BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`) | Governing Task / Gate |
 | :--- | :--- | :--- | :--- |
@@ -213,6 +219,9 @@ The items in Sections 2a through 5 below record historical Phase 9–12 mileston
 | **Formal Records Model** | `complaint_intakes` stores pending online requests, while Blotter entries and Barangay Cases share `cases` (`record_type = 'blotter' \| 'complaint'`), and `CaseIntakeController@docket` creates a `BarangayCase` directly at `filed`. | **Blotter Entry**, **Complaint**, and **Barangay Case** are three distinct official records; a Complaint undergoes intake and acceptance before endorsement to a Barangay Case. | `TR5.1 [AUDIT FIRST]` -> `TR5.2–TR5.9` |
 | **Concern-to-Formal-Record Handoff** | `CaseController@convertFromReport` redirects to `admin.cases.create?source_report_id={id}`; `ReportStatus` includes `no_action` reason `converted_to_case`. | Endorse concern to **Blotter Intake** or **Complaint Intake** (`Flow S6`) with explicit cross-record links; never auto-create a formal record or treat endorsed concerns as ordinary resolved reports. | `TR5.1 [AUDIT FIRST]` / `TR5.6` |
 | **Official GIS Boundaries** | Uses provisional `resources/gis/calarian_simplified.geojson` (`psgc_status: fuzzy`) and 7 simulated `mock-purok-*` polygons in `local`/`testing`. | Replace provisional polygons with verified official Barangay Calarian and Purok boundaries once provided by the barangay. | External GIS dependency (`TR2` / `TR6.3`) |
+| **Pre-submission AI input** | `ReportController::analyzeConcern()` passes the optional selected category ID; `GeminiService::classifyConcernText()` adds the selected category and active category descriptions to the Gemini prompt alongside the description. No reporter contact fields are passed in this path. | R2 specifies that pre-submission analysis sends only the concern description. | `TR3` owner review; no behavior change made in this reconciliation |
+| **TR8 counting and aggregation** | `ReportGeneratorService::buildPurokCategoryMatrix()` combines report counts and case counts into a `Combined Concerns` total, and the matrix and `buildProblemReportsSummary()` load matching rows into PHP collections. The dashboard previously double-counted concerns meeting both its overdue and high/critical conditions and loaded every resolved report to calculate average resolution time; the needs-attention overlap is now counted once, and the average is calculated in the database. | TR8 requires distinct record counts, explicit metric definitions and location provenance, and database aggregation rather than unbounded in-memory report loading. | `TR8.1`, `TR8.2`, `TR8.5`; metric visibility remains an open approval item |
+| **TR8 scope and approval** | No approved TR8 metric dictionary or reconciled sample calculations were found in the reviewed documentation. A provisional design draft is now recorded in [`docs/TR8.1-METRIC-DICTIONARY-DRAFT.md`](TR8.1-METRIC-DICTIONARY-DRAFT.md); its calculations are synthetic and it is not approved. WS2 report templates and dashboard charts are baseline features. | TR8 remains planned until source/status definitions, role visibility, metric definitions, and reconciliation evidence are approved. | `TR8.1` approval gate; do not mark TR8 complete |
 
 ### Verification notes from the adoption session (not the TR6.1 audit deliverable; TR6.1 has not been started)
 
@@ -225,6 +234,22 @@ The items in Sections 2a through 5 below record historical Phase 9–12 mileston
 - **Referral transition (Confirmed, commit `6598f66`):** `ReferralService::close()` transitions parent concern `referred -> in_progress` when `outcome === 'resolved'` (guarded by `canTransition()`). `Agency\ReferralController@update` L146 delegates to `ReferralService::close()`; the controller does not independently transition the `Report`. Consistent with the description in `CURRENT-STATE.md` TR3.6 (L184), which states that the closure delegates to `ReferralService::close()` and transitions the concern to `in_progress`.
 - **Agency role and `office_id` (Confirmed, commit `6598f66`):** `'agency'` defined as `UserRole::AGENCY` constant at `app/Support/UserRole.php` L11. `users.office_id` added as a nullable FK to `offices` at `database/migrations/2026_11_22_000101_update_users_table_for_phase0.php` L15.
 - **AI/PII — open TR6.1 audit item (Partially confirmed):** `GeminiService.php` L155–171 (read this session): sends `$report->description` and category `answers` to the Gemini API in the report triage path; no sanitization confirmed in the read range. `VoiceAnalyzeService::analyze()` sends audio bytes at `VoiceAnalyzeService.php` L127; other call sites not reviewed (`VoiceAnalyzeService.php` L200–553 unread). `GeminiService.php` beyond L171 unread. This is listed as an open finding for the TR6.1 audit, not a conclusion.
+
+### Member 4 scoped read-only verification (`2026-11-29`; `dev` at `ae365cd`)
+
+This is a documentation reconciliation check, not TR8 completion, TR9 sign-off, the formal TR3.8-R1 regression run, or the TR5.1/TR7.1 audit deliverable.
+
+- **Formal records and complaint intake (Partially confirmed):** `ComplaintController::store()` creates a pending `ComplaintIntake` without creating a case or parties. `CaseIntakeController::docket()` later creates a `BarangayCase` and parties directly, marks the intake docketed, and logs the action. The existing model is therefore not the target three-distinct-record workflow; the `TR5.1 [AUDIT FIRST]` gate remains.
+- **Concern-to-record handoff (Confirmed as existing behavior):** `CaseController::convertFromReport()` redirects to the case-create form with `source_report_id`; it does not itself create a formal record. The legacy docket action remains a separate path requiring TR5 reconciliation.
+- **Referral lifecycle (Confirmed for reviewed path):** `ReferralService::close()` records the referral outcome; when an agency reports resolution and the parent report can transition, it moves the concern from `referred` to `in_progress` for barangay verification and proof. This check is not a substitute for `TR7.1 [AUDIT FIRST]`.
+- **Status, location, and jurisdiction review (Confirmed for reviewed path):** `ReportStatusService::transition()` enforces its transition map and writes status logs. `ReportReviewService::save()` preserves resident Purok/landmark snapshots, permits staff Purok/landmark and jurisdiction review, requires a note for `outside`/`uncertain`, and records changes in `AuditLog`; the reviewed method does not overwrite the original `lat`/`lng`.
+- **Navigation and duplicate/emergency safeguards (Confirmed as present):** `config/navigation.php` still uses `"Community reports"` and `"Cases & Blotter"`. `DuplicateReviewInterfaceTest` contains checks for emergency merge restrictions and candidate reporter-PII hiding. Tests were inspected, not run in this reconciliation.
+- **AI inputs and privacy (Partially confirmed):** The interactive concern path sends the description plus selected-category/category-catalog context, contrary to the Master Specification's "only the description" requirement; reporter contact fields are not included in the reviewed call path. The queued `GeminiService::analyze()` payload uses report text, optional category answers, allowed category descriptions, and an optional photo. Consented voice intake sends audio bytes through `VoiceAnalyzeService`; its prompt directs Gemini to remove personal contact details from the extracted description, and extraction of caller contact is configuration-controlled. This review did not verify every log, retention, or downstream call.
+- **Emergency public-map restriction (Confirmed in reviewed query):** `MapController` excludes emergency-flagged reports and selects only map-safe report fields.
+- **TR3 regression evidence (Partially confirmed; not rerun):** The prior Member 1 report records 138 tests / 887 assertions and 6 passing `DuplicateReviewInterfaceTest` cases. No tests were run for this documentation change; this note does not replace formal TR3.8-R1 acceptance.
+- **TR8 dashboard/reporting gap (Confirmed; limited dashboard fixes now applied):** `DashboardAnalyticsService::chartData()` uses grouped database queries for its chart counts. The dashboard's "Needs attention" total previously double-counted overlap between overdue and high/critical concerns; the overlap is now counted once. Its average-resolution calculation previously loaded all currently resolved reports and is now database-aggregated with the same population and precision. The Reports Center's Purok matrix still labels a sum across community reports and KP cases as `Combined Concerns`, and its Purok grouping uses `purok_id` without showing the required location provenance. These remaining gaps are still open.
+- **Role/export/deployment verification (Could not determine in this scoped check):** Route permission middleware and audit logging exist for the Reports Center, but this pass did not establish the full role-by-action/privacy matrix, spreadsheet formula-injection safety, bounded/queued export behavior, production backup/restore, rollback, or UAT sign-off required by TR8.8/TR9.
+- **TR8–TR9 follow-up on the Member 4 branch (`2026-11-29`):** The old findings above describe the earlier `dev` snapshot. This branch now separates concern, blotter, complaint-intake, and case counts in the Purok matrix; adds an aggregate complaint-intake summary and a PII-omitting blotter register with incident-date/date-recorded filtering; moves KP and problem-report summaries to database aggregation; and reports the valid resolution-average sample size. CSV/XLSX/print/PDF outputs include definitions, record type, generation time, and filters; CSV/XLSX formula-leading values are neutralized; export and historical download actions are permission-gated and audited. The focused dashboard, report, and permission suites pass. **Still open:** approved source/status maps and role policy, Purok provenance/official GIS, immutable historical export snapshots, bounded/queued large exports, full TR9 scenario execution, UAT, backup/restore, and deployment sign-off.
 
 ---
 
@@ -240,3 +265,43 @@ The items in Sections 2a through 5 below record historical Phase 9–12 mileston
   - `docs/DECISIONS.md`: Added `[!NOTE]` block after the 2026-11-18 summary table annotating two superseded items: follow-up default (7 → 3 days per Decision 67, `docs/DECISIONS.md` L251–255) and "agencies have no accounts" (superseded; evidence: `app/Support/UserRole.php` L11, `database/migrations/2026_11_22_000101_update_users_table_for_phase0.php` L15).
   - `docs/CURRENT-STATE.md`: Added adoption-session verification notes to § 7 (not a TR6.1 audit deliverable; TR6.1 has not been started).
   - No application code, migrations, seeders, config, or the master specification were modified.
+
+- **`2026-11-29` (Member 4 documentation reconciliation; branch based on `dev` at `ae365cd`)**:
+  - Clarified that the old PROJECT priority list and pre-consolidation release-merge task are historical, and that TR9 completion does not by itself authorize a `dev` to `main` merge.
+  - Updated the API reference for registered complaint-intake and case-procedure routes, marking the legacy docket behavior as subject to the `TR5.1 [AUDIT FIRST]` gate.
+  - Recorded scoped code-vs-spec findings for TR8 metric counting, location provenance, and in-memory aggregation; recorded the pre-submission AI input mismatch for review by the TR3 owner.
+  - Clarified that baseline tests and client demonstrations do not constitute TR9 completion or UAT sign-off.
+  - No application code, tests, routes, migrations, seeders, database records, or the Master Specification were modified.
+
+- **`2026-11-29` (TR8.1 design started; Member 4 feature branch)**:
+  - Added [`docs/TR8.1-METRIC-DICTIONARY-DRAFT.md`](TR8.1-METRIC-DICTIONARY-DRAFT.md) with a provisional metric dictionary, synthetic worked calculations, and a dashboard wireframe.
+  - Marked unresolved TR3–TR7 source/status dependencies and Barangay metric-visibility decisions; the draft is not approved and does not authorize implementation.
+  - At draft creation, no application behavior or Master Specification decisions were changed; subsequent limited dashboard fixes are recorded below.
+
+- **`2026-11-29` (TR8 dashboard accuracy improvement; Member 4 feature branch)**:
+  - Changed the dashboard's "Needs attention" total to count the union of overdue and high/critical concerns, preventing one concern from being counted twice while retaining both component counts.
+  - Moved the existing current-resolved average-resolution calculation to a database aggregate for SQLite and MySQL/MariaDB, preserving its population and display precision.
+  - This is a limited dashboard improvement; it does not resolve TR8's remaining metric approvals, source dependencies, or exit criteria.
+
+- **`2026-11-29` (TR8 reporting and scoped TR9 regression coverage; Member 4 feature branch)**:
+  - Added distinct blotter-register and complaint-intake-summary outputs; separated source record counts in the Purok matrix, retained an explicit unknown/unverified location row, and moved KP/problem-report summaries to database aggregates.
+  - Added report filters and record-level access checks; included definitions, record type, generated time, and filter scope in exports; neutralized formula-leading CSV values; and logged generation/download events.
+  - Added regression tests in `ReportsCenterTest.php` for data separation, privacy, permissions, date basis, CSV/XLSX safety and context, spreadsheet/PDF/print exports, and download auditing. The focused dashboard, Reports Center, and route-permission suites passed (17 tests, 202 assertions); this is not full TR9 verification or UAT.
+  - Updated the provisional metric dictionary and testing guide with implementation evidence and remaining approval gates. No Master Specification, schema, or formal-record workflow was changed.
+- **`2026-11-29` (TR8 calculation and query corrections; Member 4 feature branch)**:
+  - Excluded negative submission-to-resolution intervals from the dashboard average, marked year-over-year percentages as not applicable when the comparison baseline is zero, and replaced per-case hearing-count queries with an aggregate relationship count.
+  - Added regression coverage; the focused dashboard and Reports Center suites passed (14 tests, 133 assertions). TR8 remains provisional and TR9 still requires cross-module and human acceptance evidence.
+  - The full suite was attempted: the Artisan runner hit the 128 MB PHP CLI limit, and direct PHPUnit with a 512 MB limit reported 11 failures across existing settings, Gemini extraction, resident entry/voice, seeder, and voice-review suites. These failures are outside the focused TR8 tests and remain to be triaged by their module owners.
+- **`2026-11-29` (TR8.6 referral report aggregation; Member 4 feature branch)**:
+  - Added database-aggregated referral-row counts by lifecycle status, declined/no-response outcome, and overdue follow-up, applying the report's current filters. Referral records remain distinct from parent concerns.
+  - Added regression coverage for all referral statuses, both outcome categories, overdue follow-ups, and selected-status filter behavior. `ReportsCenterTest.php` passed (7 tests, 101 assertions); missing Herd Redis/MongoDB DLL warnings did not prevent the focused tests from passing.
+  - Referral response-time measures remain unimplemented because the current source does not establish a consistent acknowledgement timestamp. TR7.1 lifecycle/timestamp approval, remaining TR8 work, full-suite regression, UAT, and TR9 sign-off remain open.
+- **`2026-11-29` (TR8.7 workload scope correction; Member 4 feature branch)**:
+  - Kept the shared concern lifecycle's `referred` status intact but excluded only `resolved`, `no_action`, and `merged` from active workload, so referred concerns remain visible for barangay follow-up.
+  - Scoped staff unassigned workload to their own office; administrators retain organization-wide counts. Added regression coverage for referred, resolved, unassigned, office, and staff/admin scopes.
+  - Added a separate read-only count of open referrals with a scheduled follow-up, grouped by assigned follow-up owner; administrators can see unassigned follow-ups while staff see only their own. Closed referrals and referrals without `follow_up_at` are excluded. The queue regression test passed (6 tests, 102 assertions); TR7.1 lifecycle/ownership approval remains open.
+  - Combined focused dashboard, queue, and Reports Center tests passed after the follow-up workload addition (25 tests, 296 assertions). This does not constitute workload policy approval or full TR8/TR9 acceptance.
+- **`2026-11-29` (TR8.8 audit activity reporting; Member 4 feature branch)**:
+  - Added an `audit.view`-guarded audit activity register and CSV/print/PDF/XLSX reuse through the Reports Center. It exposes actor, action, record type/ID, and event timestamp, omits before/after values, and rejects result sets over 5,000 rows with a filter-validation message.
+  - Added regression coverage for date filtering, preview/export permission boundaries, and privacy of before/after values in preview and CSV. `ReportsCenterTest.php` passed (8 tests, 118 assertions).
+  - This is not a full audit-event inventory or proof of the approved role matrix; remaining TR8 definitions, source reconciliation, and TR9 acceptance remain open.

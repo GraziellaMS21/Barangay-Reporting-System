@@ -498,21 +498,24 @@ Protected by `auth`, `role:staff`, `permission:imports.manage`.
 ## 14. Complaint Intake & Formal-Record Endpoints (Current `dev` Baseline vs. `TR5` Reconciliation)
 
 > [!IMPORTANT]
-> **Verified Code Status vs. Master Specification (`TR5.1 [AUDIT FIRST]`)**:
-> - The resident complaint intake routes (`GET /complaint`, `POST /complaint`, `GET /complaint/received`) and staff intake/procedural routes (`GET /admin/cases/intakes/{intake}`, `POST /admin/cases/intakes/{intake}/docket`, `POST /admin/cases/intakes/{intake}/reject`, `POST /admin/cases/intakes/{intake}/retry-ai`, `POST /admin/cases/{case}/first-meeting`, `POST /admin/cases/{case}/eligibility`) **are already registered in `routes/resident.php` and `routes/cases.php`** on `dev`.
-> - However, the current implementation (`CaseIntakeController@docket`) still follows the legacy WS3 "two numbers, one record" pattern by creating a `BarangayCase` (`cases`, `status = 'filed'`) directly from `complaint_intakes`. Under [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`TR5`), **Blotter Entry**, **Complaint**, and **Barangay Case** must be maintained as **three distinct official records**, gated first on **`TR5.1 [AUDIT FIRST]`**.
+> **Read-only baseline verification (`dev` at `ae365cd`, 2026-11-29; not the TR5.1 audit):**
+> - Resident complaint intake is registered at `GET /complaint`, `POST /complaint`, and `GET /complaint/received`.
+> - Pending intakes are shown from the `/admin/cases` docket tab; there is no separate `GET /admin/cases/intakes` index route. Individual intake and action routes are registered in `routes/cases.php`.
+> - `CaseIntakeController@docket` creates a `BarangayCase` and parties directly from a `ComplaintIntake`, then marks that intake docketed. This is the legacy implementation, not evidence that the required three-record TR5 design or acceptance gate is complete.
+>
+> These observations are not a substitute for the required read-only `TR5.1 [AUDIT FIRST]` inventory and approval.
 
-### 14.1 Public Resident Complaint Intake (`routes/resident.php`, Planned)
+### 14.1 Public Resident Complaint Intake (`routes/resident.php`, Current Baseline)
 
 #### `GET /complaint`
-- **Controller**: `Resident\ComplaintController@create` (Planned)
-- **Status**: Planned ([DECIDED, D2, D4, D4a])
+- **Controller**: `ComplaintController@create`
+- **Status**: Built baseline
 - **Middleware**: `web` (Turbo Drive disabled, 375px mobile first)
 - **Description**: Displays the compact single-card resident dispute complaint intake form directly without an upfront 911 or VAWC screening gate.
 
 #### `POST /complaint`
-- **Controller**: `Resident\ComplaintController@store` (Planned)
-- **Status**: Planned ([DECIDED, D4])
+- **Controller**: `ComplaintController@store`
+- **Status**: Built baseline
 - **Middleware**: `web`, `throttle:3,10` (rate limited; spam protection via honeypot)
 - **Payload**:
   - `complainant_name` (string, required)
@@ -520,81 +523,81 @@ Protected by `auth`, `role:staff`, `permission:imports.manage`.
   - `complainant_age` (integer, nullable)
   - `complainant_contact` (string, required)
   - `complainant_address` (string, required)
-  - `complainant_residency_claim` (string, required)
+  - `complainant_residency_claim` (nullable string: `resident`, `non_resident`, `transient`, or `unverified`)
   - `respondent_name` (string, required; stored as unlinked free text)
   - `respondent_alias` (string, nullable)
   - `respondent_address` (string, required)
   - `respondent_contact` (string, nullable)
-  - `what_happened` (string, required) — 5Ws
-  - `who_involved` (string, required) — 5Ws
-  - `when_happened` (datetime, required) — 5Ws
-  - `where_happened` (string, required) — 5Ws
-  - `why_how_happened` (string, required) — 5Ws
-  - `rights_violated` (string, required)
-  - `relief_requested` (string, required)
+  - `incident_narrative` or legacy `what_happened` (one required)
+  - `rights_and_relief` or legacy `rights_violated` (one required)
+  - Legacy 5W fields (`who_involved`, `when_happened`, `where_happened`, `why_how_happened`) are optional.
+  - `relief_requested` (string, nullable)
   - `case_type_suggestion` (string, nullable)
   - `consent` (accepted, required; RA 10173 data privacy consent)
-- **Behavior**: Persists record into `complaint_intakes` in status `pending`. Does NOT create a case or any `parties` records.
+- **Behavior**: Persists a `ComplaintIntake` in `pending` status. Submission alone does not create a `BarangayCase` or party records. The separate legacy docket action is described below.
 - **Response**: Redirects to `/complaint/received`.
 
 #### `GET /complaint/received`
-- **Controller**: `Resident\ComplaintController@received` (Planned)
-- **Status**: Planned ([DECIDED, D4])
+- **Controller**: `ComplaintController@received`
+- **Status**: Built baseline
 - **Description**: Displays acknowledgement screen only: *"Your complaint request has been received. Please visit the Barangay Calarian Hall to sign and complete filing."* Strictly reveals NO case status, NO respondent information, and NO dispute tracking.
 
-### 14.2 Staff Pending Intakes Review (`routes/cases.php`, Planned)
+### 14.2 Staff Pending Intakes Review (`routes/cases.php`, Legacy Baseline)
 
-#### `GET /admin/cases/intakes`
-- **Controller**: `Admin\CaseIntakeController@index` (Planned)
+#### `GET /admin/cases?tab=pending_intake`
+- **Controller**: `Admin\CaseController@index`
+- **Status**: Built baseline; tab is part of the docket page, not a separate intake index endpoint.
 - **Permission**: `cases.view`
-- **Description**: Renders the "Pending intake" tab on the Cases Docket. Fixed table layout with columns totaling 100%, mobile card stack below 768px.
+- **Description**: Renders the Cases Docket, including its pending-intake tab.
 
 #### `GET /admin/cases/intakes/{intake}`
-- **Controller**: `Admin\CaseIntakeController@show` (Planned)
+- **Controller**: `Admin\CaseIntakeController@show`
+- **Status**: Built baseline
 - **Permission**: `cases.view`
 - **Description**: Displays complete details of the resident complaint intake, showing complainant details, respondent free-text details, 5Ws, rights violated, relief requested, and duplicate warnings.
 
 #### `POST /admin/cases/intakes/{intake}/docket`
-- **Controller**: `Admin\CaseIntakeController@docket` (Planned)
-- **Permission**: `cases.create`
-- **Description**: Executes the "Docket this" action. Opens the existing WS3 intake form prefilled with the intake data. Upon staff confirmation, creates the case in status `filed`, confirms parties, logs the blotter entry reference (two numbers, one record), and transitions intake to `docketed`.
+- **Controller**: `Admin\CaseIntakeController@docket`
+- **Status**: Built legacy baseline; gated by `TR5.1 [AUDIT FIRST]` for target workflow changes.
+- **Permission**: `cases.edit`
+- **Description**: Creates a `BarangayCase` in `filed` status and party records from the intake, updates the intake to `docketed`, and logs the action. This legacy operation does not establish the Master Specification's separate Blotter Entry, Complaint, and Barangay Case model or its required complaint-acceptance handoff.
 
 #### `POST /admin/cases/intakes/{intake}/reject`
-- **Controller**: `Admin\CaseIntakeController@reject` (Planned)
+- **Controller**: `Admin\CaseIntakeController@reject`
+- **Status**: Built baseline
 - **Permission**: `cases.edit`
 - **Payload**:
-  - `outcome_reason` (string, required): Standard reason code.
+  - `outcome_reason` (string, required, max 50 characters).
   - `explanation_note` (string, required): Written justification.
-- **Description**: Marks the intake as `redirected` or `rejected`.
+- **Description**: Marks the intake `rejected` and records the reason and reviewing user.
 
-### 14.3 Case Procedures & Printables (`routes/case_actions.php`, Planned)
+### 14.3 Case Procedures & Printables (`routes/cases.php` and `routes/case_actions.php`, Legacy Baseline)
 
 #### `POST /admin/cases/{case}/first-meeting`
-- **Controller**: `Admin\CaseActionController@recordFirstMeeting` (Planned)
+- **Controller**: `Admin\CaseController@updateFirstMeeting`
+- **Status**: Built baseline
 - **Permission**: `cases.edit`
 - **Payload**: `first_meeting_on` (date, required)
-- **Description**: Records the first meeting before the Punong Barangay to start the 15-working-day mediation clock ([PROPOSED, P2]).
+- **Description**: Records the first meeting date. This route description does not confirm the legal applicability of a statutory deadline.
 
 #### `POST /admin/cases/{case}/eligibility`
-- **Controller**: `Admin\CaseActionController@updateEligibility` (Planned)
+- **Controller**: `Admin\CaseController@updateEligibility`
+- **Status**: Built baseline
 - **Permission**: `cases.edit`
-- **Payload**: `checklist` (array of booleans: `parties_same_barangay`, `kp_matter`, `non_confidential`, `residency_verified`)
-- **Description**: Saves the staff pre-summons eligibility screening checklist ([PROPOSED, P1]).
+- **Payload**: `kp_eligibility` object containing `same_barangay`, `kp_matter`, `non_confidential`, and `residency_verified`.
+- **Description**: Saves the case eligibility checklist. Procedural/legal rules remain subject to barangay confirmation.
 
-#### `POST /admin/cases/{case}/upload-scan`
-- **Controller**: `Admin\CaseActionController@uploadScan` (Planned)
-- **Permission**: `cases.edit`
-- **Payload**: `signed_document` (file, PDF/image, max 10MB)
-- **Description**: Uploads a scanned copy of the signed blotter or complaint sheet to private storage disk.
+The previously proposed `POST /admin/cases/{case}/upload-scan` route is not listed among the currently registered routes; do not treat it as available.
 
-#### Printables Endpoints
-All printable endpoints resolve signatories dynamically via `SignatoryResolver::forDocument()` and display `<x-ui.draft-watermark>`:
-- `GET /admin/cases/{case}/print/blotter`: Printable blotter extract (Secretary prepares, PB certifies).
-- `GET /admin/cases/{case}/print/complaint`: Printable formal complaint form (Complainant signs, PB acknowledges).
-- `GET /admin/cases/{case}/summons/{summons}/print`: Printable summons notice (PB signed).
-- `GET /admin/cases/{case}/hearings/{hearing}/notice`: Printable conciliation notice of hearing (Pangkat Chairman signed).
-- `GET /admin/cases/{case}/print/settlement`: Printable amicable settlement agreement (Parties + PB / Pangkat Chair).
-- `GET /admin/cases/{case}/print/cfa`: Printable Certification to File Action (Pangkat Chairman signed per C3).
+#### Registered Printable Routes
+- `GET /admin/cases/{case}/printables/blotter-extract`
+- `GET /admin/cases/{case}/printables/complaint`
+- `GET /admin/cases/{case}/printables/summons/{summons?}`
+- `GET /admin/cases/{case}/printables/conciliation-notice/{hearing?}`
+- `GET /admin/cases/{case}/printables/settlement`
+- `GET /admin/cases/{case}/printables/cfa`
+
+These are existing legacy endpoints and are subject to the `TR5.1 [AUDIT FIRST]` reconciliation. Their existence does not approve statutory procedures or mean TR5 is complete.
 
 > [!NOTE]
 > **Permission Slugs**: Currently **22 permission slugs** are seeded in `RequiredDataSeeder.php` (including `reports.assign` added in `TR4.2`). Any formal-record permission adjustments for separating Blotter, Complaint, and Barangay Case are subject to `TR5.1 [AUDIT FIRST]` and `TR6.2`.

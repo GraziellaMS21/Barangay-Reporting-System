@@ -5,9 +5,17 @@
 
 @section('content')
 @php
-  // Combined KPI count for "Needs attention" (Overdue + High/Critical)
-  $needsAttentionCount = ($counts['overdue'] ?? 0) + ($counts['high_or_critical'] ?? 0);
+  $needsAttentionCount = $counts['needs_attention'];
   $userName = auth()->user()?->name ?? 'Official';
+  $statusFilter = $dashboardFilters['status'] ?? 'all';
+  $submissionQueueFilters = $dashboardQueueFilters;
+  unset($submissionQueueFilters['status']);
+  $canOpenReviewQueue = in_array($statusFilter, ['all', 'submitted', 'under_review'], true);
+  $canOpenInProgressQueue = $statusFilter === 'all' || $statusFilter === 'in_progress';
+  $canOpenAwaitingResidentQueue = in_array($statusFilter, ['all', 'needs_info', 'awaiting_confirmation'], true);
+  $canOpenReferredQueue = $statusFilter === 'all' || $statusFilter === 'referred';
+  $canOpenReopenedQueue = $statusFilter === 'all' || $statusFilter === 'reopened';
+  $canOpenResolvedQueue = $statusFilter === 'all' || $statusFilter === 'resolved';
 @endphp
 
 {{-- Slim Page Header: "Good day, {name}" on left, quick actions on right --}}
@@ -17,20 +25,125 @@
     <p class="text-sm text-slate-500 mt-0.5">{{ now()->format('l, F j, Y') }}</p>
   </div>
   <div class="flex items-center gap-2.5 flex-wrap">
-    <a href="{{ route('admin.reports.index') }}" class="dashboard-action-btn dashboard-action-primary">
-      <i class="fa-solid fa-inbox" aria-hidden="true"></i>
-      <span>Report queue</span>
-    </a>
-    <a href="{{ route('admin.reports.index', ['my_cases' => 1]) }}" class="dashboard-action-btn">
-      <i class="fa-solid fa-user-check" aria-hidden="true"></i>
-      <span>My cases</span>
-    </a>
-    <a href="{{ route('admin.map') }}" class="dashboard-action-btn">
-      <i class="fa-solid fa-map-location-dot" aria-hidden="true"></i>
-      <span>Staff map</span>
-    </a>
+    @if($canViewReports)
+      <a href="{{ route('admin.reports.index') }}" class="dashboard-action-btn dashboard-action-primary">
+        <i class="fa-solid fa-inbox" aria-hidden="true"></i>
+        <span>Report queue</span>
+      </a>
+      <a href="{{ route('admin.reports.index', ['my_cases' => 1]) }}" class="dashboard-action-btn">
+        <i class="fa-solid fa-user-check" aria-hidden="true"></i>
+        <span>My cases</span>
+      </a>
+      <a href="{{ route('admin.map') }}" class="dashboard-action-btn">
+        <i class="fa-solid fa-map-location-dot" aria-hidden="true"></i>
+        <span>Staff map</span>
+      </a>
+    @endif
   </div>
 </div>
+
+<section class="card rounded-2xl bg-white p-4 sm:p-5 shadow-sm border border-slate-100 mb-6" aria-label="Dashboard report filters">
+  <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 mb-4">
+    <div>
+      <h2 class="text-sm font-bold text-slate-900 m-0">Report filters</h2>
+      <p class="text-xs text-slate-500 mt-1 mb-0">These filters apply to report cards and charts. Dates use the submitted date; status is each concern's current status.</p>
+    </div>
+    <span class="text-xs text-slate-500 whitespace-nowrap">Snapshot as of {{ $asOf->format('M d, Y g:i A') }} ({{ config('app.timezone') }})</span>
+  </div>
+
+  <form method="GET" action="{{ route('admin.dashboard') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+    @if($errors->any())
+      <div class="sm:col-span-2 lg:col-span-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
+        <p class="font-semibold mb-1">Some report filters were not applied:</p>
+        <ul class="list-disc pl-5 mb-0">
+          @foreach($errors->all() as $error)
+            <li>{{ $error }}</li>
+          @endforeach
+        </ul>
+      </div>
+    @endif
+    <div>
+      <label for="dashboard-date-from" class="block text-xs font-semibold text-slate-700 mb-1">Submitted from</label>
+      <input id="dashboard-date-from" type="date" name="date_from" value="{{ old('date_from', $dashboardFilters['date_from'] ?? '') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:ring-2 focus:ring-blue-600 focus:border-blue-600">
+      @error('date_from')
+        <p class="text-xs text-red-700 mt-1" role="alert">{{ $message }}</p>
+      @enderror
+    </div>
+    <div>
+      <label for="dashboard-date-to" class="block text-xs font-semibold text-slate-700 mb-1">Submitted to</label>
+      <input id="dashboard-date-to" type="date" name="date_to" value="{{ old('date_to', $dashboardFilters['date_to'] ?? '') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:ring-2 focus:ring-blue-600 focus:border-blue-600">
+      @error('date_to')
+        <p class="text-xs text-red-700 mt-1" role="alert">{{ $message }}</p>
+      @enderror
+    </div>
+    <div>
+      <label for="dashboard-status" class="block text-xs font-semibold text-slate-700 mb-1">Current status</label>
+      <select id="dashboard-status" name="status" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:ring-2 focus:ring-blue-600 focus:border-blue-600">
+        <option value="all">All statuses</option>
+        @foreach(\App\Models\Report::STATUSES as $statusValue => $statusLabel)
+          <option value="{{ $statusValue }}" @selected(($dashboardFilters['status'] ?? 'all') === $statusValue)>{{ $statusLabel }}</option>
+        @endforeach
+      </select>
+    </div>
+    <div>
+      <label for="dashboard-category" class="block text-xs font-semibold text-slate-700 mb-1">Current category</label>
+      <select id="dashboard-category" name="current_category_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:ring-2 focus:ring-blue-600 focus:border-blue-600">
+        <option value="">All categories</option>
+        <option value="unclassified" @selected(($dashboardFilters['current_category_id'] ?? '') === 'unclassified')>Unclassified</option>
+        @foreach($filterCategories as $category)
+          <option value="{{ $category->id }}" @selected((string) ($dashboardFilters['current_category_id'] ?? '') === (string) $category->id)>{{ $category->name }}</option>
+        @endforeach
+      </select>
+    </div>
+    <div>
+      <label for="dashboard-purok" class="block text-xs font-semibold text-slate-700 mb-1">Purok</label>
+      <select id="dashboard-purok" name="purok_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:ring-2 focus:ring-blue-600 focus:border-blue-600">
+        <option value="">All Puroks</option>
+        <option value="unassigned" @selected(($dashboardFilters['purok_id'] ?? '') === 'unassigned')>Unassigned</option>
+        @foreach($filterPuroks as $purok)
+          <option value="{{ $purok->id }}" @selected((string) ($dashboardFilters['purok_id'] ?? '') === (string) $purok->id)>{{ $purok->name }}</option>
+        @endforeach
+      </select>
+    </div>
+    <div>
+      <label for="dashboard-office" class="block text-xs font-semibold text-slate-700 mb-1">Office</label>
+      <select id="dashboard-office" name="office_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:ring-2 focus:ring-blue-600 focus:border-blue-600">
+        <option value="">All offices</option>
+        <option value="unassigned" @selected(($dashboardFilters['office_id'] ?? '') === 'unassigned')>Unassigned</option>
+        @foreach($filterOffices as $office)
+          <option value="{{ $office->id }}" @selected((string) ($dashboardFilters['office_id'] ?? '') === (string) $office->id)>{{ $office->name }}</option>
+        @endforeach
+      </select>
+    </div>
+    @if($canViewReports)
+      <div>
+        <label for="dashboard-assignee" class="block text-xs font-semibold text-slate-700 mb-1">Assignee</label>
+        <select id="dashboard-assignee" name="assigned_to" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:ring-2 focus:ring-blue-600 focus:border-blue-600">
+          <option value="">All assignees</option>
+          <option value="unassigned" @selected(($dashboardFilters['assigned_to'] ?? '') === 'unassigned')>Unassigned</option>
+          @foreach($filterAssignees as $assignee)
+            <option value="{{ $assignee->id }}" @selected((string) ($dashboardFilters['assigned_to'] ?? '') === (string) $assignee->id)>{{ $assignee->name }}</option>
+          @endforeach
+        </select>
+      </div>
+    @endif
+    <div>
+      <label for="dashboard-emergency" class="block text-xs font-semibold text-slate-700 mb-1">Emergency</label>
+      <select id="dashboard-emergency" name="emergency" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:ring-2 focus:ring-blue-600 focus:border-blue-600">
+        <option value="all" @selected(($dashboardFilters['emergency'] ?? 'all') === 'all')>All concerns</option>
+        <option value="1" @selected(($dashboardFilters['emergency'] ?? 'all') === '1')>Emergency only</option>
+        <option value="0" @selected(($dashboardFilters['emergency'] ?? 'all') === '0')>Non-emergency only</option>
+      </select>
+    </div>
+    <div class="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center justify-between gap-3 pt-1">
+      <p class="text-xs text-slate-500 m-0">Report totals count concern records by submission date; case and referral panels are separate all-time snapshots. Date/time definitions remain provisional.</p>
+      <div class="flex items-center gap-2">
+        <a href="{{ route('admin.dashboard') }}" class="inline-flex items-center min-h-10 px-3 text-sm font-semibold text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Clear filters</a>
+        <button type="submit" class="inline-flex items-center min-h-10 px-4 text-sm font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Apply filters</button>
+      </div>
+    </div>
+  </form>
+</section>
 
 {{-- Emergency Alert Banner --}}
 @if($counts['emergency'] > 0)
@@ -44,9 +157,11 @@
         <span class="text-xs text-red-700">This system is not monitored in real time. Verify flagged emergency reports immediately.</span>
       </div>
     </div>
-    <a href="{{ route('admin.reports.index', ['emergency' => '1']) }}" class="emergency-alert-cta whitespace-nowrap px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-xl transition-colors inline-flex items-center gap-2 self-start md:self-auto">
-      Review emergency reports <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-    </a>
+    @if($canViewReports)
+      <a href="{{ route('admin.reports.index', array_merge($dashboardQueueFilters, ['emergency' => '1'])) }}" class="emergency-alert-cta whitespace-nowrap px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-xl transition-colors inline-flex items-center gap-2 self-start md:self-auto">
+        Review emergency reports <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+      </a>
+    @endif
   </div>
 @endif
 
@@ -58,7 +173,7 @@
       <i class="fa-solid fa-scale-balanced text-blue-600"></i>
       <span>Katarungang Pambarangay & Blotter Docket</span>
     </h3>
-    <span class="text-xs text-slate-400">Statutory 15 working days tracking</span>
+    <span class="text-xs text-slate-400">Provisional all-time snapshot · visible cases only</span>
   </div>
   <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
     <x-ui.kpi-card title="Open Cases" :value="$caseMetrics['open_cases']" color="blue" icon="fa-solid fa-folder-open" />
@@ -75,8 +190,12 @@
 <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 mb-6" aria-label="Operational metrics">
   
   {{-- Card 1: Needs attention (Merged Overdue + High/Critical) --}}
-  <a href="{{ route('admin.reports.index', ($counts['overdue'] > 0 ? ['overdue' => '1'] : ['urgency' => 'High'])) }}"
-     class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
+  @if($canViewReports)
+    <a href="{{ route('admin.reports.index', array_merge($dashboardQueueFilters, ['attention' => '1'])) }}"
+       class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
+  @else
+    <div class="card rounded-2xl bg-white p-6 shadow-sm border border-slate-100 flex items-center justify-between min-h-[110px]">
+  @endif
     <div class="flex flex-col justify-center min-w-0 pr-3">
       <span class="text-xs font-medium text-slate-500 whitespace-nowrap">Needs attention</span>
       <div class="text-3xl font-bold tracking-tight text-red-600 mt-1">
@@ -89,11 +208,91 @@
     <div class="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 bg-red-50 text-red-600 group-hover:scale-105 transition-transform" aria-hidden="true">
       <i class="fa-solid fa-triangle-exclamation text-lg"></i>
     </div>
-  </a>
+  @if($canViewReports)</a>@else</div>@endif
+
+  {{-- Intake volume ignores the current-status filter by definition. --}}
+  @if($canViewReports)
+    <a href="{{ route('admin.reports.index', $submissionQueueFilters) }}" class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
+  @else
+    <div class="card rounded-2xl bg-white p-6 shadow-sm border border-slate-100 flex items-center justify-between min-h-[110px]">
+  @endif
+    <div class="flex flex-col justify-center min-w-0 pr-3">
+      <span class="text-xs font-medium text-slate-500">Submitted</span>
+      <div class="text-3xl font-bold tracking-tight text-slate-800 mt-1">{{ $counts['submitted'] }}</div>
+      <span class="text-xs text-slate-400 mt-1">All current statuses in selected date range</span>
+    </div>
+    <div class="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 bg-slate-100 text-slate-600" aria-hidden="true">
+      <i class="fa-solid fa-inbox text-lg"></i>
+    </div>
+  @if($canViewReports)</a>@else</div>@endif
+
+  @if($canViewReports && $canOpenReviewQueue)
+    <a href="{{ route('admin.reports.index', array_merge($dashboardQueueFilters, ['awaiting_review' => '1'])) }}" class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
+  @else
+    <div class="card rounded-2xl bg-white p-6 shadow-sm border border-slate-100 flex items-center justify-between min-h-[110px]">
+  @endif
+    <div class="flex flex-col justify-center min-w-0 pr-3">
+      <span class="text-xs font-medium text-slate-500">Awaiting review</span>
+      <div class="text-3xl font-bold tracking-tight text-amber-700 mt-1">{{ $counts['awaiting_review'] }}</div>
+      <span class="text-xs text-slate-400 mt-1">Submitted or under review</span>
+    </div>
+    <div class="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 bg-amber-50 text-amber-700" aria-hidden="true">
+      <i class="fa-solid fa-magnifying-glass text-lg"></i>
+    </div>
+  @if($canViewReports && $canOpenReviewQueue)</a>@else</div>@endif
+
+  @if($canViewReports)
+    <a href="{{ route('admin.reports.index', array_merge($dashboardQueueFilters, ['overdue' => '1'])) }}" class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
+  @else
+    <div class="card rounded-2xl bg-white p-6 shadow-sm border border-slate-100 flex items-center justify-between min-h-[110px]">
+  @endif
+    <div class="flex flex-col justify-center min-w-0 pr-3">
+      <span class="text-xs font-medium text-slate-500">Overdue</span>
+      <div class="text-3xl font-bold tracking-tight text-red-600 mt-1">{{ $counts['overdue'] }}</div>
+      <span class="text-xs text-slate-400 mt-1">Open concerns past due date</span>
+    </div>
+    <div class="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 bg-red-50 text-red-600" aria-hidden="true">
+      <i class="fa-solid fa-calendar-xmark text-lg"></i>
+    </div>
+  @if($canViewReports)</a>@else</div>@endif
+
+  @if($canViewReports && $canOpenReferredQueue)
+    <a href="{{ route('admin.reports.index', array_merge($dashboardQueueFilters, ['status' => 'referred'])) }}" class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
+  @else
+    <div class="card rounded-2xl bg-white p-6 shadow-sm border border-slate-100 flex items-center justify-between min-h-[110px]">
+  @endif
+    <div class="flex flex-col justify-center min-w-0 pr-3">
+      <span class="text-xs font-medium text-slate-500">Referred concerns</span>
+      <div class="text-3xl font-bold tracking-tight text-slate-700 mt-1">{{ $counts['referred'] }}</div>
+      <span class="text-xs text-slate-400 mt-1">Concern records; referral records are separate</span>
+    </div>
+    <div class="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 bg-slate-100 text-slate-600" aria-hidden="true">
+      <i class="fa-solid fa-share-nodes text-lg"></i>
+    </div>
+  @if($canViewReports && $canOpenReferredQueue)</a>@else</div>@endif
+
+  @if($canViewReports && $canOpenReopenedQueue)
+    <a href="{{ route('admin.reports.index', array_merge($dashboardQueueFilters, ['status' => 'reopened'])) }}" class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
+  @else
+    <div class="card rounded-2xl bg-white p-6 shadow-sm border border-slate-100 flex items-center justify-between min-h-[110px]">
+  @endif
+    <div class="flex flex-col justify-center min-w-0 pr-3">
+      <span class="text-xs font-medium text-slate-500">Reopened</span>
+      <div class="text-3xl font-bold tracking-tight text-red-600 mt-1">{{ $counts['reopened'] }}</div>
+      <span class="text-xs text-slate-400 mt-1">Current concern status</span>
+    </div>
+    <div class="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 bg-red-50 text-red-600" aria-hidden="true">
+      <i class="fa-solid fa-arrow-rotate-left text-lg"></i>
+    </div>
+  @if($canViewReports && $canOpenReopenedQueue)</a>@else</div>@endif
 
   {{-- Card 2: In progress --}}
-  <a href="{{ route('admin.reports.index', ['status' => 'in_progress']) }}"
-     class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
+  @if($canViewReports && $canOpenInProgressQueue)
+    <a href="{{ route('admin.reports.index', array_merge($dashboardQueueFilters, ['status' => 'in_progress'])) }}"
+       class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
+  @else
+    <div class="card rounded-2xl bg-white p-6 shadow-sm border border-slate-100 flex items-center justify-between min-h-[110px]">
+  @endif
     <div class="flex flex-col justify-center min-w-0 pr-3">
       <span class="text-xs font-medium text-slate-500 whitespace-nowrap">In progress</span>
       <div class="text-3xl font-bold tracking-tight text-blue-600 mt-1">
@@ -103,11 +302,15 @@
     <div class="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 bg-blue-50 text-blue-600 group-hover:scale-105 transition-transform" aria-hidden="true">
       <i class="fa-solid fa-screwdriver-wrench text-lg"></i>
     </div>
-  </a>
+  @if($canViewReports)</a>@else</div>@endif
 
   {{-- Card 3: Awaiting resident --}}
-  <a href="{{ route('admin.reports.index', ['status' => 'needs_info']) }}"
-     class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
+  @if($canViewReports && $canOpenAwaitingResidentQueue)
+    <a href="{{ route('admin.reports.index', array_merge($dashboardQueueFilters, ['awaiting_resident' => '1'])) }}"
+       class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
+  @else
+    <div class="card rounded-2xl bg-white p-6 shadow-sm border border-slate-100 flex items-center justify-between min-h-[110px]">
+  @endif
     <div class="flex flex-col justify-center min-w-0 pr-3">
       <span class="text-xs font-medium text-slate-500 whitespace-nowrap">Awaiting resident</span>
       <div class="text-3xl font-bold tracking-tight text-slate-700 mt-1">
@@ -117,11 +320,15 @@
     <div class="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 bg-slate-100 text-slate-600 group-hover:scale-105 transition-transform" aria-hidden="true">
       <i class="fa-solid fa-user-clock text-lg"></i>
     </div>
-  </a>
+  @if($canViewReports)</a>@else</div>@endif
 
   {{-- Card 4: Resolved --}}
-  <a href="{{ route('admin.reports.index', ['status' => 'resolved']) }}"
-     class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
+  @if($canViewReports && $canOpenResolvedQueue)
+    <a href="{{ route('admin.reports.index', array_merge($dashboardQueueFilters, ['status' => 'resolved'])) }}"
+       class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
+  @else
+    <div class="card rounded-2xl bg-white p-6 shadow-sm border border-slate-100 flex items-center justify-between min-h-[110px]">
+  @endif
     <div class="flex flex-col justify-center min-w-0 pr-3">
       <span class="text-xs font-medium text-slate-500 whitespace-nowrap">Resolved</span>
       <div class="text-3xl font-bold tracking-tight text-emerald-600 mt-1">
@@ -136,7 +343,7 @@
     <div class="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 bg-emerald-50 text-emerald-600 group-hover:scale-105 transition-transform" aria-hidden="true">
       <i class="fa-solid fa-circle-check text-lg"></i>
     </div>
-  </a>
+  @if($canViewReports)</a>@else</div>@endif
 
 </section>
 
@@ -144,6 +351,7 @@
 <div class="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-6 items-start">
 
   {{-- Left (2 columns): "Needs attention" Table Card --}}
+  @if($canViewReports)
   <div class="xl:col-span-2">
     <section class="card rounded-2xl bg-white p-6 shadow-sm border border-slate-100">
       <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-100 flex-wrap gap-2">
@@ -157,7 +365,7 @@
           </div>
         </div>
         <div class="flex items-center gap-2">
-          <a href="{{ route('admin.reports.index') }}" class="text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors inline-flex items-center gap-1">
+          <a href="{{ route('admin.reports.index', array_merge($dashboardQueueFilters, ['attention' => '1'])) }}" class="text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors inline-flex items-center gap-1">
             View all <i class="fa-solid fa-arrow-right text-[10px]" aria-hidden="true"></i>
           </a>
           <button type="button" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-50 transition-colors" aria-label="Card options">
@@ -248,6 +456,14 @@
       </div>
     </section>
   </div>
+  @else
+    <div class="xl:col-span-2">
+      <section class="card rounded-2xl bg-white p-6 shadow-sm border border-slate-100" aria-label="Report record access">
+        <h2 class="text-base font-bold text-slate-900 m-0">Needs attention</h2>
+        <p class="text-sm text-slate-600 mt-2 mb-0">Dashboard access shows aggregate report metrics only. Report-level access is required to view individual concerns.</p>
+      </section>
+    </div>
+  @endif
 
   {{-- Right (1 column): Compact Gemini Insights Card --}}
   <div class="xl:col-span-1">
@@ -291,13 +507,17 @@
       {{-- Show Pending duplicates only if > 0 --}}
       @if($pendingDuplicateCount > 0)
         <div class="mt-4 pt-3 border-t border-slate-100">
-          <a href="{{ route('admin.reports.index') }}" class="flex items-center justify-between p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium hover:bg-amber-100 transition-colors">
+          @if($canViewReports)
+            <a href="{{ route('admin.reports.index') }}" class="flex items-center justify-between p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium hover:bg-amber-100 transition-colors">
+          @else
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium">
+          @endif
             <span class="flex items-center gap-2">
               <i class="fa-solid fa-copy text-amber-600" aria-hidden="true"></i>
               <span>Pending duplicates</span>
             </span>
             <strong class="px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 text-xs">{{ $pendingDuplicateCount }}</strong>
-          </a>
+          @if($canViewReports)</a>@else</div>@endif
         </div>
       @endif
     </section>
@@ -305,6 +525,7 @@
 
 </div>
 
+@if($canManageReferrals)
 {{-- 3. Referrals Needing Attention Table (Full Width) --}}
 <section class="card rounded-2xl bg-white p-6 shadow-sm border border-slate-100 mb-6" aria-labelledby="referrals-attention-heading">
   <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-100 flex-wrap gap-2">
@@ -314,7 +535,7 @@
       </div>
       <div>
         <h2 id="referrals-attention-heading" class="text-base font-bold text-slate-900 m-0">Referrals needing attention</h2>
-        <p class="text-xs text-slate-500 m-0">External agency referrals awaiting dispatch or follow-up.</p>
+        <p class="text-xs text-slate-500 m-0">All-time referral records awaiting dispatch or follow-up; independent of report filters.</p>
       </div>
     </div>
     <div class="flex items-center gap-2">
@@ -341,19 +562,20 @@
       <tbody class="divide-y divide-slate-100">
         @forelse($pendingReferrals as $referral)
           @php($referralOverdue = $referral->isOverdue())
-          @php($referralUrl = $referral->report_id ? route('admin.reports.show', $referral->report_id) : ($referral->case_id ? route('admin.cases.show', $referral->case_id) : '#'))
+          @php($referralLabel = $referral->reference_no ?? ($canViewReports ? $referral->report?->tracking_code : null) ?? ($canViewCases ? $referral->case?->case_number : null) ?? 'Referral')
+          @php($referralUrl = $referral->report_id && $canViewReports ? route('admin.reports.show', $referral->report_id) : ($referral->case_id && $canViewCases ? route('admin.cases.show', $referral->case_id) : route('admin.referrals.index')))
           <tr class="hover:bg-slate-50/80 transition-colors cursor-pointer group" tabindex="0" role="link"
-              aria-label="Open referral {{ $referral->reference_no ?? $referral->report?->tracking_code ?? $referral->case?->case_number }}"
+              aria-label="Open referral {{ $referralLabel }}"
               onclick="window.location='{{ $referralUrl }}'"
               onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.location='{{ $referralUrl }}';}">
             <td data-label="REF no." class="py-3 px-3.5">
               <div class="font-mono font-bold text-xs text-blue-700">{{ $referral->reference_no ?? 'Not assigned' }}</div>
-              @if($referral->report?->tracking_code)
+              @if($canViewReports && $referral->report?->tracking_code)
                 <div class="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
                   <i class="fa-solid fa-ticket text-[10px]" aria-hidden="true"></i>
                   <span>{{ $referral->report->tracking_code }}</span>
                 </div>
-              @elseif($referral->case?->case_number)
+              @elseif($canViewCases && $referral->case?->case_number)
                 <div class="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
                   <i class="fa-solid fa-scale-balanced text-[10px]" aria-hidden="true"></i>
                   <span>{{ $referral->case->case_number }}</span>
@@ -413,6 +635,7 @@
     </table>
   </div>
 </section>
+@endif
 
 {{-- 4. Analytics Section (2-Column Row) --}}
 <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6" aria-label="Report analytics">
@@ -430,9 +653,11 @@
       </button>
     </div>
     @if(array_sum($categoryChart['counts']) > 0)
-      <div class="chart-canvas-wrap h-64 w-full relative" data-report-chart="{{ json_encode($categoryChart, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG) }}" data-chart-type="horizontal-bar">
+      <div class="chart-canvas-wrap h-64 w-full relative" data-report-chart="{{ json_encode($categoryChart, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG) }}" data-chart-type="horizontal-bar"
+        @if($canViewReports) data-report-queue-url="{{ route('admin.reports.index') }}" data-dashboard-filters="{{ json_encode($dashboardQueueFilters, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG) }}" @endif>
         <canvas role="img" aria-label="Reports by category"></canvas>
       </div>
+      @include('admin.partials.dashboard-chart-data-table', ['chart' => $categoryChart, 'canViewReports' => $canViewReports, 'dashboardQueueFilters' => $dashboardQueueFilters])
     @else
       <div class="py-12 text-center text-slate-400">
         <p class="chart-empty-state text-xs">No reports yet.</p>
@@ -440,25 +665,27 @@
     @endif
   </section>
 
-  {{-- Chart 2: Reports per week (line trend) --}}
-  @php($weeklyChart = $chartData['weekly'])
+  {{-- Chart 2: Submission trend (line chart) --}}
+  @php($trendChart = $chartData['trend'])
   <section class="card rounded-2xl bg-white p-6 shadow-sm border border-slate-100 flex flex-col justify-between">
     <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
       <div>
-        <h2 class="text-base font-bold text-slate-900 m-0">Reports per week</h2>
-        <p class="text-xs text-slate-500 m-0">8-week submission trend across the barangay.</p>
+        <h2 class="text-base font-bold text-slate-900 m-0">Submission trend by {{ $trendChart['unit'] }}</h2>
+        <p class="text-xs text-slate-500 m-0">Submissions in the selected range; calendar weeks are used for shorter ranges and months for ranges over six months.</p>
       </div>
       <button type="button" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-50 transition-colors" aria-label="Weekly chart options">
         <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
       </button>
     </div>
-    @if(array_sum($weeklyChart['counts']) > 0)
-      <div class="chart-canvas-wrap h-64 w-full relative" data-report-chart="{{ json_encode($weeklyChart, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG) }}" data-chart-type="line">
-        <canvas role="img" aria-label="Reports per week"></canvas>
+    @if(array_sum($trendChart['counts']) > 0)
+      <div class="chart-canvas-wrap h-64 w-full relative" data-report-chart="{{ json_encode($trendChart, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG) }}" data-chart-type="line"
+        @if($canViewReports) data-report-queue-url="{{ route('admin.reports.index') }}" data-dashboard-filters="{{ json_encode($dashboardQueueFilters, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG) }}" @endif>
+        <canvas role="img" aria-label="Submission trend by {{ $trendChart['unit'] }}"></canvas>
       </div>
+      @include('admin.partials.dashboard-chart-data-table', ['chart' => $trendChart, 'canViewReports' => $canViewReports, 'dashboardQueueFilters' => $dashboardQueueFilters])
     @else
       <div class="py-12 text-center text-slate-400">
-        <p class="chart-empty-state text-xs">No reports yet.</p>
+        <p class="chart-empty-state text-xs">No reports match this range.</p>
       </div>
     @endif
   </section>
@@ -489,9 +716,11 @@
       <div class="p-4 rounded-xl bg-slate-50/60 border border-slate-100 flex flex-col justify-between">
         <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wider mb-3">{{ $title }}</h3>
         @if(array_sum($chart['counts']) > 0)
-          <div class="chart-canvas-wrap h-52 w-full relative" data-report-chart="{{ json_encode($chart, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG) }}" data-chart-type="{{ $type }}">
+          <div class="chart-canvas-wrap h-52 w-full relative" data-report-chart="{{ json_encode($chart, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG) }}" data-chart-type="{{ $type }}"
+            @if($canViewReports) data-report-queue-url="{{ route('admin.reports.index') }}" data-dashboard-filters="{{ json_encode($dashboardQueueFilters, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG) }}" @endif>
             <canvas role="img" aria-label="{{ $title }}"></canvas>
           </div>
+          @include('admin.partials.dashboard-chart-data-table', ['chart' => $chart, 'canViewReports' => $canViewReports, 'dashboardQueueFilters' => $dashboardQueueFilters])
         @else
           <div class="py-10 text-center text-slate-400">
             <p class="chart-empty-state text-xs">No reports yet.</p>

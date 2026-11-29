@@ -75,11 +75,14 @@
     @endif
 
     <h2 style="text-align: center; font-size: 13pt; margin: 0 0 4px; text-transform: uppercase;">{{ $template->title }}</h2>
+    <p style="text-align: center; font-size: 8pt; color: #475569; margin: 0 0 6px;">
+        {{ $template->description }} · Record type: {{ $template->source }}
+    </p>
     <p style="text-align: center; font-size: 9pt; color: #475569; margin: 0 0 12px;">
         @foreach($applied_filters as $fLabel => $fVal)
             {{ $fLabel }}: {{ $fVal }} ·
         @endforeach
-        Generated {{ now()->format('M d, Y h:i A') }}
+        Generated {{ $generated_at->format('M d, Y h:i A T') }}
     </p>
 
     <table class="report-table">

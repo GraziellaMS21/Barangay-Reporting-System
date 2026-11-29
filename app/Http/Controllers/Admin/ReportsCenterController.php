@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\CaseType;
 use App\Models\Category;
+use App\Models\ComplaintIntake;
 use App\Models\FiscalYear;
 use App\Models\GeneratedReport;
 use App\Models\Office;
@@ -12,12 +13,15 @@ use App\Models\Position;
 use App\Models\Purok;
 use App\Models\Referral;
 use App\Models\Report;
+use App\Models\User;
 use App\Services\FiscalYearContext;
 use App\Services\Reporting\ReportGeneratorService;
 use App\Support\CaseStatus;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer as XlsxWriter;
@@ -46,20 +50,7 @@ class ReportsCenterController extends Controller
 
     public function show(Request $request, string $key): View
     {
-        $filters = $request->only([
-            'fiscal_year_id',
-            'compare_fiscal_year_id',
-            'month',
-            'date_from',
-            'date_to',
-            'purok_id',
-            'category_id',
-            'case_type_id',
-            'office_id',
-            'position_id',
-            'status',
-            'service_result',
-        ]);
+        $filters = $this->validatedFilters($request);
 
         $reportData = $this->reportGenerator->build($key, $filters, $request->user());
 
@@ -70,9 +61,21 @@ class ReportsCenterController extends Controller
             'caseTypes' => CaseType::query()->orderBy('sort_order')->orderBy('name')->get(),
             'offices' => Office::query()->orderBy('name')->get(),
             'positions' => Position::query()->orderBy('sort_order')->orderBy('name')->get(),
+            'recordingOfficers' => User::query()
+                ->whereIn('role', ['admin', 'staff'])
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name']),
             'caseStatuses' => CaseStatus::labels(),
             'reportStatuses' => Report::STATUSES,
             'referralStatuses' => Referral::STATUSES,
+            'blotterStatuses' => ['recorded' => 'Recorded', 'amended' => 'Amended', 'archived' => 'Archived'],
+            'complaintStatuses' => ComplaintIntake::query()
+                ->whereNotNull('status')
+                ->distinct()
+                ->orderBy('status')
+                ->pluck('status')
+                ->mapWithKeys(fn (string $status): array => [$status => ucfirst(str_replace('_', ' ', $status))]),
             'serviceResults' => [
                 'pending' => 'Pending',
                 'received' => 'Received',
@@ -85,12 +88,23 @@ class ReportsCenterController extends Controller
                 5 => 'May', 6 => 'June', 7 => 'July', 8 => 'August',
                 9 => 'September', 10 => 'October', 11 => 'November', 12 => 'December',
             ],
+            'dateBases' => [
+                'reported' => 'Date recorded',
+                'incident' => 'Incident date',
+            ],
         ];
 
         $paperSize = (string) setting('reports.paper_size', 'a4');
         $defaultFormat = (string) setting('reports.default_format', 'print');
 
         if ($request->boolean('print')) {
+            abort_unless($request->user()->hasPermission('reports_center.export'), 403);
+
+            $view = view('admin.reports-center.print', [
+                ...$reportData,
+                'paperSize' => $paperSize,
+            ]);
+
             $this->reportGenerator->recordGeneration(
                 $reportData['template'],
                 $filters,
@@ -99,10 +113,7 @@ class ReportsCenterController extends Controller
                 $request->user()
             );
 
-            return view('admin.reports-center.print', [
-                ...$reportData,
-                'paperSize' => $paperSize,
-            ]);
+            return $view;
         }
 
         return view('admin.reports-center.show', [
@@ -116,33 +127,21 @@ class ReportsCenterController extends Controller
 
     public function export(Request $request, string $key): Response|StreamedResponse|BinaryFileResponse
     {
-        $format = strtolower((string) $request->input('format', 'csv'));
-        if (! in_array($format, ['print', 'pdf', 'xlsx', 'excel', 'csv'], true)) {
-            $format = 'csv';
-        }
+        $validated = $request->validate([
+            'format' => ['required', 'string', Rule::in(['print', 'pdf', 'xlsx', 'excel', 'csv'])],
+        ]);
+        $format = strtolower($validated['format']);
         if ($format === 'excel') {
             $format = 'xlsx';
         }
 
-        $filters = $request->only([
-            'fiscal_year_id',
-            'compare_fiscal_year_id',
-            'month',
-            'date_from',
-            'date_to',
-            'purok_id',
-            'category_id',
-            'case_type_id',
-            'office_id',
-            'position_id',
-            'status',
-            'service_result',
-        ]);
+        $filters = $this->validatedFilters($request);
 
         $reportData = $this->reportGenerator->build($key, $filters, $request->user());
         $template = $reportData['template'];
         $paperSize = (string) setting('reports.paper_size', 'a4');
 
+        $response = $this->streamExport($key, $format, $reportData, $paperSize);
         $this->reportGenerator->recordGeneration(
             $template,
             $filters,
@@ -151,7 +150,7 @@ class ReportsCenterController extends Controller
             $request->user()
         );
 
-        return $this->streamExport($key, $format, $reportData, $paperSize);
+        return $response;
     }
 
     public function history(): View
@@ -172,11 +171,17 @@ class ReportsCenterController extends Controller
             $params['fiscal_year_id'] = $generatedReport->fiscal_year_id;
         }
 
-        $format = strtolower($generatedReport->format ?: 'csv');
+        $format = match (strtolower($generatedReport->format ?: 'csv')) {
+            'excel' => 'xlsx',
+            'print', 'pdf', 'xlsx', 'csv' => strtolower($generatedReport->format ?: 'csv'),
+            default => throw new \LogicException('The stored report export format is unsupported.'),
+        };
         $reportData = $this->reportGenerator->build($key, $params, $request->user());
         $paperSize = (string) setting('reports.paper_size', 'a4');
+        $response = $this->streamExport($key, $format, $reportData, $paperSize);
+        $this->reportGenerator->recordDownload($generatedReport, $request->user());
 
-        return $this->streamExport($key, $format, $reportData, $paperSize);
+        return $response;
     }
 
     /**
@@ -192,6 +197,17 @@ class ReportsCenterController extends Controller
         $columns = $reportData['columns'];
         $rows = $reportData['rows'];
         $totals = $reportData['totals'];
+        $generatedAt = $reportData['generated_at'];
+        $filename = 'report-'.Str::slug($key).'-'.$generatedAt->format('Ymd-His');
+        $metadata = [
+            ['Report', $template->title],
+            ['Definition', $template->description],
+            ['Record type', $template->source],
+            ['Generated at', $generatedAt->format('Y-m-d H:i:s T')],
+            ['Applied filters', collect($reportData['applied_filters'] ?? [])
+                ->map(fn (string $value, string $label): string => $label.': '.$value)
+                ->implode('; ') ?: 'None'],
+        ];
 
         if ($format === 'print') {
             $html = view('admin.reports-center.print', [
@@ -199,7 +215,10 @@ class ReportsCenterController extends Controller
                 'paperSize' => $paperSize,
             ])->render();
 
-            return response($html, 200, ['Content-Type' => 'text/html']);
+            return response($html, 200, [
+                'Content-Type' => 'text/html',
+                'Content-Disposition' => 'attachment; filename="'.$filename.'.html"',
+            ]);
         }
 
         if ($format === 'pdf') {
@@ -210,85 +229,91 @@ class ReportsCenterController extends Controller
             };
             $orientation = $template->orientation === 'landscape' ? 'landscape' : 'portrait';
 
-            if (class_exists(Pdf::class)) {
-                $pdf = Pdf::loadView('admin.reports-center.print', [
-                    ...$reportData,
-                    'paperSize' => $paperSize,
-                    'isPdf' => true,
-                ])->setPaper($dompdfPaper, $orientation);
-
-                return $pdf->download("report_{$key}.pdf");
-            }
-
-            $html = view('admin.reports-center.print', [
+            abort_unless(class_exists(Pdf::class), 503, 'PDF export is unavailable.');
+            $pdf = Pdf::loadView('admin.reports-center.print', [
                 ...$reportData,
                 'paperSize' => $paperSize,
                 'isPdf' => true,
-            ])->render();
+            ])->setPaper($dompdfPaper, $orientation);
 
-            return response($html, 200, [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => "attachment; filename=\"report_{$key}.pdf\"",
-            ]);
+            return $pdf->download($filename.'.pdf');
         }
 
         if ($format === 'xlsx') {
-            if (class_exists(XlsxWriter::class)) {
-                $tempPath = tempnam(sys_get_temp_dir(), 'brg_report_').'.xlsx';
+            abort_unless(class_exists(XlsxWriter::class), 503, 'Excel export is unavailable.');
+
+            $tempPath = tempnam(sys_get_temp_dir(), 'brg_report_');
+            if ($tempPath === false) {
+                throw new \RuntimeException('Unable to allocate a temporary file for the Excel export.');
+            }
+
+            try {
                 $writer = new XlsxWriter;
                 $writer->openToFile($tempPath);
-
-                $writer->addRow(Row::fromValues([$template->title]));
-                $writer->addRow(Row::fromValues([
-                    (string) setting('barangay.name', 'Barangay Calarian').' · '.(string) setting('barangay.city', 'Zamboanga City'),
-                ]));
-                $writer->addRow(Row::fromValues(array_column($columns, 'label')));
+                foreach ($metadata as [$label, $value]) {
+                    $writer->addRow(Row::fromValues([
+                        $this->safeSpreadsheetValue($label),
+                        $this->safeSpreadsheetValue($value),
+                    ]));
+                }
+                $writer->addRow(Row::fromValues([]));
+                $writer->addRow(Row::fromValues(array_map(
+                    fn (string $label): string => $this->safeSpreadsheetValue($label),
+                    array_column($columns, 'label')
+                )));
 
                 foreach ($rows as $row) {
                     $line = [];
-                    foreach ($columns as $col) {
-                        $line[] = (string) ($row[$col['key']] ?? '');
+                    foreach ($columns as $column) {
+                        $line[] = $this->safeSpreadsheetValue($row[$column['key']] ?? '');
                     }
                     $writer->addRow(Row::fromValues($line));
                 }
 
-                if (! empty($totals)) {
-                    $totalLine = [];
-                    foreach ($columns as $col) {
-                        $totalLine[] = (string) ($totals[$col['key']] ?? '');
-                    }
-                    $writer->addRow(Row::fromValues($totalLine));
+                if ($totals !== []) {
+                    $writer->addRow(Row::fromValues(array_map(
+                        fn (array $column): string => $this->safeSpreadsheetValue($totals[$column['key']] ?? ''),
+                        $columns
+                    )));
                 }
 
                 $writer->close();
+            } catch (\Throwable $exception) {
+                if (is_file($tempPath)) {
+                    unlink($tempPath);
+                }
 
-                return response()->download($tempPath, "report_{$key}.xlsx", [
-                    'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                ])->deleteFileAfterSend(true);
+                throw $exception;
             }
 
-            $xml = $this->buildSpreadsheetXml($template->title, $columns, $rows, $totals);
-
-            return response($xml, 200, [
+            return response()->download($tempPath, $filename.'.xlsx', [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                'Content-Disposition' => "attachment; filename=\"report_{$key}.xlsx\"",
-            ]);
+            ])->deleteFileAfterSend(true);
         }
 
-        // Default CSV export
         $handle = fopen('php://temp', 'r+');
-        fputcsv($handle, array_column($columns, 'label'));
+        if ($handle === false) {
+            throw new \RuntimeException('Unable to create a temporary stream for the CSV export.');
+        }
+        foreach ($metadata as [$label, $value]) {
+            fputcsv($handle, [$this->safeSpreadsheetValue($label), $this->safeSpreadsheetValue($value)]);
+        }
+        fputcsv($handle, []);
+        fputcsv($handle, array_map(
+            fn (string $label): string => $this->safeSpreadsheetValue($label),
+            array_column($columns, 'label')
+        ));
         foreach ($rows as $row) {
             $line = [];
-            foreach ($columns as $col) {
-                $line[] = (string) ($row[$col['key']] ?? '');
+            foreach ($columns as $column) {
+                $line[] = $this->safeSpreadsheetValue($row[$column['key']] ?? '');
             }
             fputcsv($handle, $line);
         }
-        if (! empty($totals)) {
+        if ($totals !== []) {
             $totalLine = [];
-            foreach ($columns as $col) {
-                $totalLine[] = (string) ($totals[$col['key']] ?? '');
+            foreach ($columns as $column) {
+                $totalLine[] = $this->safeSpreadsheetValue($totals[$column['key']] ?? '');
             }
             fputcsv($handle, $totalLine);
         }
@@ -298,48 +323,52 @@ class ReportsCenterController extends Controller
 
         return response($csvContent, 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => "attachment; filename=\"report_{$key}.csv\"",
+            'Content-Disposition' => 'attachment; filename="'.$filename.'.csv"',
         ]);
     }
 
-    /**
-     * @param  array<int, array<string, string>>  $columns
-     * @param  array<int, array<string, mixed>>  $rows
-     * @param  array<string, mixed>  $totals
-     */
-    protected function buildSpreadsheetXml(string $title, array $columns, array $rows, array $totals): string
+    private function safeSpreadsheetValue(mixed $value): string
     {
-        $esc = fn (string $v): string => htmlspecialchars($v, ENT_XML1 | ENT_QUOTES, 'UTF-8');
-        $out = '<?xml version="1.0" encoding="UTF-8"?>'."\n";
-        $out .= '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">';
-        $out .= '<Worksheet ss:Name="'.$esc(mb_substr($title, 0, 30)).'"><Table>';
+        $string = (string) $value;
 
-        $out .= '<Row>';
-        foreach ($columns as $col) {
-            $out .= '<Cell><Data ss:Type="String">'.$esc((string) $col['label']).'</Data></Cell>';
-        }
-        $out .= '</Row>';
+        return preg_match('/^[\s\x00-\x1F]*[=+\-@]/', $string) === 1
+            ? "'".$string
+            : $string;
+    }
 
-        foreach ($rows as $row) {
-            $out .= '<Row>';
-            foreach ($columns as $col) {
-                $val = (string) ($row[$col['key']] ?? '');
-                $out .= '<Cell><Data ss:Type="String">'.$esc($val).'</Data></Cell>';
-            }
-            $out .= '</Row>';
-        }
+    /**
+     * @return array<string, mixed>
+     */
+    private function validatedFilters(Request $request): array
+    {
+        $fiscalYearIds = FiscalYear::query()->pluck('id')->map(fn (int $id): string => (string) $id)->all();
+        $recordingOfficerIds = User::query()
+            ->whereIn('role', ['admin', 'staff'])
+            ->where('is_active', true)
+            ->pluck('id')
+            ->map(fn (int $id): string => (string) $id)
+            ->all();
 
-        if (! empty($totals)) {
-            $out .= '<Row>';
-            foreach ($columns as $col) {
-                $val = (string) ($totals[$col['key']] ?? '');
-                $out .= '<Cell><Data ss:Type="String">'.$esc($val).'</Data></Cell>';
-            }
-            $out .= '</Row>';
-        }
-
-        $out .= '</Table></Worksheet></Workbook>';
-
-        return $out;
+        return $request->validate([
+            'fiscal_year_id' => ['sometimes', 'nullable', Rule::in(['all', ...$fiscalYearIds])],
+            'compare_fiscal_year_id' => ['sometimes', 'nullable', 'integer', 'exists:fiscal_years,id'],
+            'month' => ['sometimes', 'nullable', 'integer', 'between:1,12'],
+            'date_from' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'date_to' => [
+                'sometimes',
+                'nullable',
+                'date_format:Y-m-d',
+                ...($request->filled('date_from') ? ['after_or_equal:date_from'] : []),
+            ],
+            'date_basis' => ['sometimes', 'nullable', Rule::in(['reported', 'incident'])],
+            'purok_id' => ['sometimes', 'nullable', 'integer', 'exists:puroks,id'],
+            'category_id' => ['sometimes', 'nullable', 'integer', 'exists:categories,id'],
+            'case_type_id' => ['sometimes', 'nullable', 'integer', 'exists:case_types,id'],
+            'office_id' => ['sometimes', 'nullable', 'integer', 'exists:offices,id'],
+            'position_id' => ['sometimes', 'nullable', 'integer', 'exists:positions,id'],
+            'recorded_by' => ['sometimes', 'nullable', Rule::in($recordingOfficerIds)],
+            'status' => ['sometimes', 'nullable', 'string', 'max:50'],
+            'service_result' => ['sometimes', 'nullable', 'string', 'max:50'],
+        ]);
     }
 }

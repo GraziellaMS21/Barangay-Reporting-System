@@ -3,6 +3,8 @@
 Testing standards, CLI commands, test suite organization, and the client demonstration runbook for **Barangay Problem Reporting and Management System**, aligned with [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`2026-11-28`).
 
 > **Environment & Honest Reporting Rule**: PHPUnit uses SQLite `:memory:` (`pdo_sqlite` PHP extension required). Always report actual command execution honestly—never claim tests passed if tests were not executed or if the local CLI environment lacks `pdo_sqlite`.
+>
+> **TR9 evidence boundary:** The dated test-count comment, client demonstration script, and responsive checklist below are not a completed TR9 verification or role-based UAT sign-off. Use [`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) §§ TR9.1–TR9.9 for the required verification scope. This guide does not record TR9 exit approval.
 
 ---
 
@@ -245,3 +247,64 @@ Before submitting pull requests or concluding workstream tasks, every developer 
 ### 5.9 Regression Verification
 - Assert canonical 12-status concern (`reports`) lifecycle remains completely unchanged and functional.
 - Assert concern-to-formal-record handoff (`Flow S6` / `TR5`) preserves decoupled lifecycles and explicit cross-record traceability links without auto-creating formal records or disguising endorsed concerns as ordinary resolved reports *(current `dev` code still uses legacy `convert-to-case` / `converted_to_case`, scheduled for `TR5` reconciliation)*.
+
+## 6. TR8 Reporting and TR9 Verification Evidence
+
+Run the focused automated coverage after changes to the dashboard or Reports Center:
+
+```sh
+php artisan test tests/Feature/DashboardControllerTest.php tests/Feature/ReportQueueTest.php tests/Feature/People/ReportsCenterTest.php --compact
+```
+
+The current focused tests cover dashboard overlap de-duplication and resolution averages; referred-concern workload inclusion, staff office-scoped unassigned counts, and separately grouped open referral follow-ups; distinct blotter/complaint reporting; referral status/outcome and overdue-follow-up aggregation with filter preservation; audit activity date filtering, `audit.view` enforcement, and omission of before/after values from preview and CSV; date-basis filtering; omission of party/narrative details from restricted reports; authorization denials; CSV metadata and CSV/XLSX formula-leading values; CSV/XLSX/print/PDF output; generation history; and download audit events.
+
+| Verification area | Automated evidence | Manual/external acceptance still needed |
+|---|---|---|
+| Dashboard counts and average | `DashboardControllerTest` | Reconcile against approved live/synthetic source totals and accepted metric definitions. |
+| Active workload and staff scope | `ReportQueueTest` verifies referred concerns remain in workload, closed concerns are excluded, staff unassigned counts are limited to their office, and open scheduled referral follow-ups are counted separately by owner (with unassigned follow-ups visible only to administrators). | Confirm final workload/status rules and role scope with the responsible workflow owners; do not interpret counts as performance rankings. |
+| Blotter vs complaint vs concern/case units | `People/ReportsCenterTest`; `FormalRecordsSeparationTest` | Member 2's `TR5.1` source/status audit and Barangay approval of metric definitions. |
+| Referral status, outcome, and overdue follow-up counts | `People/ReportsCenterTest` aggregates referral rows separately and preserves report filters. | TR7.1 confirmation of lifecycle/timestamp semantics; response-time metrics remain unavailable until qualifying acknowledgement/update timestamps are established. |
+| Audit activity report and export | `People/ReportsCenterTest` checks date filtering, `audit.view` denial for preview/export, and exclusion of old/new audit values from preview and CSV; output is capped at 5,000 rows. | Confirm final audit event coverage and role matrix; test production-scale volume and decide whether queued exports are needed. |
+| Confidentiality and permission gates | `People/ReportsCenterTest`; other role-specific feature tests | Approved role-by-action/privacy matrix, including small-cell and audit-detail access. |
+| Export metadata, CSV formula mitigation, and XLSX/print | `People/ReportsCenterTest` | Review representative files in spreadsheet/PDF viewers and verify output at production-sized volume. |
+| Location/Purok monitoring | `People/ReportsCenterTest` | TR3.4 provenance, authoritative boundary version/source, and reconciliation; current stored `purok_id` is not proof of verification. |
+| Resident, staff, formal-record, agency, and failure journeys | Related feature suites listed in §§ 2 and 5 | Run the complete TR9.1–TR9.9 matrix against approved roles and data; record actual results and defects. |
+| Deployment readiness | Not established by this report-task test run | Real-user UAT, privacy/security review, backup/restore exercise, production configuration, rollback readiness, and named operational sign-off. |
+
+These focused test results are implementation evidence only. They do not constitute full-system TR9 completion, real-user UAT, approval of the provisional metric dictionary, or deployment authorization. See the [Master Specification's TR9.1–TR9.9](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md#tr9--full-system-verification-and-deployment-readiness) for the full verification scenarios.
+
+### TR9 verification matrix and UAT evidence plan
+
+Run the full automated suite with `php artisan test --compact` after all member-owned fixes are integrated. The focused feature suites below provide partial automated evidence; they do not prove every scenario in the Master Specification.
+
+**Latest local full-suite attempt (`2026-11-29`):** the standard Artisan runner stopped at the PHP CLI's 128 MB memory limit in `Priority1FixesTest`. Running PHPUnit directly with a 512 MB limit after the latest TR8 workload change completed with 11 failures in `SettingsManagementTest`, `GeminiExtractionTest`, `ResidentEntryScreenTest`, `SeederTest`, `ResidentVoiceIntakeTest`, and `VoiceReviewAndVerificationTest`. None were in the focused TR8 dashboard, queue, or Reports Center tests; these failures remain unresolved and block TR9 regression acceptance.
+
+| Master task | Automated evidence to run | Manual or external evidence still required |
+|---|---|---|
+| TR9.1 Resident workflow | `tests/Feature/Resident/` and `tests/Feature/Voice/` | Role-based walkthrough covering typed/voice intake, AI failure, GPS permission and correction, anonymous/contact paths, photo upload, and resident-visible tracking. |
+| TR9.2 Staff intake and concern management | `tests/Feature/StaffCaseManagementTest.php`, queue, assignment, clarification, referral, and progress-update feature suites | Verify review overrides, location/jurisdiction decisions, handoffs, resident visibility, and permissions with approved staff accounts. |
+| TR9.3 Blotter, complaint, and case | `tests/Feature/FormalRecordsSeparationTest.php`, `tests/Feature/Admin/StaffCaseIntakeDocketingTest.php`, `tests/Feature/Cases/`, and `tests/Feature/CaseActions/` | Walk through blotter-only, complaint-only, and authorized complaint-to-case paths; confirm independent IDs, statuses, audit trails, and no automatic record creation with authorized barangay personnel. |
+| TR9.4 Agency workflow | `tests/Feature/Agency/` | Verify agency-scoped access, declined/no-response outcomes, parent-concern follow-up, and resident-visible updates with a representative agency user. |
+| TR9.5 Roles and permissions | `tests/Feature/Auth/`, `tests/Feature/Admin/`, and module-specific permission tests | Confirm the role/action matrix against approved responsibilities; test direct route access, revoked accounts, and cross-office access. |
+| TR9.6 Privacy, security, and abuse | `tests/Feature/ReportPrivacyAndValidationTest.php`, `tests/Feature/Voice/VoiceAudioSecurityTest.php`, and module-specific authorization/upload tests | Complete privacy/security review for AI payloads, anonymous data, audit/export details, private attachments, abuse controls, and sensitive error handling. |
+| TR9.7 Integration, regression, performance, and failure | Full `php artisan test --compact` suite plus relevant queue, GIS, AI, mail, and storage feature suites | Record results using realistic data volume; exercise provider, queue, GIS, mail, storage, upload, and concurrent-request failures. |
+| TR9.8 User acceptance testing | No automated test can substitute for this evidence | Use the role-based walkthrough and evidence record below with representative resident, staff, formal-record, and agency users. Authorized barangay review is required for legal/procedural steps. |
+| TR9.9 Deployment readiness | Existing backup/restore command tests, if available, plus deployment configuration checks | Verify production settings, backup and restore on an isolated target, rollback, monitoring, secure administrator provisioning, and named operational sign-off. Never test restore against a database whose contents must be preserved. |
+
+#### Role-based UAT walkthrough
+
+Use synthetic or explicitly approved test records; do not put real resident names, contact details, narratives, or credentials into the test report. For each task, ask the participant to complete the action rather than merely inspect the screen.
+
+1. **Resident:** submit a concern without AI assistance; submit another with location permission denied and correct the pin/Purok when possible; track the concern and explain what information is visible.
+2. **Barangay staff:** review and classify a concern, record a reasoned override, assign it, request clarification, and distinguish an internal note from a resident-visible progress update.
+3. **Formal-record personnel:** create a blotter-only entry; separately receive a complaint; follow only the barangay-approved intake/acceptance steps before creating a linked case; confirm the three record types remain distinct.
+4. **Agency user:** open only an assigned referral, acknowledge it, post an update, and submit an outcome; confirm that agency closure does not itself mark the barangay concern resolved.
+5. **Supervisor/authorized reviewer:** inspect the relevant dashboard/report, reconcile a sample total to its approved source records, and verify that restricted details are not visible to unauthorized roles.
+
+Record one row per participant/scenario:
+
+| Participant role (no password) | Scenario ID | Expected result | Observed result | Pass / fail / blocked | Issue and severity | Participant decision / sign-off date |
+|---|---|---|---|---|---|---|
+|  |  |  |  |  |  |  |
+
+Do not mark TR9.8 complete until the actual participants, observed outcomes, unresolved issues, and authorized decisions are recorded. A demo, developer test, or automated suite is not UAT sign-off.

@@ -204,7 +204,7 @@ UI reference: `docs/UI_UX_SPEC.md` section 4 (WS2, pages 4.10 to 4.20)
 - `SignatoryResolver::forDocument($type, $asOf, ?BarangayCase $case = null)` [5.4, 5.5]. Resolves case-specific Pangkat Chairman for CFA [A Q5].
 
 #### 2.3 Users and permissions (`/admin/users`)
-- Granular permissions with 21 built slugs in `RequiredDataSeeder.php`. Presets in `config/permission_presets.php`: `staff_full` (18 permissions), `case_encoder` (5 permissions), `reports_analyst` (3 permissions), and `case_reviewer` (5 permissions).
+- Granular permissions with 21 built slugs (historical; currently 22) in `RequiredDataSeeder.php`. Presets in `config/permission_presets.php`: `staff_full`, `case_encoder`, `reports_analyst`, and `case_reviewer` (historical list of 4; currently 6 presets, adding `vaw_focal` and `minor_kagawad`).
 - Supports two system administrators (Captain, Secretary) [A Q6].
 
 #### 2.4 Reports Center (`/admin/reports-center`)

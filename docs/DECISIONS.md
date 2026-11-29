@@ -53,6 +53,11 @@
 | 2026-11-18 | Referrals and routing page lists both internal barangay routed reports (derived directly from `reports` with SLA `due_at` and `assigned_to`) and external agency referrals (with `follow_up_owner_id` defaulting to `prepared_by`) with All / Within barangay / External agencies filters. | Gives staff one place to monitor all routed work and overdue follow-ups without duplicating referral records. |
 | 2026-11-18 | Route and assign card filters for active internal offices (Mode A) and active external agencies (Mode B), renames "Priority: Unassigned" to "Urgency: not set", adds helper text under Office and Assigned to, and allows Unassigned without blocking Confirm and route. | Clarifies urgency vs. staff assignment and safely handles deactivated offices with open reports. |
 
+> [!NOTE]
+> **Two items in the 2026-11-18 row ("Referrals are tracked by admin-logged updates … agencies have no accounts") are superseded by later decisions and code:**
+> - *"follow-up dates (default sent_at + 7 days from settings)"* — superseded by **Decision 67 (C5)** (`2026-11-22`): default updated from 7 to 3 days in `config/reports.php` and dynamic settings.
+> - *"agencies have no accounts"* — superseded by the agency portal design. `'agency'` is defined as a first-class role constant in `app/Support/UserRole.php` (alongside `'admin'` and `'staff'`); `users.office_id` is added as a nullable foreign key to `offices` in `database/migrations/2026_11_22_000101_update_users_table_for_phase0.php`. The convention that `office_id` is populated only for agency users is documented in `CONVENTIONS.md`. The original row is retained as an immutable historical record; see also the adjacent 2026-11-18 row on referral-transition behaviour for a parallel historical annotation.
+
 ---
 
 ## Detailed Architectural Decisions (Decisions 47–57)

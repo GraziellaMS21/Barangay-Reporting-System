@@ -5,8 +5,9 @@
 |---|---|
 | Structure | **Part 1** Resident Side → **Part 2** Admin / Barangay Staff Side → **Part 3** Implementation Roadmap by TR |
 | Supersedes | The earlier "Decision Summary", chat-derived roadmaps, and any conflicting documents |
-| Current position | TR1 ✅ · TR2 ✅ prototype (official GIS pending) · **TR3 🔄 reopened for re-audit, corrections, and full re-verification** · TR4–TR9 planned/in progress only where explicitly stated |
-| Last consolidated | 2026-11-28 |
+| Current position | TR1 ✅ · TR2 ✅ prototype (official GIS pending) · **TR3 ✅ COMPLETE (accepted by the user 2026-11-29; caveats recorded in TR3 section)** · **TR4–TR9 are to be IMPLEMENTED now (build-first), not audited or held** |
+| Last consolidated | 2026-11-29 |
+| Revision note | **Revision 4 (2026-11-29):** includes Revisions 2–3 (D-1 to D-5) and adds D-6 (a Barangay Case exists only as the result of a complaint) and D-7 (staff can create a Blotter entry and a Complaint directly for walk-in residents). See the Decision Record at the start of Part 2. |
 
 ---
 
@@ -16,7 +17,7 @@
 2. **This document is the source of truth for intent. The code is the source of truth for what currently exists.** If they disagree, do not silently pick one. Record it in the Open Items and Discrepancy Log (end of Part 3).
 3. Every flow uses the same template: **Purpose → Information → Steps → Flow → Frontend → Backend → Rules → Acceptance**.
 4. Markers:
-   - **[AUDIT FIRST]**: verify in the real codebase before designing or changing anything.
+   - **[AUDIT FIRST]**: read the relevant existing code before designing or changing it, so existing behavior is reused and not duplicated. Unless a task explicitly says otherwise, this is the first step *inside* the implementation task, with findings recorded in the task report. It is not a separate stop-and-wait stage.
    - **[CONFIRM WITH BARANGAY]**: legal or procedural rule; validate with barangay personnel before automating.
 5. Status legend: ✅ Done · 🟡 Partial · ⏭ Next · 🔲 Planned · ⏸ Deferred (blocked on external input).
 
@@ -30,9 +31,11 @@
 | 4 | Staff audit called "TR2.5.1-R0" | Renamed **TR3.1-R0**. |
 | 5 | Two admin structures (Concern Management A–E vs. "Concern Intake" navigation) | Reconciled: **Concern Intake = TR3; Concern Management = TR4** (see Part 2-A). |
 | 6 | Messy task lists (TR2.4.x sub-IDs mixed with TR2.x; TR3 tasks mixed with scenarios and scope; TR6–TR9 had no tasks) | Rebuilt in Part 3: one table per TR with ID, task, type, deliverable, status. TR2.4.x kept only as a history map. |
-| 7 | Blotter/Complaint/Case described as new while existing Cases/Blotter may already exist | Marked **[AUDIT FIRST]** (TR5.1). |
+| 7 | Blotter/Complaint/Case described as new while existing Cases/Blotter may already exist | Initially marked **[AUDIT FIRST]**; superseded by Decision D-1 (see #10): existing code is read, reused, and split inside TR5.1. |
 | 8 | Legal references (LGC §§408–410) appeared as unattributed links | Kept as reference, marked **[CONFIRM WITH BARANGAY]**. |
 | 9 | Trailing "WHAT IF'S" chat link | Removed; its questions are covered in Part 2-A (jurisdiction scenarios). |
+| 10 | The spec proposed a single "Cases and Blotter" admin item and gated the Blotter/Complaint/Case split behind a read-only TR5.1 audit, while the agreed design (Decision Summary PDF, pp. 20–21) requires separate modules. The current admin page combines blotter registry, complaint intake, and case docket. | **Decision D-1:** three separate modules are built by reusing the existing code and data. TR5.1 is converted from an audit gate to a build task. |
+| 11 | Admin label "Community reports" was only "consider renaming". | **Decision D-2:** relabel to "Concern Intake" (label only). |
 
 ---
 
@@ -52,7 +55,7 @@ Improve the **existing** system so that residents can report concerns more easil
 3. **No automatic escalation.** A submission never automatically becomes a blotter entry, formal complaint, or Barangay Case.
 4. **Graceful degradation.** AI, GPS, or boundary data unavailable → manual fallback; submission still works. Emergency never waits for AI.
 5. **Separate records, explicit links.** Blotter, Complaint, and Barangay Case have their own IDs, statuses, permissions, and audit trails.
-6. **Reuse before build.** Audit first, extend second, create new only when nothing suitable exists.
+6. **Reuse before build.** Read the existing code, extend it, and create new only when nothing suitable exists. Reading the code is part of the build task, not a reason to delay it.
 7. **Never silently guess.** Uncertain location or classification is shown as uncertain.
 
 ### Glossary
@@ -286,15 +289,36 @@ The admin side has a unified process for submissions from *Report a Concern*, bu
 - **Concern Management** (TR4): lifecycle handling of concerns that stay under ordinary barangay handling.
 - **Blotter / Complaint / Barangay Case** (TR5): separate official records.
 
-**Proposed admin navigation** (names are proposals; **inspect existing navigation before changing labels or routes**)
+**Decision record (2026-11-29; supersedes any conflicting wording elsewhere in this document)**
+
+| ID | Decision |
+|---|---|
+| **D-1** | The admin side has **three separate official-record modules: Blotter, Complaints, and Barangay Cases (KP)**, each with its own navigation entry, list and detail pages, identifier, statuses, permissions, and audit trail, linked by explicit relationships (Flow B4). The current single "Cases & Blotter" page, which combines the blotter registry, complaint intake ("Pending Intakes"), and the case docket, is split accordingly. The existing `BarangayCase`/KP code and data are **reused, not rebuilt**. |
+| **D-2** | The admin label **"Community reports" becomes "Concern Intake"**, because the module now receives both community problems and incidents. This is a **label change only**. Routes (e.g. `/admin/reports`), tables, models, controllers, and internal identifiers are not renamed. |
+| **D-3** | D-1 is implemented as a **build task (TR5.1), not a read-only audit gate**. Reading the existing code is the first step inside the task. |
+| **D-4** | **TR3 is accepted as COMPLETE** by the user (2026-11-29), based on the TR3 redo report (commit `5ca9459`, merged via PR #11). Recorded caveats are carried forward in the TR3 section; they do not block TR4 onward. |
+| **D-5** | **TR4–TR9 are executed as implementation work.** Every task is: read the relevant existing code (recorded in the task report) → short design note where the task is marked Design → implement → test → document → report. Tasks named "Audit" or "Design" no longer stop for a separate approval; they are the opening step of the build and are reviewed together with the task report. **The only stopping points are:** (a) a legal or procedural rule not yet confirmed by the barangay **[CONFIRM WITH BARANGAY]**, (b) official GIS data that has not been supplied, and (c) any change that would delete or overwrite existing data. |
+| **D-6** | **A Barangay Case (KP) never exists without an originating complaint.** Under the Local Government Code (Sec. 410), a KP proceeding begins when an individual files a complaint, orally or in writing, with the lupon chairman; the Lupon Secretary records it and assigns a docket number. The system therefore has **no direct "create case" action** and no direct "convert concern to case" or "convert blotter to case". Every case is created from a complaint record and links to it. When the case is docketed (at filing, or after intake acceptance) is a barangay procedure decision **[CONFIRM WITH BARANGAY]**. |
+| **D-7** | **Residents can go to the barangay office directly, so staff can create records themselves.** (a) The **Complaints** module has a **Create Complaint** action for complaints made at the office (including oral complaints recorded by authorized staff), in addition to the resident-side **File a Complaint** and concerns endorsed from Concern Intake. (b) The **Blotter** module has a **Create Blotter Entry** action for incidents reported at the office, in addition to concern handoffs. Neither action requires an existing concern. |
+
+**What does not change:** a concern never automatically creates a blotter, complaint, or case; AI stays advisory; originals are never overwritten; existing records are migrated, never deleted; and legal or procedural rules still need barangay confirmation before being hard-coded **[CONFIRM WITH BARANGAY]**.
+
+**Admin navigation (target)**
 ```
 Dashboard
-Concern Intake            ← TR3 (Incoming · Under Review · Needs Clarification · Needs Verification · Awaiting Next Action)
+Concern Intake            ← TR3 (renamed from "Community reports"; Incoming · Under Review · Needs Clarification · Needs Verification · Awaiting Next Action)
+Blotter                   ← TR5 (Blotter Management)
+Complaints                ← TR5 (Complaint Management and intake)
+Barangay Cases            ← TR5 (KP case file; Parties and Conciliation Hearings live here)
 Referrals and Routing     ← existing module (TR3 integrates, TR7 extends)
-Cases and Blotter         ← TR5
+Staff Map                 ← existing
 Monitoring and Reports    ← TR8
 System Administration     ← TR6 (includes Purok Management)
 ```
+The existing "Case Parties" and "Conciliation Hearings" items must remain reachable. They may stay as entries or become tabs/sub-pages of Barangay Cases; TR5.1 and TR5.6 decide this. Other existing menu items (e.g. Personnel, Positions) are unaffected.
+
+**Observed current state (admin screenshot, 2026-11-29):** "Cases & Blotter" opens one "Cases Docket" page described as the barangay blotter registry and conciliation records, with a "Pending Intakes" tab and a "File New Case" button. This confirms that the three records are currently mixed on one page, which conflicts with D-1 and is resolved by TR5.1.
+
 Queue states are filters/tabs, not a page per status. Intake sub-states may be derived views rather than new database statuses **[AUDIT FIRST]**.
 
 ---
@@ -307,7 +331,7 @@ Handles submissions from *Report a Concern*: garbage, damaged streetlights, drai
 
 | Existing capability | Treatment |
 |---|---|
-| Community Reports page | Retain; improve; consider renaming to Concern Intake |
+| Community Reports page | Retain and improve; **relabel to "Concern Intake" in the admin UI (Decision D-2)**; route, controller, and model names unchanged |
 | Incoming report queue | Preserve; improve filters/organization |
 | AI classification and analysis | Preserve; clarify advisory role |
 | AI failure indicators | Preserve |
@@ -317,7 +341,7 @@ Handles submissions from *Report a Concern*: garbage, damaged streetlights, drai
 | Resolution proposal | Preserve |
 | Manual report closure (authorization limits) | Preserve |
 | Referrals and routing | Preserve and integrate |
-| Cases and Blotter | Leave for TR5 |
+| Cases and Blotter (existing combined page) | **Split into separate Blotter, Complaints, and Barangay Cases modules in TR5.1 (Decision D-1)**; reuse existing code and data |
 
 ### Flow S1 — Incoming Concerns Queue
 
@@ -382,7 +406,7 @@ Possible actions (each recorded with actor, timestamp, reason):
 | Endorse for formal complaint intake | Handoff only; complaint created in TR5 |
 | Other action allowed by procedure | Free text with reason |
 
-A concern may need more than one related process (e.g., incident recorded in the blotter while its complaint is separately assessed). Until TR5 exists, handoff actions record intent only **[AUDIT FIRST]** whether existing blotter/complaint features can receive them.
+A concern may need more than one related process (e.g., incident recorded in the blotter while its complaint is separately assessed). Until the TR5 Blotter and Complaints modules exist, handoff actions record intent only. Once they exist, a handoff places the concern in the target module's intake queue for authorized staff to act on; it never creates the official record automatically.
 
 ### Flow S5 — Referrals Integration (preserve existing)
 
@@ -412,7 +436,7 @@ Record classification changes, location/Purok corrections, residence/jurisdictio
 
 ## 2-B. Blotter, Complaint, and Barangay Case Management
 
-**Start with an audit [AUDIT FIRST]:** determine whether the existing `BarangayCase` and KP workflow already cover the formal case stage, and whether current complaint intake is separate enough to support three records without duplicating functionality. **No new tables or migrations until that audit is approved.**
+**Implementation approach (Decisions D-1 and D-3):** the existing `BarangayCase`, KP, complaint-intake, and blotter functionality is the starting material and is **reused, not rebuilt**. The work is to separate what is currently combined into three distinct modules, each with its own navigation entry, pages, identifier, statuses, permissions, and audit trail. Read the existing code first, as part of the task, and record in the task report what was reused, moved, or added. This is not a separate approval gate. Schema changes are allowed where needed to separate the records, but they must be **additive and non-destructive**: existing records are migrated and never dropped or overwritten, existing case numbers and IDs are preserved, and a backup/rollback note is included. Legal and procedural rules still need barangay confirmation before being hard-coded **[CONFIRM WITH BARANGAY]**.
 
 A resident submission does **not** automatically become a blotter entry, accepted complaint, or Barangay Case. Authorized personnel decide, based on applicable law and barangay procedure.
 
@@ -422,7 +446,7 @@ A resident submission does **not** automatically become a blotter entry, accepte
 |---|---|---|
 | Blotter Entry | What incident was reported and recorded? | Authorized staff decide to record an incident (referred from Concern Intake or reported at the office) |
 | Complaint | What grievance was submitted and what was decided at intake? | Resident uses File a Complaint, staff endorse a concern, or complaint received at the office |
-| Barangay Case | What happened during the formal proceedings? | **Only** after the complaint passes intake and acceptance |
+| Barangay Case | What happened during the formal proceedings? | **Only from a complaint**, after it passes intake and acceptance; never created directly (Decision D-6). Exact docketing timing: **[CONFIRM WITH BARANGAY]** |
 
 These are not mandatory steps for every matter:
 - Noise issue: blotter only, or community handling only.
@@ -434,20 +458,26 @@ These are not mandatory steps for every matter:
 
 - **Information:** blotter number; date/time reported; date/time of incident (if known); reporting person; persons involved; description; location; receiving/recording personnel; supporting documents; actions taken; related-record links.
 - **Steps:** (a) receive incident (from Concern Intake or office) → (b) authorized staff decide whether to record it → (c) create the entry → (d) record actions taken (e.g., referral to Punong Barangay, further assessment) → (e) link related complaint/case → (f) maintain: search, view, add permitted supplements, review history.
-- **Frontend:** blotter list with search/filters; create form; detail view with actions log and related-records panel.
+- **Sources (both use the same create form):** (1) a concern handed off from Concern Intake; (2) a **walk-in**: a resident reports an incident directly at the barangay office and authorized blotter personnel enter it. The Blotter list always has a **Create Blotter Entry** button for authorized staff, and creating an entry never requires an existing concern (Decision D-7).
+- **Frontend:** blotter list with search/filters and a **Create Blotter Entry** button; create form (with an optional link to a source concern); detail view with actions log and related-records panel.
 - **Rules:** the blotter is an incident record, **not** a substitute for complaint intake or case proceedings; no mediation/hearing workflow inside it; the original entry and its history are preserved.
 
 ### Flow B2 — Complaint Management
 
-- **Sources:** File a Complaint (resident), concern endorsed from Intake, complaint received at the office.
+- **Sources (all land in the same Complaints queue):**
+  1. **Resident-side File a Complaint** (existing online feature). The submission appears in the Complaints queue for review.
+  2. **Created by staff** (**Create Complaint** button): the resident makes the complaint directly at the barangay office, orally or in writing, and authorized intake personnel or the Lupon Secretary record it. No prior concern or blotter is needed.
+  3. **Concern endorsed from Concern Intake** (handoff only; staff confirm before the complaint is created).
+  Each complaint records its source (online / office / endorsed concern).
 - **Information:** complainant; respondent; nature; supporting details/documents; incident/dispute location; related blotter entries; intake status; assessment notes; acceptance decision and reason.
 - **Steps:** (a) receive → (b) review → (c) assess jurisdiction, venue, subject-matter exclusions (**staff decision, not AI**) → (d) determine action: request corrections / proceed with intake and acceptance / refer elsewhere / record why it cannot proceed / other permitted action → (e) once intake and acceptance are complete, an **authorized officer endorses it for case creation**.
-- **Frontend:** intake queue; review page with party details; assessment panel with required reason; endorse-for-case action restricted by role. AI may organize information but never decides.
+- **Frontend:** intake queue showing the source of each complaint; a **Create Complaint** button for staff-entered complaints; review page with party details; assessment panel with required reason; endorse-for-case action restricted by role. AI may organize information but never decides.
 - **Rules:** the complaint record and its intake history stay preserved after a case is created. **[CONFIRM WITH BARANGAY]** exact intake rules and forms before automating (LGC §§408–410 are the reference basis).
+- **Legal reference (Decision D-6):** a KP proceeding begins with a complaint, oral or written, filed with the lupon chairman; the Lupon Secretary records it and assigns a docket number (LGC Sec. 410). The system must therefore support oral complaints recorded by staff. **[CONFIRM WITH BARANGAY]** whether a filing fee is collected and whether eligibility screening happens before or after docketing.
 
 ### Flow B3 — Barangay Case Management
 
-- **Creation:** create and docket the case; generate/assign case number; link originating complaint; carry over verified party information; link related blotter entries; record responsible officials and dates; set initial status.
+- **Creation:** a case is created **only from a complaint** (Decision D-6); there is no direct create-case action. Create and docket the case; generate/assign case number; link originating complaint; carry over verified party information; link related blotter entries; record responsible officials and dates; set initial status.
 - **Procedural workflow** (illustrative; follow actual law and barangay procedure):
   1. Docketing and verification
   2. Mediation before the Punong Barangay: summons/notices, schedules, attendance, records, outcomes
@@ -456,7 +486,7 @@ These are not mandatory steps for every matter:
   5. Outcome: amicable settlement, arbitration award, repudiation, failed settlement, certification to file action
   6. Disposition and closure, plus post-proceeding actions
 - **Frontend:** case file with tabs (Overview · Parties · Proceedings · Notices/Summons · Pangkat · Documents · Outcome · Related Records · Audit); stage indicator.
-- **Rules:** close a case only per its procedural outcome; closing never deletes the source complaint or blotter; all documents, agreements, proceedings, and audit history remain accessible to authorized personnel.
+- **Rules:** a case always links to its originating complaint; close a case only per its procedural outcome; closing never deletes the source complaint or blotter; all documents, agreements, proceedings, and audit history remain accessible to authorized personnel.
 
 ### Flow B4 — Relationships Between the Records
 
@@ -466,6 +496,7 @@ Blotter ──(optional)──► Complaint ──(accepted)──► Barangay C
 Concern (resident submission) ──► may link to any or all of the above
 ```
 - A blotter may exist without a complaint; a complaint may exist without a blotter; neither automatically creates the other; a complaint is never automatically accepted.
+- A Barangay Case never exists without an originating complaint. Concerns and blotter entries cannot be converted straight into cases; they go through complaint intake first (Decision D-6).
 - A blotter entry may link to more than one related record when circumstances require.
 - Each record keeps its own identifier, status, permissions, and audit history, and staff can navigate between related records.
 - Example (illustrative numbers only): BL-2026-0012 → CMP-2026-0008 → BC-2026-0004. Real numbering follows barangay procedure and the Numbering Schemes setting (TR6).
@@ -570,38 +601,38 @@ An administrator does **not** automatically gain authority to decide the substan
 
 # PART 3 — IMPLEMENTATION ROADMAP BY TR
 
-This part converts Parts 1 and 2 into an executable, gated implementation plan. It preserves the original TR1–TR9 structure. It does not authorize rebuilding working modules or implementing legal procedures that have not been confirmed by the barangay.
+This part converts Parts 1 and 2 into an executable, ordered implementation plan. It preserves the original TR1–TR9 structure. It does not authorize rebuilding working modules or implementing legal procedures that have not been confirmed by the barangay.
 
 ## 3.1 How to use this roadmap
 
 - Parts 1 and 2 define the intended resident and administrative behavior.
 - Part 3 defines the order, scope, deliverables, dependencies, and verification requirements.
 - The codebase is the source of truth for what currently exists. This document is the source of truth for approved intent. When they disagree, record the discrepancy; do not silently overwrite either.
-- Every implementation task must begin with a focused audit of the relevant existing code, routes, models, permissions, tests, and UI.
+- Every implementation task begins by reading the relevant existing code, routes, models, permissions, tests, and UI. This is the first step of the task, recorded in the task report, and is not a separate stage or approval gate (Decision D-5).
 - Keep implementation instructions tool-independent: do not require or name a particular AI coding assistant, CLI agent, IDE, or development tool. Give clear, actionable instructions that can be followed in the user’s chosen environment. Preserve the current branch and working tree. Do not reset, clean, revert, or overwrite unrelated work. Do not commit or push unless explicitly authorized.
 - A task is not complete merely because code was changed. Its tests, manual/browser verification where relevant, documentation, and limitations must be reported.
-- Do not begin a later task until the preceding task's exit criteria are met and the user approves continuation.
+- Tasks proceed in the order and dependencies given in this part. Per-task user approval is not required; stop only at the gates in Decision D-5. The user reviews each task's report and may require corrections.
 
 ### Required task execution protocol
 
 For each TR task, the implementation/audit instructions must require:
 
 1. **Baseline:** report repository path, branch, HEAD, working-tree status, and pre-existing modified/untracked files.
-2. **Audit:** inspect the actual implementation and identify reusable code. List relevant routes, controllers, services, models, migrations, policies/permissions, views, JS, tests, and documentation.
-3. **Scope confirmation:** state what will change and what must remain unchanged. Stop and ask if a required decision is missing or a legal/procedural rule is unconfirmed.
-4. **Design before build:** for tasks marked Design, produce a proposal and wait for approval. Do not implement during a design task.
+2. **Read the existing code:** identify reusable code. List relevant routes, controllers, services, models, migrations, policies/permissions, views, JS, tests, and documentation. Do not stop here; continue into implementation.
+3. **Scope confirmation:** state what will change and what must remain unchanged, then proceed. Stop and ask only for the gates in Decision D-5.
+4. **Design alongside build:** for tasks marked Design, write a short design note (flows, states, permissions, data) and implement the corresponding build task in the same work, unless the design depends on an unconfirmed **[CONFIRM WITH BARANGAY]** rule. Do not hard-code unconfirmed legal rules.
 5. **Small implementation:** make only changes needed for the current task. Avoid unrelated refactors, speculative schema fields, duplicate modules, and unnecessary personal-data collection.
 6. **Verification:** run focused tests first, then related regression suites. Use browser verification for UI behavior. Report commands and actual results; never claim a test passed if it timed out, was skipped, or was not run.
 7. **Documentation:** update the relevant project/API/current-state/workflow documents when behavior or architecture changes.
 8. **Diff review:** inspect the complete diff, run formatting/static checks applicable to the project, and confirm no unrelated files were changed.
 9. **Final report:** include baseline, findings, files changed, behavior implemented, tests and results, documentation, limitations, Git state, and a verdict: COMPLETED / COMPLETED WITH CAVEATS / NEEDS CORRECTION.
-10. **Stop:** do not proceed to the next task automatically.
+10. **Continue:** proceed to the next task in the owner's range, following the dependency rules. Stop only at the gates in Decision D-5.
 
 ### Shared implementation rules
 
 - Reuse existing Laravel routes, models, services, policies, status transitions, notification infrastructure, and Blade components where suitable.
 - Do not create a parallel concern queue, duplicate referral system, duplicate KP workflow, or second source of truth for a record.
-- Do not create migrations until the audit proves a data-model gap and the proposed schema is reviewed.
+- Create migrations only when the existing code shows a real data-model gap. Keep them additive and non-destructive (never drop or overwrite existing data), preserve existing IDs and numbers, and include a backup/rollback note. No separate schema-approval stage.
 - Preserve original resident-submitted descriptions, coordinates, selected Purok, attachments, and submission timestamps. Staff corrections must be stored separately or historized; never silently overwrite the source.
 - Keep AI output advisory. Only authorized personnel make official classification, jurisdiction, complaint acceptance, blotter, case, referral, and closure decisions.
 - Keep resident residence, incident location, geographic detection, jurisdiction assessment, and administrative handling decision distinct.
@@ -629,9 +660,9 @@ The work from TR3 through TR9 is divided into **four continuous ranges**. Do not
 
 | TR/task range | Accountable owner | Notes |
 |---|---|---|
-| TR3.1-R0 through TR3.8-R1, including any evidenced TR3 corrections | Member 1 | Owns the entire TR3 redo and its acceptance evidence. |
-| TR4.1 through TR4.7 | Member 2 | TR4.1 is already approved; preserve it. Reconcile existing TR4.2 work after TR3 redo, then complete remaining TR4 tasks. |
-| TR5.1 through TR5.9 | Member 2 | TR5.1 is a mandatory read-only audit/design gate before implementation. |
+| TR3 (all tasks) | Member 1 | **Complete (Decision D-4).** Member 1 maintains TR3 and fixes TR3 regressions found later. |
+| TR4.1 through TR4.7 | Member 2 | TR4.1 approved. TR4.2 work already exists (PR #12, as reported). Verify it in place, then implement TR4.3–TR4.7. |
+| TR5.1 through TR5.9 | Member 2 | Implement TR5.1 (module separation) first, then TR5.2–TR5.9. Extent of any TR5 work already merged in PR #12 must be recorded in the task reports; do not assume it is complete without evidence. |
 | TR6.1 through TR6.8 | Member 3 | Official GIS activation remains dependent on authorized official data; other admin work may proceed independently. |
 | TR7.1 through TR7.7 | Member 3 | Audit and extend existing referrals; do not rebuild the referral system. |
 | TR8.1 through TR8.8 | Member 4 | Metric definitions depend on stable record/status definitions from TR3–TR7. |
@@ -641,19 +672,19 @@ The work from TR3 through TR9 is divided into **four continuous ranges**. Do not
 
 | Downstream work | Must wait for / depend on | Work that can proceed before the dependency is complete | Required handoff before implementation is considered ready |
 |---|---|---|---|
-| TR3 redo | TR1 and TR2 foundations | Member 1 can begin immediately; other members may read the spec and inspect their own future areas without changing shared workflows. | Verified current-state audit, caveat register, corrected TR3 workflows, regression evidence, updated docs, and user-approved TR3 exit. |
-| TR4 | Approved TR3 redo | Member 2 may preserve TR4.1 design and inspect/prepare TR4.2–TR4.7; do not advance dependent implementation or claim TR4.2 complete until TR3 is reconciled. | Stable report lifecycle/status meanings, intake decision and routing behavior, permission assumptions, and TR3 regression baseline. |
-| TR5 | TR3 redo; relevant TR4 lifecycle and handoff rules | Member 2 may perform TR5.1 read-only audit and draft designs; no schema/build work before TR5.1 findings and design approval. | Stable concern-to-formal-record handoff, assignment/authorization conventions, and approved TR5.1 design. |
-| TR6 | TR2 GIS prototype and TR3 location/jurisdiction behavior | Member 3 may audit existing admin/configuration and build non-conflicting admin screens after audit/approval. Official boundary activation cannot proceed without authoritative data. | Agreed canonical Purok/office/agency references, permission model, GIS import format, and data provenance/approval. |
-| TR7 | TR3 referral handoff; TR4 responsibility/notification rules; relevant TR6 agency/office configuration | Member 3 may perform TR7.1 read-only audit and prepare UI/state diagrams while upstream work proceeds. | Approved referral lifecycle/state mapping, office ownership/eligibility, agency account isolation, parent-report synchronization contract, and notification ownership. |
-| TR8 | Stable source records/status definitions from TR3–TR7 | Member 4 may do TR8.1 metric dictionary and report mockups using clearly labeled provisional definitions. | Signed-off metric definitions, source model/status map, role visibility rules, and sample reconciled data. |
-| TR9 | TR3–TR8 implementation and module-level verification | Member 4 may prepare test matrix, UAT scripts, deployment checklist, and test data plan early. | Each member's completion report, focused test results, known limitations, documentation, and stable integration interfaces. |
+| TR3 | TR1 and TR2 foundations | — | **Complete (Decision D-4).** Handoff: TR3 report, commit `5ca9459`, `docs/CURRENT-STATE.md`, `docs/TASKS.md`. |
+| TR4 | TR3 (complete) | **Proceed now.** Verify TR4.2 in place; implement TR4.3–TR4.7. | Stable report lifecycle/status meanings, intake decision and routing behavior, permission assumptions, and the TR3 regression baseline. |
+| TR5 | TR3 (complete); relevant TR4 lifecycle/handoff rules for the concern-to-record handoff only (TR5.3, TR5.5, TR5.8) | **Proceed now**, starting with TR5.1 module separation. Handoff tasks follow the TR4 lifecycle rules as they land. | Stable concern-to-formal-record handoff, assignment/authorization conventions, and TR5.2/5.4/5.6 design notes. |
+| TR6 | TR2 GIS prototype; TR3 location/jurisdiction behavior (complete) | **Proceed now.** Build admin screens and configuration. Official boundary activation waits for authoritative data (gate D-5b). | Agreed canonical Purok/office/agency references, permission model, GIS import format, and data provenance. |
+| TR7 | TR3 referral handoff (complete); TR4 responsibility/notification rules; relevant TR6 agency/office configuration | **Proceed now.** Read the existing referral code first, then fix defects and extend. Coordinate with TR4 and TR6 on shared contracts. | Referral lifecycle/state mapping, office ownership/eligibility, agency account isolation, parent-report synchronization contract, and notification ownership. |
+| TR8 | Source records/status definitions from TR3–TR7 | **Proceed now** with the metric dictionary and the reports whose source data is already stable. Complete the rest as TR4–TR7 land. | Metric definitions, source model/status map, role visibility rules, and sample reconciled data. |
+| TR9 | TR3–TR8 implementation | Prepare the test matrix, UAT scripts, deployment checklist, and test data now; run verification as each TR lands. | Each member's completion report, focused test results, known limitations, documentation, and stable integration interfaces. |
 
 ### Dependency map
 
 ```mermaid
 flowchart TD
-    TR3[TR3 redo and approval - Member 1]
+    TR3[TR3 complete - Member 1]
     TR4[TR4 Concern Management - Member 2]
     TR5[TR5 Formal Records - Member 2]
     TR6[TR6 System Administration - Member 3]
@@ -698,11 +729,11 @@ flowchart TD
 
 ### Recommended execution sequence
 
-1. **Stage A — TR3 redo:** Member 1 re-audits, corrects, and re-verifies TR3. Other members may read specifications and perform read-only audits of their assigned future TRs, but must avoid conflicting changes to shared workflow contracts.
-2. **Stage B — TR4:** Member 2 reconciles existing TR4.1/TR4.2 work with the approved TR3 result and completes TR4.2–TR4.7. Member 3 may complete TR6.1/TR7.1 read-only audits and interface proposals in parallel.
-3. **Stage C — TR5, TR6, and TR7:** Member 2 proceeds through TR5 after TR4 handoff and TR5.1 approval. Member 3 proceeds through TR6 and TR7 as their explicit dependencies are approved. TR6 tasks not requiring official GIS can proceed while official boundary activation waits.
-4. **Stage D — TR8:** Member 4 finalizes metrics and reports after the source records/status definitions and access rules from TR3–TR7 are stable. Preparatory metric design may happen earlier.
-5. **Stage E — TR9:** Member 4 coordinates final integration, UAT, security, regression, performance, backup/restore, deployment, and handover. All members participate and fix issues in their own ranges.
+1. **Stage A — TR3:** complete (Decision D-4). Member 1 maintains it.
+2. **Stage B — TR4 and TR5 (Member 2):** verify TR4.2 in place and implement TR4.3–TR4.7. TR5.1 (module separation) can start immediately and run alongside TR4. Handoff tasks in TR5 follow the TR4 lifecycle rules.
+3. **Stage C — TR6 and TR7 (Member 3):** start TR6 now. TR7 follows as the shared contracts with TR4 and TR6 settle. Official boundary activation waits for authoritative data.
+4. **Stage D — TR8 (Member 4):** build the metric dictionary and the reports whose source data is stable, then complete the rest as TR4–TR7 land.
+5. **Stage E — TR9 (Member 4 coordinates):** run verification as each TR lands, then final integration, UAT, security, regression, performance, backup/restore, deployment, and handover. All members fix issues in their own ranges.
 
 Do not force strict serial execution where a dependency does not require it. Conversely, do not call parallel work independent if it changes a shared status, schema, permission, or service contract.
 
@@ -714,19 +745,19 @@ Do not force strict serial execution where a dependency does not require it. Con
 |---|---|---|---|---|
 | TR1 | Existing System Audit and Implementation Planning | COMPLETE | — | Resident/AI/GIS architecture understood |
 | TR2 | Resident Reporting Improvements | PROTOTYPE COMPLETE; official GIS pending | TR1 | Report a Concern, AI assistance, location workflow |
-| TR3 | Staff Intake and Classification | REOPENED — redo audit, corrections, and re-verification required | TR1, TR2 | Verified staff intake, classification, jurisdiction, assignment/routing, and audit |
-| TR4 | Concern Management | TR4.1 approved; TR4.2 work exists but must be reconciled after TR3 redo; do not advance to TR4.3 yet | TR3 redo approval | Manage ordinary concerns through resolution/closure |
-| TR5 | Complaint, Blotter, and Barangay Case Management | PLANNED; audit gate required | TR3 redo approval and relevant TR4 lifecycle/handoff rules; TR5.1 audit/approval gates implementation | Distinct official records and formal proceedings |
-| TR6 | System Administration | PLANNED | TR2 GIS foundation and TR3 location/jurisdiction behavior; official GIS data gates final geographic activation | Configuration, accounts, roles, Puroks, boundaries |
-| TR7 | Agency Workflow | PLANNED; existing referral workflow must be audited/reused | TR3, relevant TR4 responsibility/notification rules, and TR6 agency configuration | Reliable external referral coordination |
-| TR8 | Monitoring and Reports | PLANNED | Relevant records from TR3–TR7 | Accurate operational statistics and reports |
-| TR9 | Full-System Verification | PLANNED | TR1–TR8 | End-to-end readiness and deployment checks |
+| TR3 | Staff Intake and Classification | **COMPLETE** (accepted by the user 2026-11-29; caveats recorded) | TR1, TR2 | Verified staff intake, classification, jurisdiction, assignment/routing, and audit |
+| TR4 | Concern Management | **IN PROGRESS: IMPLEMENT NOW.** TR4.1 approved; TR4.2 exists (PR #12) and is verified in place; TR4.3–TR4.7 to be built | TR3 (complete) | Manage ordinary concerns through resolution/closure |
+| TR5 | Complaint, Blotter, and Barangay Case Management | **IMPLEMENT NOW**, starting with TR5.1 module separation | TR3 (complete); handoff tasks follow the TR4 lifecycle rules | Three separate official-record modules and formal proceedings |
+| TR6 | System Administration | **IMPLEMENT NOW**; official GIS activation waits for data | TR2 GIS foundation, TR3 (complete) | Configuration, accounts, roles, Puroks, boundaries |
+| TR7 | Agency Workflow | **IMPLEMENT NOW**; existing referral workflow is read first and then reused and extended | TR3 (complete), relevant TR4 rules, TR6 agency configuration | Reliable external referral coordination |
+| TR8 | Monitoring and Reports | **IMPLEMENT NOW** as source data stabilizes | Records from TR3–TR7 | Accurate operational statistics and reports |
+| TR9 | Full-System Verification | Prepare now; verify as each TR lands | TR1–TR8 | End-to-end readiness and deployment checks |
 
-**Current TR3 position:** TR3 was previously marked complete with caveats, but is deliberately reopened. The redo must start with TR3.1-R1 and finish with TR3.8-R1. Known caveats include the full-suite timeout, the `DuplicateReviewInterfaceTest.php` baseline failure, TR3.5 test coverage caveats, TR3.6 caveats, and TR3.7 timeline/audit enrichment deferred from implementation. Do not describe the entire suite as passing.
+**Current TR3 position:** TR3 is complete and accepted by the user (Decision D-4). Reported evidence: commit `5ca9459` ("complete staff intake and classification re-audit and regression closure"), merged via PR #11; the 15-file TR3 regression set is recorded in `docs/CURRENT-STATE.md` as 138 tests, 887 assertions, 0 failures; the six focused suites and the Pint style check were re-run and passed against the current tree. **Caveats carried forward (not blocking):** a full-suite run is not shown as passing, so do not describe the entire suite as passing; confirm in the TR3 report whether TR3.7 timeline/audit enrichment remains deferred.
 
-**Current TR4 position:** TR4.1 audit/design is completed and approved. TR4.2 implementation work has been prepared/reported in the ongoing project, but its final acceptance must be checked against the redone TR3 baseline. Preserve existing TR4.2 work; do not discard it. Pause progression to TR4.3 until TR3 redo is approved and TR4.2 has been independently verified.
+**Current TR4 position:** TR4.1 is approved. TR4.2 work exists and was merged to `dev` through PR #12 (together with TR5-related work, as reported). Verify TR4.2 in place, preserve it, and implement TR4.3–TR4.7. Record in the task reports exactly what PR #12 delivered for TR4 and TR5.
 
-**Official GIS dependency:** TR2's resident prototype can continue to operate with provisional data. Official boundary import and final verification remain dependent on records supplied/validated by Barangay Calarian. This does not block unrelated TR4, TR5, TR7, or TR8 development.
+**Official GIS dependency:** TR2's resident prototype can continue to operate with provisional data. Official boundary import and final verification remain dependent on records supplied/validated by Barangay Calarian (gate D-5b). This does not block TR4, TR5, TR7, or TR8 development.
 
 ---
 
@@ -773,14 +804,14 @@ Import UI/tooling belongs to TR6.2/TR6.3. The official data itself is an externa
 
 **Exit criteria:** resident reporting remains usable when AI/GPS/boundary detection is unavailable; no contact data is sent to Gemini; original report details remain preserved; official GIS completion is tracked separately from prototype completion.
 
-## TR3 — Staff Intake and Classification — REOPENED; REDO AND RE-VERIFICATION REQUIRED
+## TR3 — Staff Intake and Classification — COMPLETE (accepted 2026-11-29)
 
-**Objective:** re-establish confidence in the existing Community Reports workflow by re-auditing, correcting verified gaps, and re-running the complete TR3 acceptance checks. TR3 was previously marked complete with caveats, so the prior completion label must not be treated as final approval. Preserve working implementation and correct only evidenced defects or omissions.
+**Objective (historical):** TR3 was reopened to re-audit the existing Community Reports workflow, correct verified gaps, and re-run the TR3 acceptance checks. The redo was reported complete in commit `5ca9459` and the user accepted TR3 as complete (Decision D-4). Preserve the working implementation; correct only evidenced defects found later.
 
 | ID | Task | Type | Deliverable | Status |
 |---|---|---|---|---|
 | TR3.1-R0 | Original existing staff/admin workflow audit | Audit | Historical read-only implementation audit | Previously completed; re-check findings |
-| TR3.1-R1 | Re-audit current staff/admin workflow against this specification | Audit | Updated route/service/model/UI/test map, gap list, and regression baseline | REQUIRED |
+| TR3.1-R1 | Re-audit current staff/admin workflow against this specification | Audit | Updated route/service/model/UI/test map, gap list, and regression baseline | Complete |
 | TR3.2 | Staff concern review interface design | Design/Build | Existing review workspace organized and responsive | Complete |
 | TR3.3 | Concern verification and classification | Build | Advisory AI comparison and reasoned staff override | Complete |
 | TR3.4 | Incident location and jurisdiction verification | Build | Staff location/jurisdiction assessment and history | Complete |
@@ -788,7 +819,7 @@ Import UI/tooling belongs to TR6.2/TR6.3. The official data itself is an externa
 | TR3.6 | Staff decisions, assignment, and routing | Build | Existing internal assignment and referral integration | Complete with caveats |
 | TR3.7 | Review history and audit trail | Audit/Build | Existing operational timeline and audit coverage assessed | Audit complete; enrichment deferred |
 | TR3.8 | Original staff workflow testing and regression | Test | Historical targeted regression verification | Previously completed with caveats |
-| TR3.8-R1 | Full TR3 re-verification and regression closure | Test | Evidence-based results for all TR3 acceptance scenarios, with failures and caveats resolved or explicitly accepted | REQUIRED |
+| TR3.8-R1 | Full TR3 re-verification and regression closure | Test | Evidence-based results for all TR3 acceptance scenarios | Complete; targeted regression passing; full-suite run not evidenced (accepted caveat) |
 
 ### TR3 preservation and acceptance rules
 
@@ -800,10 +831,11 @@ Import UI/tooling belongs to TR6.2/TR6.3. The official data itself is an externa
 - Never automatically reject an incident based only on reporter residence or a provisional boundary.
 - No blotter, complaint, or Barangay Case is created automatically.
 - Agency referral closure is not equivalent to barangay-verified report resolution. A resolved agency outcome must not silently close the parent concern without the barangay's required verification/proof process.
+- **Approved follow-up correction (Decision D-2):** relabel the admin "Community reports" menu item, page title, and related admin wording to "Concern Intake". This is a label-only change to be done now as a small follow-up to TR3. Do not rename routes, controllers, models, tables, or field names.
 
-**Why TR3 is reopened:** the previous TR3.8 full suite timed out, targeted suites passed only a subset of the system, and `DuplicateReviewInterfaceTest.php` had a known baseline failure. TR3.5 had test caveats, TR3.6 had caveats, and TR3.7's audit identified possible timeline enrichment deferred from implementation. These are not proof that the whole workflow is broken, but they mean the previous completion was not fully verified.
+**Why TR3 was reopened (historical):** the previous TR3.8 full suite timed out, targeted suites passed only a subset of the system, and `DuplicateReviewInterfaceTest.php` had a known baseline failure. TR3.5 had test caveats, TR3.6 had caveats, and TR3.7's audit identified possible timeline enrichment deferred from implementation. These are not proof that the whole workflow is broken, but they mean the previous completion was not fully verified.
 
-**Mandatory redo sequence**
+**Redo sequence (historical; completed)**
 1. Record the current Git baseline and preserve all existing work. Do not reset, revert, clean, or discard changes.
 2. Re-audit current code against TR3.1–TR3.8 and Parts 1–2 of this specification. Do not rely solely on the old TR3 report.
 3. Reproduce and classify each known caveat: full-suite timeout, duplicate-review baseline failure, missing/dedicated TR3.5 coverage, TR3.6 integration caveats, and TR3.7 timeline/audit coverage.
@@ -814,7 +846,7 @@ Import UI/tooling belongs to TR6.2/TR6.3. The official data itself is an externa
 8. Update `CURRENT-STATE.md`, `PROJECT.md`, `API.md` where applicable, and this master specification with verified results.
 9. Produce a TR3 redo report with pass/fail/skipped/not-run labels, known limitations, and a clear completion verdict.
 
-**TR3 exit gate:** TR3 can be marked complete again only after the user reviews the redo report and accepts any remaining explicitly documented caveats. TR4 implementation may be prepared in parallel, but work that relies on TR3 behavior must not be advanced or declared complete until this gate is approved.
+**TR3 acceptance record:** the user accepted TR3 as complete on 2026-11-29 (Decision D-4), with the caveats listed under "Current TR3 position" carried forward. TR4 onward is no longer blocked by TR3.
 
 ---
 
@@ -881,7 +913,7 @@ Concern Intake (TR3)
 
 **Acceptance:** audit is read-only; lifecycle does not invent statuses; design is approved before build.
 
-### TR4.2 — Concern Assignment and Responsibility — EXISTING WORK TO RECONCILE AFTER TR3 REDO
+### TR4.2 — Concern Assignment and Responsibility — EXISTING WORK (PR #12); VERIFY IN PLACE, THEN CONTINUE
 
 **Purpose:** make it clear who is responsible for each concern, record assignment changes, and provide scoped workload visibility.
 
@@ -1135,9 +1167,9 @@ Concern Intake (TR3)
 
 ## TR5 — Complaint, Blotter, and Barangay Case Management
 
-**Objective:** support three distinct but connected official record workflows, while reusing any existing Blotter, Complaint, BarangayCase, and KP functionality discovered in TR5.1.
+**Objective:** support three distinct but connected official-record workflows as **three separate admin modules (Blotter, Complaints, Barangay Cases)**, reusing the existing Blotter, Complaint, BarangayCase, and KP functionality and data instead of rebuilding it.
 
-**Critical gate:** TR5.1 is read-only. No schema, migration, or workflow implementation begins until its findings and the proposed design are reviewed and approved. The PDF's pages 15–24 describe the intended distinction and illustrative flow; they do not authorize unverified legal automation.
+**Build approach (Decisions D-1, D-3, D-5):** TR5 is implemented now, not held behind a read-only audit or an approval stage. TR5.1 starts the work by separating the existing combined Cases & Blotter module. Legal and procedural rules still require barangay confirmation before they are hard-coded (see the TR5.4 policy gate). The PDF's pages 15–24 describe the intended distinction and illustrative flow; they do not authorize unverified legal automation.
 
 **Record responsibilities**
 - **Blotter Entry:** what incident was reported and officially recorded.
@@ -1175,27 +1207,33 @@ Report a Concern / File a Complaint / Office walk-in
              Explicit related-record links
 ```
 
-### TR5.1 — Existing Complaint, Blotter, and BarangayCase Audit (READ-ONLY GATE)
+### TR5.1 — Separate the Combined Cases & Blotter Module into Blotter, Complaints, and Barangay Cases (BUILD)
 
-**Inspect**
-- Existing models, migrations, relationships, controllers, routes, policies, permissions, views, services, events, notifications, numbering, documents, and tests related to Complaint, Blotter, BarangayCase, parties, hearings, summons, Pangkat, agreements, awards, and disposition.
-- Whether the existing `BarangayCase` is already the formal KP case file.
-- Whether existing complaint functionality is a source/intake record or merely a case field/form.
-- Existing direct office/walk-in intake capabilities.
-- Existing links between reports, complaints, blotters, cases, attachments, and residents.
-- Existing status transitions, numbering, authorization, retention, and audit history.
-- Existing legal/procedural assumptions and any hard-coded deadlines/forms.
+**Purpose:** the current admin "Cases & Blotter" page combines the blotter registry, complaint intake ("Pending Intakes"), and the KP case docket. Split them into three distinct modules by reusing the existing code and data (Decision D-1).
 
-**Deliverable**
-- Feature inventory: exists / partial / missing / duplicate.
-- Entity relationship diagram based on actual schema.
-- Current lifecycle diagram.
-- Permission matrix based on actual policies.
-- Reuse/extension/new-build recommendation.
-- Data migration risks and test gaps.
-- Questions requiring barangay/legal confirmation.
+**Start by reading the existing code (first step inside this task; not a separate approval gate)**
+- Models, migrations, relationships, controllers, routes, policies, permissions, views, services, notifications, numbering, documents, and tests for Complaint, Blotter, BarangayCase, parties, hearings, summons, Pangkat, agreements, awards, and disposition.
+- What each current record and status actually represents (for example, whether a record shown as "Filed" is a complaint, a case, or both), and what links exist to resident reports and attachments.
+- Any hard-coded legal deadlines, forms, or procedural assumptions. Record them; do not extend them.
+- Record the findings as a short mapping in the task report (reused / moved / added).
 
-**Restrictions:** no edits, migrations, seeders, database mutation, commits, or pushes. Stop for approval.
+**Build**
+1. **Navigation:** replace the single "Cases & Blotter" item with Blotter, Complaints, and Barangay Cases. Keep Case Parties and Conciliation Hearings reachable. Keep the old URL working (for example by redirect) until it is removed deliberately.
+2. **Blotter module:** its own list, create, and detail pages with a blotter number, status, permissions, and audit history. The list has a **Create Blotter Entry** button for walk-in residents, and the form also accepts a concern handoff (Decision D-7). It has no mediation or hearing controls.
+3. **Complaints module:** a complaint intake queue (the existing "Pending Intakes" content moves here, so resident-side File a Complaint submissions appear in it) with a **Create Complaint** button for complaints made at the office, review, assessment, acceptance decision and reason, and endorsement for case creation. Each complaint shows its source.
+4. **Barangay Cases module:** the docket of cases created from complaints, with the existing KP parties and conciliation hearings. **Remove or redirect the direct "File New Case" action and the "convert report to case" action so they open complaint intake instead (Decision D-6).**
+5. **Existing data:** each existing record is classified into the correct module. Nothing is deleted or overwritten, and existing numbers and IDs are preserved. Existing cases that have no complaint record are kept and marked "legacy: no complaint record" (or linked to their matching complaint intake where one exists). Migrations are additive, reversible where possible, and come with a backup/rollback note.
+6. **Links:** explicit relationships between records as in Flow B4. The full related-records UI is completed in TR5.8.
+7. **Permissions:** separate abilities per module, aligned to existing roles. The final matrix is completed in TR6.5.
+8. **Preserve** existing KP functionality and existing exports (such as Export CSV).
+
+**Do not:** create a blotter, complaint, or case automatically from a concern; automatically accept a complaint; hard-code unconfirmed legal rules; rename internal routes, tables, or models only to change wording; or discard existing uncommitted work.
+
+**Deliverable:** three working modules; the mapping note; tests (existing tests keep passing, new tests for the split); documentation updates; Git diff.
+
+**Acceptance:** staff can create a blotter entry and a complaint directly; a case can be created only from a complaint; the admin menu shows Blotter, Complaints, and Barangay Cases as separate items; no single page mixes the three record types; all existing records appear in the correct module; no automatic record creation; existing tests pass or any failures are documented with evidence.
+
+**Restrictions:** no commit or push without authorization; do not reset, revert, or discard existing work.
 
 ### TR5.2 — Blotter Management Design
 
@@ -1224,14 +1262,14 @@ Report a Concern / File a Complaint / Office walk-in
 - Define append-only correction/supplement rules and role permissions.
 - Define whether one blotter may link to multiple complaints/cases and how that relationship is displayed.
 
-**Acceptance:** design approved; no implementation or schema assumptions before TR5.1 findings.
+**Acceptance:** design note reviewed by the user, based on the actual structure found in TR5.1. Items marked **[CONFIRM WITH BARANGAY]** are not hard-coded.
 
 ### TR5.3 — Blotter Recording and Management
 
 **Build scope**
 - Implement only the approved design and reuse existing entities where suitable.
 - Support create, search, view, authorized supplement/correction, attachments, action log, and related-record navigation.
-- Support direct office intake and concern handoff without duplicating the same incident record.
+- Support direct office intake (a **Create Blotter Entry** button for walk-in residents) and concern handoff without duplicating the same incident record.
 - Preserve original entry and maintain correction/supplement history.
 - Use server-side validation, policy checks, secure attachment handling, and auditable numbering.
 
@@ -1274,7 +1312,7 @@ Report a Concern / File a Complaint / Office walk-in
 ### TR5.5 — Complaint Management Implementation
 
 **Build scope**
-- Implement intake from all approved sources.
+- Implement intake from all approved sources: resident-side File a Complaint, staff-created complaints for residents who come to the office (**Create Complaint**, including oral complaints recorded by staff), and endorsed concerns. Record the source on each complaint.
 - Preserve source submission and link it to the complaint.
 - Support party information, documents, assessment, clarification, referral, acceptance decision, reason, and endorsement.
 - Keep complaint intake record after a case is created.
@@ -1290,6 +1328,7 @@ Report a Concern / File a Complaint / Office walk-in
 
 **Required tests**
 - Each source creates/links correct complaint record.
+- A staff-created (walk-in/oral) complaint works without any resident submission, concern, or blotter.
 - Incomplete complaint can request correction.
 - Acceptance requires required assessment and authority.
 - Rejection/referral reasons persist.
@@ -1327,7 +1366,7 @@ Report a Concern / File a Complaint / Office walk-in
 ### TR5.7 — Barangay Case Records and Proceedings Implementation
 
 **Build scope**
-- Create case from accepted complaint only.
+- Create case from a complaint only (Decision D-6). Remove or redirect the direct create-case routes and the convert-report-to-case route so they cannot create a case without a complaint.
 - Generate/assign case number safely.
 - Link source complaint and optional blotter/concern.
 - Reuse existing case/proceedings implementation where suitable.
@@ -1335,7 +1374,7 @@ Report a Concern / File a Complaint / Office walk-in
 - Preserve document and proceedings history; no destructive overwrite of official records.
 
 **Required tests**
-- Case cannot be created without accepted complaint/authorization.
+- Case cannot be created without a complaint, acceptance, and authorization; the old direct-create and convert-from-report routes cannot create a case.
 - One accepted complaint cannot accidentally create duplicate cases.
 - Party and source links remain correct.
 - Stage transitions require correct role and required data.
@@ -1364,7 +1403,7 @@ Report a Concern / File a Complaint / Office walk-in
 - Warn before linking records that appear unrelated or already linked incompatibly.
 
 **System expectations**
-- Use foreign keys/relationship tables only after TR5.1 schema audit and design approval.
+- Use foreign keys/relationship tables based on the schema as found in TR5.1, adding only what the reviewed design requires.
 - Enforce authorization on link/unlink.
 - Audit link creation/removal and require reason for unlink where appropriate.
 - Prevent cycles or duplicate links where they would confuse navigation.
@@ -1394,7 +1433,7 @@ Test at minimum:
 
 **Core design rule:** configuration changes can affect many reports. Use validation, preview, confirmation, audit history, and safe activation/deactivation. Prefer deactivation over deletion when records already reference a configuration item.
 
-### TR6.1 — Existing Administration, Accounts, Roles, and Configuration Audit
+### TR6.1 — Existing Administration, Accounts, Roles, and Configuration Inventory and Gap Fixes (BUILD-FIRST)
 
 **Inspect**
 - Existing admin navigation and dashboard.
@@ -1404,7 +1443,7 @@ Test at minimum:
 - Existing CRUD pages, policies, seeders, validation, audit logs, and tests.
 - Dependencies between configuration records and historical reports/referrals/cases.
 
-**Deliverable:** inventory by area (exists/partial/missing), routes and models, permission map, dependency map, deletion risks, and implementation recommendation. Read-only; no migration before approval.
+**Deliverable:** inventory by area (exists/partial/missing), routes and models, permission map, dependency map, and deletion risks, recorded in the task report. Then proceed directly into TR6.2–TR6.8. Migrations must be additive and non-destructive (Decision D-5).
 
 ### TR6.2 — Purok Management
 
@@ -1584,7 +1623,7 @@ Upload source file
 
 **Important distinction:** referral status and parent concern status are related but not interchangeable. An agency's "resolved" outcome does not automatically prove the barangay concern is resolved.
 
-### TR7.1 — Existing Referral and Agency Workflow Audit
+### TR7.1 — Existing Referral and Agency Workflow Inventory and Defect Fixes (BUILD-FIRST)
 
 **Inspect**
 - Referral model/schema, service methods, controllers, routes, policies, notifications, letters, attachments, status constants, follow-up owner/date, agency portal, update visibility, closure outcomes, parent report synchronization, and tests.
@@ -1593,7 +1632,7 @@ Upload source file
 - Existing referral states and whether they represent preparation, transmission, receipt, action, and closure.
 - Failure cases: agency inactive, no assigned account, duplicate referral, failed email, no response, declined referral, reopened referral, parent concern already closed.
 
-**Deliverable:** current sequence diagram, state transition table, permission matrix, known bugs, reuse plan, and approval gate. Read-only except separately authorized defect correction.
+**Deliverable:** current sequence diagram, state transition table, permission matrix, known bugs, and reuse plan, recorded in the task report. Then fix the confirmed defects (including the referral-closure/parent-status synchronization issue; trace `ReferralService::close()` and its notifications first) and continue into TR7.2–TR7.7, with tests.
 
 ### TR7.2 — Agency Directory and Eligibility
 
@@ -1719,7 +1758,7 @@ Test:
 
 ### TR8.1 — Metric Definitions, Counting Rules, and Reporting Design
 
-**Design before implementation**
+**Metric dictionary first, then implementation (reviewed together with the task report)**
 Create a metric dictionary for every proposed dashboard/report:
 
 - Metric name and plain-language definition.
@@ -2049,16 +2088,24 @@ Keep this table current. Add an item whenever the code, source PDF, approved dec
 |---|---|---|---|
 | 1 | Official Purok boundary dataset and authority/source | Barangay / project owner | Pending; blocks official GIS verification |
 | 2 | Exact role authorized to make final jurisdiction decision | Barangay | Confirm before automating authority |
-| 3 | Existing Complaint/Blotter/BarangayCase implementation and relationships | Project / TR5.1 | Audit required |
+| 3 | Existing Complaint/Blotter/BarangayCase implementation and relationships | Project / TR5.1 | Resolved by Decision D-1: inspected as the first step of the TR5.1 build; mapping recorded in the task report |
 | 4 | Exact KP intake rules, forms, venue, exclusions, deadlines, numbering | Barangay / authorized legal guidance | Confirm before hard-coded validation |
-| 5 | Existing role names vs proposed responsibilities | Project / TR6.1 | Audit actual roles |
-| 6 | Referral closure/parent synchronization and notification behavior | Project / TR7.1 | Audit existing behavior before changes |
+| 5 | Existing role names vs proposed responsibilities | Project / TR6.1 | Inspect actual roles as the first step of TR6.1, then proceed |
+| 6 | Referral closure/parent synchronization and notification behavior | Project / TR7.1 | Trace the existing behavior first, then fix within the TR7 build |
 | 7 | Resident email notification eligibility/consent rules | Barangay / project | Confirm against existing privacy policy |
 | 8 | Manual concern closure policy and waiting period | Barangay | Preserve existing policy pending confirmation |
 | 9 | Whether reverse geocoding is required | Project owner | Optional; separate scope |
-| 10 | Which operational metrics may be visible to which roles | Barangay / project | TR8.1 approval |
+| 10 | Which operational metrics may be visible to which roles | Barangay / project | Provisional roles in TR8.1; confirm with the barangay |
 | 11 | Whether official GIS can be supplied in a usable CRS/format | Barangay | External dependency |
 | 12 | Full test-suite runtime/baseline failures | Project | Track separately; never misreport as passing |
+| 13 | Admin "Cases & Blotter" page combines blotter registry, complaint intake, and case docket (seen in admin screenshot 2026-11-29) | Project / TR5.1 | Conflicts with D-1; fix in TR5.1 |
+| 14 | Admin label "Community reports" vs "Concern Intake" | Project / TR3 follow-up | Decision D-2; label only; to be done now |
+| 15 | TR3 caveats carried forward: full-suite run not shown passing; TR3.7 timeline/audit enrichment status to be confirmed | Project | Accepted by the user (D-4); track and never misreport as passing |
+| 16 | Extent of TR4/TR5 work merged via PR #12 | Project / Member 2 | Record in the TR4 and TR5 task reports |
+| 17 | Whether the case is docketed at filing or only after intake acceptance | Barangay | **[CONFIRM WITH BARANGAY]**; decides where "accepted" sits in the complaint-to-case flow |
+| 18 | Whether a filing fee is collected for complaints (LGC Sec. 410(a)) | Barangay | **[CONFIRM WITH BARANGAY]** |
+| 19 | Whether matters outside KP (for example protection-order matters) are handled in this system | Barangay / project owner | **[CONFIRM WITH BARANGAY]**; out of scope until confirmed |
+| 20 | Existing cases created without a complaint record (direct "File New Case" / convert-from-report) | Project / TR5.1 | Kept and marked legacy; never deleted |
 
 ## 3.6 Documentation update checklist
 
@@ -2072,7 +2119,8 @@ Keep this table current. Add an item whenever the code, source PDF, approved dec
 - [ ] Internal note vs resident-visible communication rules.
 - [ ] Notification event/recipient/content matrix.
 - [ ] Resolution and closure policy.
-- [ ] Blotter/complaint/case data model and workflow after TR5.1 approval.
+- [ ] Blotter/complaint/case data model, module separation (TR5.1), and workflow; update as TR5 progresses.
+- [ ] Admin navigation labels (Concern Intake, Blotter, Complaints, Barangay Cases).
 - [ ] Role/permission matrix.
 - [ ] Agency referral lifecycle and parent synchronization.
 - [ ] Metric dictionary and report definitions.
@@ -2081,7 +2129,18 @@ Keep this table current. Add an item whenever the code, source PDF, approved dec
 
 ## 3.7 Immediate next step
 
-Start with **TR3.1-R1 — Re-audit the current Staff Intake and Classification implementation**. Use the development environment and tools of your choice; the task instructions must remain tool-independent. Preserve all existing work, identify and reproduce the known TR3 caveats, correct only confirmed TR3 gaps, and complete TR3.8-R1 re-verification. Do not advance dependent TR4 work beyond preservation, read-only review, or safe preparation until the user approves the TR3 redo exit report. After TR3 approval, Member 2 reconciles the existing TR4.1/TR4.2 work and continues TR4, followed by the assigned continuous ranges.
+TR3 is complete (Decision D-4). **Execute TR4 through TR9 as implementation work now (Decision D-5).** Use the development environment and tools of your choice; the task instructions must remain tool-independent. Preserve the current branch and working tree; do not reset, revert, or discard existing work; do not commit or push without authorization.
+
+| Owner | Start now |
+|---|---|
+| Member 2 | Verify TR4.2 in place, then implement TR4.3–TR4.7. In parallel, implement TR5.1 (separate Blotter, Complaints, and Barangay Cases; staff **Create Blotter Entry** and **Create Complaint** actions; cases only from complaints) and continue through TR5.2–TR5.9. |
+| Member 3 | Implement TR6.1–TR6.8 (official boundary activation waits for data), then TR7.1–TR7.7. |
+| Member 4 | Build the TR8.1 metric dictionary and the reports whose source data is stable; prepare the TR9 test matrix and UAT scripts. |
+| Member 1 | Apply the label change "Community reports" to "Concern Intake" (Decision D-2); maintain TR3. |
+
+**How each task is run:** read the relevant existing code (recorded in the report) → short design note where the task is marked Design → implement → focused tests, then related regression tests → documentation → report with an honest verdict. Do not claim a test passed if it timed out or was not run.
+
+**The only stopping points:** (a) a legal or procedural rule not confirmed by the barangay (for example KP intake rules, venue, exclusions, deadlines, numbering), (b) official GIS data not yet supplied, and (c) any change that would delete or overwrite existing data. Everything else proceeds without waiting for approval.
 
 ---
 

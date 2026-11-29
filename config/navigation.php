@@ -27,7 +27,7 @@ return [
             'section' => 'Intake & Cases',
             'items' => [
                 [
-                    'label' => 'Community reports',
+                    'label' => 'Concern Intake',
                     'route' => 'admin.reports.index',
                     'icon' => 'fa-solid fa-inbox',
                     'permission' => null,

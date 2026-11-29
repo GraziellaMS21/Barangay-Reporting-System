@@ -1,11 +1,11 @@
 @extends('layouts.admin')
-@section('title', $isMyCases ? 'My Cases' : 'Report Queue')
-@section('page-heading', $isMyCases ? 'My assigned cases' : 'Report queue')
+@section('title', $isMyCases ? 'My Cases' : 'Concern Intake')
+@section('page-heading', $isMyCases ? 'My assigned cases' : 'Concern Intake')
 
 @section('content')
 <div class="page-heading">
-  <h2>{{ $isMyCases ? 'My assigned cases' : 'Resident reports' }}</h2>
-  <p>{{ $isMyCases ? 'Reports currently assigned to you for inspection, response, and resolution.' : 'Review incoming reports, narrow the queue, and open a report to manage its status.' }}</p>
+  <h2>{{ $isMyCases ? 'My assigned cases' : 'Concern Intake' }}</h2>
+  <p>{{ $isMyCases ? 'Reports currently assigned to you for inspection, response, and resolution.' : 'Review incoming concerns, narrow the queue, and open a report to manage its status.' }}</p>
 </div>
 
 @php

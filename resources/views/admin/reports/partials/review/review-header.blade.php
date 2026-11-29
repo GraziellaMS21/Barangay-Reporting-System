@@ -5,7 +5,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <a href="{{ route('admin.reports.index') }}" class="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-800 transition">
             <i class="fa-solid fa-arrow-left text-[11px]" aria-hidden="true"></i>
-            <span>Back to report queue</span>
+            <span>Back to Concern Intake</span>
           </a>
           <span class="text-slate-300">|</span>
           <h1 class="font-mono text-base sm:text-lg font-extrabold text-slate-900 tracking-tight m-0">{{ $report->tracking_code }}</h1>

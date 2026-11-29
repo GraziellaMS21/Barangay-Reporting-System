@@ -69,7 +69,7 @@ class StaffPagesTest extends TestCase
 
         $this->get(route('admin.reports.index'))
             ->assertOk()
-            ->assertSee('Resident reports')
+            ->assertSee('Concern Intake')
             ->assertSee('aria-label="Open staff navigation"', false)
             ->assertSee('aria-controls="staff-sidebar"', false)
             ->assertDontSee('fonts.googleapis.com');
@@ -112,7 +112,7 @@ class StaffPagesTest extends TestCase
         $this->actingAs($staff)
             ->get(route('admin.reports.index'))
             ->assertOk()
-            ->assertSee('Resident reports')
+            ->assertSee('Concern Intake')
             ->assertSee($report->tracking_code);
 
         $this->get(route('admin.reports.show', $report))
@@ -240,7 +240,7 @@ class StaffPagesTest extends TestCase
             ->get(route('admin.reports.index', ['my_cases' => 1]))
             ->assertOk();
 
-        $response->assertSee('title="Community reports"', false);
+        $response->assertSee('title="Concern Intake"', false);
     }
 
     public function test_queue_filters_component_renders_tabs_chips_and_scoped_counts(): void

@@ -139,22 +139,26 @@ class ReferralService
                 'status' => 'sent',
             ]);
 
-            $referral->report->statusLogs()->create([
-                'user_id' => $user->id,
-                'from_status' => $referral->report->status,
-                'to_status' => $referral->report->status,
-                'note' => 'Referral '.$referral->reference_no.' marked as sent to '.$referral->office->name
-                    .($via ? ' via '.$via : '').'. Follow up on '.$followUpDate->format('M d, Y').'.',
-            ]);
+            if ($referral->report) {
+                $referral->report->statusLogs()->create([
+                    'user_id' => $user->id,
+                    'from_status' => $referral->report->status,
+                    'to_status' => $referral->report->status,
+                    'note' => 'Referral '.$referral->reference_no.' marked as sent to '.$referral->office->name
+                        .($via ? ' via '.$via : '').'. Follow up on '.$followUpDate->format('M d, Y').'.',
+                ]);
+            }
         });
 
-        $this->notifyResident(
-            $referral->report,
-            'Your report was referred to '.$referral->office->name,
-            'Your report '.$referral->report->tracking_code.' was referred to '.$referral->office->name
-                .' on '.$sentDate->format('M d, Y').'. We will keep you updated here.',
-            'referral_sent'
-        );
+        if ($referral->report) {
+            $this->notifyResident(
+                $referral->report,
+                'Your report was referred to '.$referral->office->name,
+                'Your report '.$referral->report->tracking_code.' was referred to '.$referral->office->name
+                    .' on '.$sentDate->format('M d, Y').'. We will keep you updated here.',
+                'referral_sent'
+            );
+        }
 
         return $referral->refresh();
     }
@@ -200,17 +204,19 @@ class ReferralService
                 ? 'Referral update for '.$referral->reference_no.' ('.$referral->status.'): '.Str::limit($note, 120)
                 : 'Internal referral update logged for '.$referral->reference_no.' ('.$referral->status.'). Details are not shown to the resident.';
 
-            $referral->report->statusLogs()->create([
-                'user_id' => $user->id,
-                'from_status' => $referral->report->status,
-                'to_status' => $referral->report->status,
-                'note' => $timelineNote,
-            ]);
+            if ($referral->report) {
+                $referral->report->statusLogs()->create([
+                    'user_id' => $user->id,
+                    'from_status' => $referral->report->status,
+                    'to_status' => $referral->report->status,
+                    'note' => $timelineNote,
+                ]);
+            }
 
             return $created;
         });
 
-        if ($update->visible_to_resident) {
+        if ($referral->report && $update->visible_to_resident) {
             $this->notifyResident(
                 $referral->report,
                 'Update on your report from '.$referral->office->name,
@@ -247,28 +253,30 @@ class ReferralService
                 'visible_to_resident' => $outcome === 'resolved',
             ]);
 
-            if ($outcome === 'resolved' && $this->statusService->canTransition($referral->report->status, 'in_progress')) {
-                $this->statusService->transition(
-                    $referral->report,
-                    'in_progress',
-                    'Agency reported the referred issue as resolved; awaiting barangay verification and proof: '.Str::limit($note, 150),
-                    $user
-                );
+            if ($referral->report) {
+                if ($outcome === 'resolved' && $this->statusService->canTransition($referral->report->status, 'in_progress')) {
+                    $this->statusService->transition(
+                        $referral->report,
+                        'in_progress',
+                        'Agency reported the referred issue as resolved; awaiting barangay verification and proof: '.Str::limit($note, 150),
+                        $user
+                    );
 
-                return true;
+                    return true;
+                }
+
+                $referral->report->statusLogs()->create([
+                    'user_id' => $user->id,
+                    'from_status' => $referral->report->status,
+                    'to_status' => $referral->report->status,
+                    'note' => 'Referral '.$referral->reference_no.' closed ('.$outcome.'). Report stays open; choose the next action.',
+                ]);
             }
-
-            $referral->report->statusLogs()->create([
-                'user_id' => $user->id,
-                'from_status' => $referral->report->status,
-                'to_status' => $referral->report->status,
-                'note' => 'Referral '.$referral->reference_no.' closed ('.$outcome.'). Report stays open; choose the next action.',
-            ]);
 
             return false;
         });
 
-        if ($movedToInProgress) {
+        if ($movedToInProgress && $referral->report) {
             $this->notifyResident(
                 $referral->report,
                 'Agency completed work on your report',
@@ -509,8 +517,8 @@ class ReferralService
             return;
         }
 
-        // Prevent duplicate notification on rapid retry for referral_sent and referral_closed events
-        if (in_array($type, ['referral_sent', 'referral_closed'], true)) {
+        // Prevent duplicate notification on rapid retry for referral events
+        if (in_array($type, ['referral_sent', 'referral_closed', 'referral_update'], true)) {
             $alreadySent = NotificationLog::query()
                 ->where('report_id', $report->id)
                 ->where('type', $type)

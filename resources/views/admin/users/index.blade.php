@@ -12,6 +12,49 @@
     </x-slot:actions>
 </x-ui.page-header>
 
+@if(session('requires_reassignment_confirm'))
+    <div class="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
+        <div class="flex items-start gap-3">
+            <i class="fa-solid fa-triangle-exclamation text-amber-600 mt-0.5 text-lg"></i>
+            <div class="text-sm space-y-2">
+                <strong class="block font-bold">Active Assignments Warning (Reassignment Confirmation Required)</strong>
+                <p>{{ session('warning') }}</p>
+                <form method="POST" action="{{ route('admin.users.deactivate', session('requires_reassignment_confirm')) }}" class="inline-flex items-center gap-3">
+                    @csrf
+                    <input type="hidden" name="confirm_reassignment" value="1">
+                    <x-ui.button size="sm" variant="danger" type="submit">
+                        <i class="fa-solid fa-check mr-1"></i> Proceed with Deactivation Anyway
+                    </x-ui.button>
+                    <a href="{{ route('admin.users.index') }}" class="text-xs font-semibold text-slate-600 hover:text-slate-800">
+                        Cancel
+                    </a>
+                </form>
+            </div>
+        </div>
+    </div>
+@elseif(session('warning'))
+    <div class="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
+        <div class="flex items-start gap-3">
+            <i class="fa-solid fa-triangle-exclamation text-amber-600 mt-0.5"></i>
+            <p class="text-sm">{{ session('warning') }}</p>
+        </div>
+    </div>
+@endif
+
+@if(session('success'))
+    <div class="mb-6 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-emerald-950 flex items-center gap-2">
+        <i class="fa-solid fa-circle-check text-emerald-600"></i>
+        <span class="text-sm font-medium">{{ session('success') }}</span>
+    </div>
+@endif
+
+@if(session('error'))
+    <div class="mb-6 rounded-xl border border-rose-300 bg-rose-50 p-4 text-rose-950 flex items-center gap-2">
+        <i class="fa-solid fa-circle-exclamation text-rose-600"></i>
+        <span class="text-sm font-medium">{{ session('error') }}</span>
+    </div>
+@endif
+
 @if(session('generated_password'))
     <div class="mb-6 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-emerald-950">
         <div class="flex items-start gap-3">

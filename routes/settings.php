@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\BackupController;
+use App\Http\Controllers\Admin\BoundaryDatasetController;
 use App\Http\Controllers\Admin\CalendarController;
 use App\Http\Controllers\Admin\FiscalYearController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
@@ -62,6 +63,16 @@ Route::middleware(['auth', 'role:staff'])->group(function () {
         Route::put('/{purok}', [PurokController::class, 'update'])->name('update');
         Route::patch('/{purok}/toggle-active', [PurokController::class, 'toggleActive'])->name('toggle-active');
         Route::delete('/{purok}', [PurokController::class, 'destroy'])->name('destroy');
+    });
+
+    // Official Boundary Datasets (Gate D-5b)
+    Route::middleware(['permission:settings.manage'])->prefix('admin/settings/boundaries')->name('admin.boundaries.')->group(function () {
+        Route::get('/', [BoundaryDatasetController::class, 'index'])->name('index');
+        Route::get('/create', [BoundaryDatasetController::class, 'create'])->name('create');
+        Route::post('/', [BoundaryDatasetController::class, 'store'])->name('store');
+        Route::get('/{boundary}', [BoundaryDatasetController::class, 'show'])->name('show');
+        Route::post('/{boundary}/activate', [BoundaryDatasetController::class, 'activate'])->name('activate');
+        Route::post('/{boundary}/rollback', [BoundaryDatasetController::class, 'rollback'])->name('rollback');
     });
 
     // Pending confirmations

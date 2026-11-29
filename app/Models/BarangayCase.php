@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class BarangayCase extends Model
 {
@@ -99,6 +100,11 @@ class BarangayCase extends Model
     public function sourceReport(): BelongsTo
     {
         return $this->belongsTo(Report::class, 'source_report_id');
+    }
+
+    public function complaintIntake(): HasOne
+    {
+        return $this->hasOne(ComplaintIntake::class, 'case_id');
     }
 
     public function purok(): BelongsTo

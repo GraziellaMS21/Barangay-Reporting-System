@@ -34,7 +34,21 @@ return [
                     'active_pattern' => 'admin.reports.*',
                 ],
                 [
-                    'label' => 'Cases & Blotter',
+                    'label' => 'Blotter',
+                    'route' => 'admin.blotter.index',
+                    'icon' => 'fa-solid fa-book-bookmark',
+                    'permission' => 'cases.view',
+                    'active_pattern' => 'admin.blotter.*',
+                ],
+                [
+                    'label' => 'Complaints',
+                    'route' => 'admin.complaints.index',
+                    'icon' => 'fa-solid fa-file-circle-exclamation',
+                    'permission' => 'cases.view',
+                    'active_pattern' => 'admin.complaints.*',
+                ],
+                [
+                    'label' => 'Barangay Cases',
                     'route' => 'admin.cases.index',
                     'icon' => 'fa-solid fa-scale-balanced',
                     'permission' => 'cases.view',
@@ -187,6 +201,13 @@ return [
                     'icon' => 'fa-solid fa-map-pin',
                     'permission' => 'settings.manage',
                     'active_pattern' => 'admin.puroks.*',
+                ],
+                [
+                    'label' => 'Boundary Datasets',
+                    'route' => 'admin.boundaries.index',
+                    'icon' => 'fa-solid fa-draw-polygon',
+                    'permission' => 'settings.manage',
+                    'active_pattern' => 'admin.boundaries.*',
                 ],
                 [
                     'label' => 'Legacy Imports',

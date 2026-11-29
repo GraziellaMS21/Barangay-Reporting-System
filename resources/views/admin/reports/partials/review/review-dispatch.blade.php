@@ -130,6 +130,33 @@
 
           {{-- Mode B: External Agency Referral --}}
           <div class="review-mode-block space-y-4" data-mode-block="beyond" @if($isInitiallyWithin) hidden @endif>
+            @if($report->activeReferral)
+              <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 flex items-start gap-2.5">
+                <i class="fa-solid fa-triangle-exclamation text-amber-600 mt-0.5 text-sm" aria-hidden="true"></i>
+                <div class="space-y-1">
+                  <div>
+                    <span class="font-bold">Active Referral in Progress:</span>
+                    This report currently has an active referral (<strong class="font-mono text-amber-950">{{ $report->activeReferral->reference_no }}</strong>) to <strong>{{ $report->activeReferral->office?->name ?? 'External Agency' }}</strong> in status <span class="uppercase font-bold tracking-wide">{{ $report->activeReferral->status }}</span>.
+                  </div>
+                  <p class="text-[11px] text-amber-800 m-0">
+                    @if($report->activeReferral->status === 'prepared')
+                      Submitting below will update the existing prepared endorsement and recipient details before physical or portal transmission.
+                    @else
+                      This referral has already been transmitted. Once active with an agency, duplicate active referrals to the same agency are prevented by policy.
+                    @endif
+                  </p>
+                </div>
+              </div>
+            @endif
+
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-paperclip text-slate-500" aria-hidden="true"></i>
+                <span>Supporting documents: {{ $report->proofPhotos->count() }} photo(s) and location details will be linked to the referral package.</span>
+              </div>
+              <span class="text-[11px] font-semibold text-slate-500">Official Signatories Applied</span>
+            </div>
+
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <div class="flex items-center justify-between mb-1">

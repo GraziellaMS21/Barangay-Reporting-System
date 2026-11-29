@@ -11,6 +11,11 @@ class ComplaintIntake extends Model
     use HasFactory;
 
     protected $fillable = [
+        'complaint_number',
+        'source',
+        'source_report_id',
+        'encoded_by',
+        'purok_id',
         'complainant_name',
         'complainant_alias',
         'complainant_age',
@@ -65,8 +70,37 @@ class ComplaintIntake extends Model
         return $this->belongsTo(BarangayCase::class, 'case_id');
     }
 
+    public function sourceReport(): BelongsTo
+    {
+        return $this->belongsTo(Report::class, 'source_report_id');
+    }
+
+    public function purok(): BelongsTo
+    {
+        return $this->belongsTo(Purok::class, 'purok_id');
+    }
+
+    public function encoder(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'encoded_by');
+    }
+
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function getReferralTargetAttribute(): ?string
+    {
+        if ($this->status === 'referred' && preg_match('/^Referred to ([^:]+):/', (string) $this->outcome_reason, $matches)) {
+            return trim($matches[1]);
+        }
+
+        return null;
+    }
+
+    public function getReviewNotesAttribute(): ?string
+    {
+        return $this->outcome_reason;
     }
 }

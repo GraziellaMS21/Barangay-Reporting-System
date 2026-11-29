@@ -55,7 +55,9 @@ class StaffCaseIntakeDocketingTest extends TestCase
         $response = $this->actingAs($this->staff)->get(route('admin.cases.index'));
 
         $response->assertOk();
-        $response->assertSee('Cases & Blotter');
+        $response->assertSee('Blotter');
+        $response->assertSee('Complaints');
+        $response->assertSee('Barangay Cases');
         $response->assertSee('Concern Intake');
     }
 

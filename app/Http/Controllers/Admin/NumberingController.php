@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\AuditLogger;
 use App\Services\FiscalYearService;
 use App\Services\NumberingService;
 use App\Services\SettingsService;
@@ -15,7 +16,8 @@ class NumberingController extends Controller
     public function __construct(
         protected NumberingService $numbering,
         protected SettingsService $settings,
-        protected FiscalYearService $fiscalYear
+        protected FiscalYearService $fiscalYear,
+        protected AuditLogger $audit
     ) {}
 
     public function edit(): View
@@ -26,6 +28,7 @@ class NumberingController extends Controller
             'referral' => (string) setting('numbering.referral.format', 'REF-{YEAR}-{SEQ:4}'),
             'case' => (string) setting('numbering.case.format', 'CASE-{YEAR}-{SEQ:5}'),
             'blotter' => (string) setting('numbering.blotter.format', '{MM}-{SEQ:3}-{YEAR}'),
+            'complaint' => (string) setting('numbering.complaint.format', 'CMP-{YEAR}-{SEQ:4}'),
             'summons' => (string) setting('numbering.summons.format', 'SUM-{YEAR}-{SEQ:4}'),
         ];
 
@@ -33,6 +36,7 @@ class NumberingController extends Controller
             'referral' => $fy ? $this->numbering->preview('referral', $fy) : 'REF-2026-0001',
             'case' => $fy ? $this->numbering->preview('case', $fy) : 'CASE-2026-00001',
             'blotter' => $fy ? $this->numbering->preview('blotter', $fy) : '11-001-2026',
+            'complaint' => $fy ? $this->numbering->preview('complaint', $fy) : 'CMP-2026-0001',
             'summons' => $fy ? $this->numbering->preview('summons', $fy) : 'SUM-2026-0001',
         ];
 
@@ -45,6 +49,7 @@ class NumberingController extends Controller
             'referral_format' => ['required', 'string', 'max:50'],
             'case_format' => ['required', 'string', 'max:50'],
             'blotter_format' => ['required', 'string', 'max:50'],
+            'complaint_format' => ['required', 'string', 'max:50'],
             'summons_format' => ['required', 'string', 'max:50'],
         ]);
 
@@ -59,7 +64,10 @@ class NumberingController extends Controller
         $this->settings->set('numbering.referral.format', $validated['referral_format'], $request->user());
         $this->settings->set('numbering.case.format', $validated['case_format'], $request->user());
         $this->settings->set('numbering.blotter.format', $validated['blotter_format'], $request->user());
+        $this->settings->set('numbering.complaint.format', $validated['complaint_format'], $request->user());
         $this->settings->set('numbering.summons.format', $validated['summons_format'], $request->user());
+
+        $this->audit->log($request->user(), 'settings.numbering_updated', 'numbering', [], $validated);
 
         return redirect()->route('admin.numbering.edit')->with('success', 'Document numbering schemes saved successfully.');
     }

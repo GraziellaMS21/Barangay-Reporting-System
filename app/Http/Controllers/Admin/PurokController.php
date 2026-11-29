@@ -8,6 +8,7 @@ use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -21,7 +22,7 @@ class PurokController extends Controller
     {
         $puroks = Purok::query()
             ->withCount('reports')
-            ->selectRaw('id, name, is_active, code, boundary_geometry IS NOT NULL AS has_boundary')
+            ->selectRaw('id, name, is_active, code, updated_at, boundary_geometry IS NOT NULL AS has_boundary')
             ->orderBy('is_active', 'desc')
             ->orderBy('name')
             ->get();
@@ -33,11 +34,15 @@ class PurokController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120', 'unique:puroks,name'],
+            'code' => ['nullable', 'string', 'max:50', 'alpha_dash', 'unique:puroks,code'],
         ]);
 
-        $purok = Purok::create([
-            'name' => trim($validated['name']),
-        ]);
+        $payload = ['name' => trim($validated['name'])];
+        if (! empty($validated['code'])) {
+            $payload['code'] = Str::slug($validated['code']);
+        }
+
+        $purok = Purok::create($payload);
 
         $this->audit->log($request->user(), 'purok.created', $purok, [], $purok->toArray());
 
@@ -48,12 +53,18 @@ class PurokController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120', Rule::unique('puroks', 'name')->ignore($purok->id)],
+            'code' => ['nullable', 'string', 'max:50', 'alpha_dash', Rule::unique('puroks', 'code')->ignore($purok->id)],
         ]);
 
-        $old = $purok->only(['name']);
-        $purok->update(['name' => trim($validated['name'])]);
+        $old = $purok->only(['name', 'code']);
+        $updateData = ['name' => trim($validated['name'])];
+        if (! empty($validated['code'])) {
+            $updateData['code'] = Str::slug($validated['code']);
+        }
 
-        $this->audit->log($request->user(), 'purok.updated', $purok, $old, $purok->only(['name']));
+        $purok->update($updateData);
+
+        $this->audit->log($request->user(), 'purok.updated', $purok, $old, $purok->only(['name', 'code']));
 
         return redirect()->route('admin.puroks.index')->with('success', "Purok / Zone updated to \"{$purok->name}\".");
     }
@@ -90,6 +101,14 @@ class PurokController extends Controller
 
         if (DB::table('parties')->where('purok_id', $purok->id)->exists()) {
             $blocking[] = 'parties';
+        }
+
+        if (DB::table('blotters')->where('purok_id', $purok->id)->exists()) {
+            $blocking[] = 'blotters';
+        }
+
+        if (DB::table('complaint_intakes')->where('purok_id', $purok->id)->exists()) {
+            $blocking[] = 'complaint intakes';
         }
 
         if (! empty($blocking)) {

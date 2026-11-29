@@ -12,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -19,7 +20,9 @@ class ReferralController extends Controller
 {
     public function index(Request $request): View
     {
-        $officeId = $request->user()->office_id;
+        $user = $request->user();
+        abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
+        $officeId = $user->office_id;
         $status = $request->query('status', 'active');
 
         $query = Referral::where('office_id', $officeId)->with(['report.category', 'report.purok'])->latest();
@@ -46,8 +49,11 @@ class ReferralController extends Controller
 
     public function show(Request $request, Referral $referral, AuditLogger $auditLogger): View
     {
+        $user = $request->user();
+        abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
+
         // Enforce agency scoping
-        if ($referral->office_id !== $request->user()->office_id) {
+        if ($referral->office_id !== $user->office_id) {
             abort(403, 'Unauthorized access to this referral.');
         }
 
@@ -66,7 +72,10 @@ class ReferralController extends Controller
 
     public function update(Request $request, Referral $referral, AuditLogger $auditLogger, ReferralService $referralService): RedirectResponse
     {
-        if ($referral->office_id !== $request->user()->office_id) {
+        $user = $request->user();
+        abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
+
+        if ($referral->office_id !== $user->office_id) {
             abort(403, 'Unauthorized access to this referral.');
         }
 
@@ -105,12 +114,36 @@ class ReferralController extends Controller
             return redirect()->route('agency.referrals.show', $referral)->with('success', 'Referral receipt successfully acknowledged.');
         }
 
+        if ($actionType === 'decline') {
+            $validated = $request->validate([
+                'note' => ['required', 'string', 'min:5', 'max:1000'],
+            ], [
+                'note.required' => 'Provide a specific reason for declining or declaring inability to accept this referral.',
+                'note.min' => 'The reason must be at least 5 characters.',
+            ]);
+
+            $referralService->close($referral, $request->user(), 'declined', $validated['note']);
+
+            $auditLogger->log(
+                $request->user(),
+                'agency.declined_referral',
+                $referral->fresh(),
+                [],
+                ['status' => 'closed', 'outcome' => 'declined', 'reason' => $validated['note']]
+            );
+
+            return redirect()->route('agency.referrals.show', $referral)->with('success', 'Referral marked as declined / unable to accept.');
+        }
+
         if ($actionType === 'action_taken') {
             $validated = $request->validate([
                 'note' => ['required', 'string', 'min:5', 'max:1000'],
+                'visible_to_resident' => ['nullable', 'boolean'],
             ]);
 
-            DB::transaction(function () use ($referral, $validated, $request, $auditLogger) {
+            $visibleToResident = $request->boolean('visible_to_resident', true);
+
+            DB::transaction(function () use ($referral, $validated, $request, $auditLogger, $visibleToResident) {
                 $oldStatus = $referral->status;
                 $referral->update([
                     'status' => 'action_taken',
@@ -122,15 +155,32 @@ class ReferralController extends Controller
                     'note' => $validated['note'],
                     'channel' => 'portal',
                     'occurred_at' => now(),
-                    'visible_to_resident' => true,
+                    'visible_to_resident' => $visibleToResident,
                 ]);
+
+                if ($referral->report) {
+                    $timelineNote = $visibleToResident
+                        ? 'Agency update from '.$referral->office->name.': '.Str::limit($validated['note'], 120)
+                        : 'Internal agency update logged by '.$referral->office->name.'. (Hidden from resident)';
+
+                    $referral->report->statusLogs()->create([
+                        'user_id' => $request->user()->id,
+                        'from_status' => $referral->report->status,
+                        'to_status' => $referral->report->status,
+                        'note' => $timelineNote,
+                    ]);
+                }
 
                 $auditLogger->log(
                     $request->user(),
                     'agency.action_taken',
                     $referral,
                     ['status' => $oldStatus],
-                    ['status' => 'action_taken', 'note' => $validated['note']]
+                    [
+                        'status' => 'action_taken',
+                        'note' => $validated['note'],
+                        'visible_to_resident' => $visibleToResident,
+                    ]
                 );
             });
 
@@ -161,7 +211,10 @@ class ReferralController extends Controller
 
     public function message(Request $request, Referral $referral, AuditLogger $auditLogger): RedirectResponse
     {
-        if ($referral->office_id !== $request->user()->office_id) {
+        $user = $request->user();
+        abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
+
+        if ($referral->office_id !== $user->office_id) {
             abort(403, 'Unauthorized access to this referral.');
         }
 
@@ -193,7 +246,10 @@ class ReferralController extends Controller
 
     public function downloadAttachment(Request $request, Referral $referral, ReferralAttachment $attachment): StreamedResponse
     {
-        if ($referral->office_id !== $request->user()->office_id || $attachment->referral_id !== $referral->id) {
+        $user = $request->user();
+        abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
+
+        if ($referral->office_id !== $user->office_id || $attachment->referral_id !== $referral->id) {
             abort(403, 'Unauthorized access to this attachment.');
         }
 
@@ -206,7 +262,10 @@ class ReferralController extends Controller
 
     public function uploadAttachment(Request $request, Referral $referral, AuditLogger $auditLogger): RedirectResponse
     {
-        if ($referral->office_id !== $request->user()->office_id) {
+        $user = $request->user();
+        abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
+
+        if ($referral->office_id !== $user->office_id) {
             abort(403, 'Unauthorized access to this referral.');
         }
 

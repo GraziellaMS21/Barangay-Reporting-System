@@ -319,15 +319,49 @@
                             <dt class="font-semibold text-slate-500">Purok Area</dt>
                             <dd class="mt-1 font-medium text-slate-900">{{ $case->purok?->name ?? 'Barangay-wide' }}</dd>
                         </div>
-                        @if($case->sourceReport)
-                            <div class="sm:col-span-2 p-3 bg-blue-50 rounded-lg border border-blue-200">
-                                <dt class="font-semibold text-blue-900">Converted from Online Citizen Report</dt>
-                                <dd class="mt-1 text-blue-800 flex items-center justify-between flex-wrap gap-2">
-                                    <span>Tracking Code: <strong class="font-mono">{{ $case->sourceReport->tracking_code }}</strong></span>
-                                    <a href="{{ route('admin.reports.review', $case->sourceReport) }}" class="underline text-xs font-semibold">View Original Review</a>
+                        @if($sourceIntake)
+                            <div class="sm:col-span-2 p-3 bg-indigo-50 rounded-lg border border-indigo-200">
+                                <dt class="font-semibold text-indigo-900 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-file-shield text-indigo-600"></i>
+                                    <span>Originating Complaint Intake</span>
+                                </dt>
+                                <dd class="mt-1 text-indigo-800 flex items-center justify-between flex-wrap gap-2 text-xs">
+                                    <span>Complaint Number: <strong class="font-mono">{{ $sourceIntake->complaint_number ?? 'CMP-'.$sourceIntake->id }}</strong></span>
+                                    <a href="{{ route('admin.complaints.show', $sourceIntake) }}" class="underline font-bold text-indigo-700 hover:text-indigo-900">View Intake Record →</a>
                                 </dd>
                             </div>
                         @endif
+
+                        @php
+                            $relReport = $case->sourceReport ?? $sourceIntake?->sourceReport;
+                            $relBlotters = $relReport ? \App\Models\Blotter::where('source_report_id', $relReport->id)->get() : collect();
+                        @endphp
+
+                        @if($relReport)
+                            <div class="sm:col-span-2 p-3 bg-blue-50 rounded-lg border border-blue-200">
+                                <dt class="font-semibold text-blue-900 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-link text-blue-600"></i>
+                                    <span>Originating Citizen Report</span>
+                                </dt>
+                                <dd class="mt-1 text-blue-800 flex items-center justify-between flex-wrap gap-2 text-xs">
+                                    <span>Tracking Code: <strong class="font-mono">{{ $relReport->tracking_code }}</strong></span>
+                                    <a href="{{ route('admin.reports.show', $relReport) }}" class="underline font-bold text-blue-700 hover:text-blue-900">View Citizen Report →</a>
+                                </dd>
+                            </div>
+                        @endif
+
+                        @foreach($relBlotters as $blotter)
+                            <div class="sm:col-span-2 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                                <dt class="font-semibold text-slate-800 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-book-bookmark text-slate-600"></i>
+                                    <span>Linked Incident Blotter</span>
+                                </dt>
+                                <dd class="mt-1 text-slate-700 flex items-center justify-between flex-wrap gap-2 text-xs">
+                                    <span>Blotter Entry: <strong class="font-mono">{{ $blotter->blotter_number }}</strong></span>
+                                    <a href="{{ route('admin.blotter.show', $blotter) }}" class="underline font-bold text-slate-700 hover:text-slate-900">View Blotter Record →</a>
+                                </dd>
+                            </div>
+                        @endforeach
                     </dl>
                 </x-ui.card>
 
@@ -833,6 +867,49 @@
                             @endif
                         </div>
                     @endif
+                </div>
+            </x-ui.card>
+
+            <!-- Related Official Records (TR5.8 / Flow B4) -->
+            <x-ui.card class="p-5 border border-slate-200 bg-white shadow-sm space-y-3 text-xs">
+                <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-2 flex items-center gap-1.5">
+                    <i class="fa-solid fa-network-wired text-indigo-600"></i>
+                    <span>Related Records (Flow B4)</span>
+                </h3>
+                <div class="space-y-2">
+                    @if($sourceIntake)
+                        <div class="p-2.5 rounded-lg bg-indigo-50/70 border border-indigo-200 space-y-1">
+                            <span class="block text-[10px] font-bold uppercase text-indigo-900">Formal Complaint</span>
+                            <div class="flex items-center justify-between">
+                                <span class="font-mono font-bold text-indigo-800">{{ $sourceIntake->complaint_number ?? 'CMP-'.$sourceIntake->id }}</span>
+                                <a href="{{ route('admin.complaints.show', $sourceIntake) }}" class="text-[11px] font-bold text-indigo-700 hover:underline">View Intake →</a>
+                            </div>
+                        </div>
+                    @else
+                        <div class="p-2 rounded bg-slate-50 border border-slate-200 text-slate-500 text-[11px]">
+                            <span>No formal complaint linked (Legacy case record)</span>
+                        </div>
+                    @endif
+
+                    @if($relReport)
+                        <div class="p-2.5 rounded-lg bg-blue-50/70 border border-blue-200 space-y-1">
+                            <span class="block text-[10px] font-bold uppercase text-blue-900">Originating Concern</span>
+                            <div class="flex items-center justify-between">
+                                <span class="font-mono font-bold text-blue-800">{{ $relReport->tracking_code }}</span>
+                                <a href="{{ route('admin.reports.show', $relReport) }}" class="text-[11px] font-bold text-blue-700 hover:underline">View Concern →</a>
+                            </div>
+                        </div>
+                    @endif
+
+                    @foreach($relBlotters as $relBlotter)
+                        <div class="p-2.5 rounded-lg bg-slate-100 border border-slate-200 space-y-1">
+                            <span class="block text-[10px] font-bold uppercase text-slate-700">Incident Blotter</span>
+                            <div class="flex items-center justify-between">
+                                <span class="font-mono font-bold text-slate-800">{{ $relBlotter->blotter_number }}</span>
+                                <a href="{{ route('admin.blotter.show', $relBlotter) }}" class="text-[11px] font-bold text-slate-700 hover:underline">View Blotter →</a>
+                            </div>
+                        </div>
+                    @endforeach
                 </div>
             </x-ui.card>
 

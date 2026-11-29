@@ -8,6 +8,7 @@ use App\Models\Referral;
 use App\Models\ReferralUpdate;
 use App\Models\Report;
 use App\Models\User;
+use App\Services\AuditLogger;
 use App\Services\ReferralService;
 use App\Services\SignatoryResolver;
 use Illuminate\Http\RedirectResponse;
@@ -48,7 +49,8 @@ class ReferralController extends Controller
 
         $offices = Office::query()
             ->with('defaultAssignee:id,name')
-            ->withCount(['reports', 'referrals', 'categories', 'routingRules'])
+            ->with(['users' => fn ($q) => $q->where('is_active', true)->select('id', 'name', 'email', 'office_id', 'role', 'is_active')])
+            ->withCount(['reports', 'referrals', 'categories', 'routingRules', 'users', 'agencyRegistrations'])
             ->orderByDesc('is_active')
             ->orderByDesc('is_internal')
             ->orderBy('name')
@@ -251,23 +253,39 @@ class ReferralController extends Controller
         ]);
     }
 
-    public function markSent(Request $request, Referral $referral): RedirectResponse
+    public function markSent(Request $request, Referral $referral, AuditLogger $auditLogger): RedirectResponse
     {
         abort_unless($referral->isOpen(), 409, 'This referral is already closed.');
 
         $validated = $request->validate([
             'sent_at' => ['nullable', 'date'],
             'sent_via' => ['nullable', Rule::in(array_keys(Referral::SENT_VIA))],
+            'follow_up_at' => ['nullable', 'date'],
         ]);
 
         $reviewer = $request->user();
         abort_unless($reviewer instanceof User, 403);
+        $oldStatus = $referral->status;
 
         $referral = $this->referralService->markSent(
             $referral,
             $reviewer,
             $validated['sent_at'] ?? null,
-            $validated['sent_via'] ?? null
+            $validated['sent_via'] ?? null,
+            $validated['follow_up_at'] ?? null
+        );
+
+        $auditLogger->log(
+            $reviewer,
+            'referral.marked_sent',
+            $referral,
+            ['status' => $oldStatus],
+            [
+                'status' => 'sent',
+                'sent_at' => $referral->sent_at?->toDateTimeString(),
+                'sent_via' => $referral->sent_via,
+                'follow_up_at' => $referral->follow_up_at?->toDateString(),
+            ]
         );
 
         return back()->with('success', 'Referral '.$referral->reference_no.' marked as sent. Follow-up scheduled for '
@@ -315,7 +333,7 @@ class ReferralController extends Controller
             .($update->visible_to_resident ? ' and shared with the resident.' : ' (internal only).'));
     }
 
-    public function close(Request $request, Referral $referral): RedirectResponse
+    public function close(Request $request, Referral $referral, AuditLogger $auditLogger): RedirectResponse
     {
         abort_unless($referral->isOpen(), 409, 'This referral is already closed.');
 
@@ -329,13 +347,26 @@ class ReferralController extends Controller
 
         $reviewer = $request->user();
         abort_unless($reviewer instanceof User, 403);
+        $oldStatus = $referral->status;
 
         $referral = $this->referralService->close($referral, $reviewer, $validated['outcome'], $validated['note']);
 
-        return $referral->report->status === 'resolved'
-            ? back()->with('success', 'Referral closed as resolved. The report is now resolved.')
-            : back()->with('success', 'Referral closed ('.$validated['outcome']
-                .'). The report stays open; choose the next action in Route and assign.');
+        $auditLogger->log(
+            $reviewer,
+            'referral.closed',
+            $referral,
+            ['status' => $oldStatus],
+            ['status' => 'closed', 'outcome' => $validated['outcome'], 'note' => $validated['note']]
+        );
+
+        $reportStatus = $referral->report?->status;
+        $successMsg = match ($reportStatus) {
+            'in_progress' => 'Referral closed as resolved. The report is now in progress awaiting barangay site verification and proof photos.',
+            'resolved' => 'Referral closed as resolved. The report is now resolved.',
+            default => 'Referral closed ('.$validated['outcome'].'). The parent record stays open for follow-up.',
+        };
+
+        return back()->with('success', $successMsg);
     }
 
     public function updatePhoto(Referral $referral, ReferralUpdate $update): StreamedResponse

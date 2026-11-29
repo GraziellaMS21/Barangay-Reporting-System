@@ -3,6 +3,9 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\BarangayCase;
+use App\Models\Blotter;
+use App\Models\ComplaintIntake;
+use App\Models\FiscalYear;
 use App\Models\Party;
 use App\Models\Purok;
 use App\Models\Report;
@@ -163,5 +166,87 @@ class PurokManagementTest extends TestCase
 
         $response->assertOk();
         $response->assertSeeInOrder(['Purok With Boundary', 'Provisional']);
+    }
+
+    public function test_purok_can_be_created_with_custom_canonical_code(): void
+    {
+        $response = $this->post(route('admin.puroks.store'), [
+            'name' => 'Purok 12 - Sunrise',
+            'code' => 'purok-12-sunrise',
+        ]);
+
+        $response->assertRedirect(route('admin.puroks.index'));
+        $this->assertDatabaseHas('puroks', [
+            'name' => 'Purok 12 - Sunrise',
+            'code' => 'purok-12-sunrise',
+        ]);
+    }
+
+    public function test_purok_deletion_is_blocked_when_referenced_by_blotters(): void
+    {
+        $fy = FiscalYear::firstOrCreate(
+            ['year' => 2026],
+            ['label' => 'FY 2026', 'starts_on' => '2026-01-01', 'ends_on' => '2026-12-31', 'status' => 'active']
+        );
+
+        $purok = Purok::create(['name' => 'Purok With Blotter']);
+        Blotter::create([
+            'blotter_number' => 'BLOT-2026-TEST-P',
+            'fiscal_year_id' => $fy->id,
+            'incident_date' => now()->toDateString(),
+            'reporter_name' => 'Test Reporter',
+            'narrative' => 'Factual observation in purok.',
+            'purok_id' => $purok->id,
+            'status' => 'recorded',
+            'recorded_by' => auth()->id(),
+        ]);
+
+        $response = $this->from(route('admin.puroks.index'))
+            ->delete(route('admin.puroks.destroy', $purok));
+
+        $response->assertRedirect(route('admin.puroks.index'));
+        $response->assertSessionHas('error', 'Cannot delete "Purok With Blotter" because it is linked to existing blotters. Consider deactivating it instead.');
+        $this->assertDatabaseHas('puroks', ['id' => $purok->id]);
+    }
+
+    public function test_purok_deletion_is_blocked_when_referenced_by_complaints(): void
+    {
+        $purok = Purok::create(['name' => 'Purok With Complaint']);
+        ComplaintIntake::create([
+            'complaint_number' => 'CMP-2026-TEST-P',
+            'source' => 'walk_in',
+            'complainant_name' => 'Citizen A',
+            'complainant_contact' => '0912-333-4444',
+            'complainant_address' => 'Purok With Complaint',
+            'complainant_residency_claim' => 'resident',
+            'respondent_name' => 'Citizen B',
+            'respondent_address' => 'Purok With Complaint',
+            'what_happened' => 'Boundary grievance.',
+            'purok_id' => $purok->id,
+            'status' => 'pending',
+            'submitted_at' => now(),
+        ]);
+
+        $response = $this->from(route('admin.puroks.index'))
+            ->delete(route('admin.puroks.destroy', $purok));
+
+        $response->assertRedirect(route('admin.puroks.index'));
+        $response->assertSessionHas('error', 'Cannot delete "Purok With Complaint" because it is linked to existing complaint intakes. Consider deactivating it instead.');
+        $this->assertDatabaseHas('puroks', ['id' => $purok->id]);
+    }
+
+    public function test_purok_index_displays_canonical_code_and_last_updated(): void
+    {
+        $purok = Purok::create([
+            'name' => 'Purok San Jose',
+            'code' => 'purok-san-jose',
+            'is_active' => true,
+        ]);
+
+        $response = $this->get(route('admin.puroks.index'));
+        $response->assertOk();
+        $response->assertSee('purok-san-jose');
+        $response->assertSee('Purok San Jose');
+        $response->assertSee(now()->format('M d, Y'));
     }
 }

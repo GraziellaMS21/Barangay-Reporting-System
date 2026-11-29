@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\BarangayCase;
+use App\Models\Blotter;
+use App\Models\ComplaintIntake;
 use App\Models\FiscalYear;
 use App\Models\NumberSequence;
 use App\Models\Referral;
@@ -65,7 +67,8 @@ class NumberingService
         $default = match ($type) {
             'referral' => 'REF-{YEAR}-{SEQ:4}',
             'case' => '{MM}-{SEQ:3}-{YEAR}',
-            'blotter' => '{MM}-{SEQ:3}-{YEAR}',
+            'blotter' => 'BLOT-{YEAR}-{SEQ:4}',
+            'complaint' => 'CMP-{YEAR}-{SEQ:4}',
             'summons' => 'SUM-{YEAR}-{SEQ:4}',
             default => strtoupper($type).'-{YEAR}-{SEQ:4}',
         };
@@ -89,7 +92,9 @@ class NumberingService
     {
         return match ($type) {
             'summons' => Summons::where('summons_number', $number)->exists(),
-            'case', 'blotter' => BarangayCase::where('case_number', $number)->exists(),
+            'case' => BarangayCase::where('case_number', $number)->exists(),
+            'blotter' => Blotter::where('blotter_number', $number)->exists() || BarangayCase::where('case_number', $number)->exists(),
+            'complaint' => ComplaintIntake::where('complaint_number', $number)->exists(),
             'referral' => Referral::where('reference_no', $number)->exists(),
             default => false,
         };

@@ -68,6 +68,22 @@ class CategorySettingsController extends Controller
         return redirect()->route('admin.settings.categories.index')->with('success', 'Category updated.');
     }
 
+    public function destroy(
+        Request $request,
+        Category $category,
+        SettingsManagementService $settingsManagementService
+    ): RedirectResponse {
+        if ($category->reports()->exists() || $category->routingRules()->exists()) {
+            throw ValidationException::withMessages([
+                'category' => "Category '{$category->name}' is referenced by historical reports or routing rules and cannot be deleted. Deactivate it instead.",
+            ]);
+        }
+
+        $settingsManagementService->delete($category, $request->user(), self::AUDITED_FIELDS);
+
+        return redirect()->route('admin.settings.categories.index')->with('success', 'Category deleted.');
+    }
+
     /**
      * @return array{name: string, slug: string, risk_weight: int, default_office_id: int|null, is_active: bool}
      */

@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\People\SaveUserRequest;
 use App\Http\Requests\Admin\People\UpdateUserPermissionsRequest;
 use App\Models\AgencyRegistration;
 use App\Models\BarangayCase;
+use App\Models\ComplaintIntake;
 use App\Models\Office;
 use App\Models\Permission;
 use App\Models\Position;
@@ -324,11 +325,21 @@ class UserController extends Controller
                 ->whereNotIn('status', ['settled', 'dismissed', 'repudiated', 'escalated'])
                 ->count();
 
-            $totalActive = $activeReportsCount + $activeCasesCount;
+            $pendingIntakesCount = ComplaintIntake::query()
+                ->where('reviewed_by', $user->id)
+                ->whereIn('status', ['pending', 'needs_clarification'])
+                ->count();
+
+            $totalActive = $activeReportsCount + $activeCasesCount + $pendingIntakesCount;
 
             if ($totalActive > 0 && ! $request->boolean('confirm_reassignment')) {
+                $details = [];
+                if ($activeReportsCount > 0) $details[] = "{$activeReportsCount} report(s)";
+                if ($activeCasesCount > 0) $details[] = "{$activeCasesCount} case(s)";
+                if ($pendingIntakesCount > 0) $details[] = "{$pendingIntakesCount} pending complaint review(s)";
+
                 return redirect()->route('admin.users.index')
-                    ->with('warning', "User {$user->name} has {$totalActive} active assignment(s) ({$activeReportsCount} report(s), {$activeCasesCount} case(s)). Confirm deactivation to proceed.")
+                    ->with('warning', "User {$user->name} has {$totalActive} active assignment(s) (" . implode(', ', $details) . "). Confirm deactivation to proceed.")
                     ->with('requires_reassignment_confirm', $user->id);
             }
         }

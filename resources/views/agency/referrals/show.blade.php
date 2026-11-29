@@ -30,12 +30,17 @@
     <div class="lg:col-span-2 space-y-6">
       <x-ui.card>
         <div class="border-b border-slate-200 pb-4 mb-4">
-          <span class="text-xs font-semibold uppercase tracking-wider text-blue-600">Official Referral Matter</span>
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-blue-600">Official Referral Matter</span>
+            <span class="font-mono text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded">
+              Ref: {{ $referral->reference_no }}
+            </span>
+          </div>
           <h2 class="text-lg font-bold text-slate-900 mt-1">
             {{ $referral->report?->category?->name ?? 'Community Concern' }}
           </h2>
           <p class="text-xs text-slate-500 mt-0.5">
-            Forwarded by {{ setting('barangay.name', 'Barangay Calarian') }} · Location: {{ $referral->report?->purok?->name ?? 'Calarian' }}
+            Tracking Code: <strong class="font-mono text-slate-700">{{ $referral->report?->tracking_code ?? $referral->case?->case_number ?? 'N/A' }}</strong> · Forwarded by {{ setting('barangay.name', 'Barangay Calarian') }} · Location: {{ $referral->report?->purok?->name ?? 'Calarian' }}
           </p>
         </div>
 
@@ -168,10 +173,11 @@
         <h3 class="text-base font-bold text-slate-900 mb-3">Agency Actions</h3>
 
         @if($referral->status === 'sent')
-          {{-- Step 1: Acknowledge Receipt --}}
-          <form method="POST" action="{{ route('agency.referrals.update', $referral) }}" class="space-y-3 mb-6">
+          {{-- Option 1: Acknowledge Receipt --}}
+          <form method="POST" action="{{ route('agency.referrals.update', $referral) }}" class="space-y-3 mb-5 pb-5 border-b border-slate-200">
             @csrf
             <input type="hidden" name="action_type" value="acknowledge">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800">Acknowledge Receipt</h4>
             <p class="text-xs text-slate-600">Acknowledge that your department has received this referral.</p>
             
             <x-ui.form-field name="agency_reference_no" label="Your Agency Case / Blotter No. (Optional)" :required="false">
@@ -180,6 +186,22 @@
 
             <x-ui.button type="submit" variant="primary" class="w-full justify-center">
               <i class="fa-solid fa-check-double mr-1.5"></i> Acknowledge Receipt
+            </x-ui.button>
+          </form>
+
+          {{-- Option 2: Decline / Inability to Accept --}}
+          <form method="POST" action="{{ route('agency.referrals.update', $referral) }}" class="space-y-3" onsubmit="return confirm('Confirm declining or returning this referral to the barangay?');">
+            @csrf
+            <input type="hidden" name="action_type" value="decline">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-rose-700">Inability to Accept / Decline</h4>
+            <p class="text-xs text-slate-600">If this matter is beyond agency authority or cannot be accommodated, record the formal reason.</p>
+
+            <x-ui.form-field name="note" label="Reason for Inability to Accept" :required="true">
+              <textarea name="note" rows="2" class="w-full rounded-lg border-rose-300 text-xs shadow-sm" placeholder="Explain why your office cannot accept this referral..." required></textarea>
+            </x-ui.form-field>
+
+            <x-ui.button type="submit" variant="danger" class="w-full justify-center">
+              <i class="fa-solid fa-ban mr-1.5"></i> Decline / Return Referral
             </x-ui.button>
           </form>
 
@@ -193,6 +215,12 @@
             <x-ui.form-field name="note" label="Action Taken Summary" :required="true">
               <textarea name="note" rows="3" class="w-full rounded-lg border-slate-300 text-xs shadow-sm" placeholder="Details of inspection, response team dispatch, or preliminary findings..." required></textarea>
             </x-ui.form-field>
+
+            <div class="flex items-center gap-2 text-xs pt-1">
+              <input type="hidden" name="visible_to_resident" value="0">
+              <input type="checkbox" id="action_visible_to_resident" name="visible_to_resident" value="1" checked class="rounded border-slate-300 text-blue-600">
+              <label for="action_visible_to_resident" class="font-medium text-slate-700">Visible to resident tracking timeline</label>
+            </div>
 
             <x-ui.button type="submit" variant="primary" class="w-full justify-center">
               <i class="fa-solid fa-shield-halved mr-1.5"></i> Record Action Taken

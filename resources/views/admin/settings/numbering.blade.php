@@ -103,8 +103,28 @@
             </div>
         </x-ui.card>
 
-        <!-- 4. Summons Scheme -->
-        <x-ui.card title="4. Summons & Hearing Notice Scheme">
+        <!-- 4. Complaint Intake Scheme -->
+        <x-ui.card title="4. Complaint Intake Identifier Scheme">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 items-start">
+                <div class="text-xs text-slate-500 sm:col-span-1 leading-relaxed">
+                    Pre-conciliation intake identifier issued upon resident filing or walk-in recording prior to Lupon docketing.
+                </div>
+                <div class="sm:col-span-2 space-y-3">
+                    <x-ui.form-field label="Format Mask *" name="complaint_format" required>
+                        <input type="text" name="complaint_format" id="complaint_format" required
+                            value="{{ old('complaint_format', $formats['complaint']) }}"
+                            class="w-full rounded-lg border-slate-300 text-sm font-mono focus:border-blue-500 focus:ring-blue-500" />
+                    </x-ui.form-field>
+                    <div class="flex items-center gap-2 text-xs text-slate-600">
+                        <span>Live Preview:</span>
+                        <code class="px-2 py-0.5 bg-slate-100 rounded border border-slate-200 font-bold text-blue-700">{{ $previews['complaint'] }}</code>
+                    </div>
+                </div>
+            </div>
+        </x-ui.card>
+
+        <!-- 5. Summons Scheme -->
+        <x-ui.card title="5. Summons & Hearing Notice Scheme">
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 items-start">
                 <div class="text-xs text-slate-500 sm:col-span-1 leading-relaxed">
                     Identifier generated on legal summonses and conciliation subpoenas served by peace officers / tanods.

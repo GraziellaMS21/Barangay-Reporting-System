@@ -85,6 +85,32 @@
             @endif
             @if(filter_var(\App\Models\Setting::value('cases.enabled') ?? config('cases.enabled', true), FILTER_VALIDATE_BOOLEAN) && auth()->user()?->hasPermission('cases.create'))
               @includeIf('admin.cases.partials.convert-button', ['report' => $report, 'formId' => 'kebab-convert-case-form'])
+              @php
+                $linkedBlotter = \App\Models\Blotter::where('source_report_id', $report->id)->first();
+                $linkedComplaint = \App\Models\ComplaintIntake::where('source_report_id', $report->id)->first();
+              @endphp
+              @if($linkedBlotter)
+                <a href="{{ route('admin.blotter.show', $linkedBlotter) }}" class="w-full px-3.5 py-2 text-left text-blue-700 hover:bg-blue-50 flex items-center gap-2.5 font-medium">
+                  <i class="fa-solid fa-book-bookmark text-blue-600 w-4 text-center" aria-hidden="true"></i>
+                  <span>View Blotter: {{ $linkedBlotter->blotter_number }}</span>
+                </a>
+              @else
+                <a href="{{ route('admin.blotter.create', ['source_report_id' => $report->id]) }}" class="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 font-medium">
+                  <i class="fa-solid fa-book-bookmark text-blue-600 w-4 text-center" aria-hidden="true"></i>
+                  <span>Record in Blotter</span>
+                </a>
+              @endif
+              @if($linkedComplaint)
+                <a href="{{ route('admin.complaints.show', $linkedComplaint) }}" class="w-full px-3.5 py-2 text-left text-indigo-700 hover:bg-indigo-50 flex items-center gap-2.5 font-medium">
+                  <i class="fa-solid fa-file-shield text-indigo-600 w-4 text-center" aria-hidden="true"></i>
+                  <span>View Complaint: {{ $linkedComplaint->complaint_number }}</span>
+                </a>
+              @else
+                <a href="{{ route('admin.complaints.create', ['source_report_id' => $report->id]) }}" class="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 font-medium">
+                  <i class="fa-solid fa-file-shield text-indigo-600 w-4 text-center" aria-hidden="true"></i>
+                  <span>Endorse to Complaint Intake</span>
+                </a>
+              @endif
             @endif
             @if($canMergeDuplicate)
               <button type="button" class="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 font-medium"

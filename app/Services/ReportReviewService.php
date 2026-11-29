@@ -78,6 +78,9 @@ class ReportReviewService
                 if ($intent === 'referral' && ! $selectedOffice->is_external) {
                     throw new \InvalidArgumentException('Choose an external agency before preparing the referral.');
                 }
+                if ($intent === 'referral' && ! $selectedOffice->is_active) {
+                    throw new \InvalidArgumentException('The selected agency is inactive.');
+                }
             }
 
             if ($lockedReport->reviewed_at === null) {
@@ -224,8 +227,16 @@ class ReportReviewService
                     throw new \InvalidArgumentException('Emergency-flagged reports cannot be referred.');
                 }
 
+                if (in_array($lockedReport->status, ['resolved', 'no_action', 'merged'], true)) {
+                    throw new \InvalidArgumentException('Closed or resolved reports cannot be referred.');
+                }
+
                 if (! $selectedOffice || ! $selectedOffice->is_external) {
                     throw new \InvalidArgumentException('Choose an external agency before preparing the referral.');
+                }
+
+                if (! $selectedOffice->is_active) {
+                    throw new \InvalidArgumentException('The selected agency is inactive.');
                 }
 
                 $this->logOverrideIfNeeded($lockedReport, $reviewer, $ruleMode, $chosenMode, $intent);

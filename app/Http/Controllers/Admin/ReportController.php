@@ -363,6 +363,8 @@ class ReportController extends Controller
             'proofPhotos',
             'activeReferral.office',
             'activeReferral.updates.user',
+            'referrals.office',
+            'referrals.updates.user',
             'duplicateSuggestions' => fn ($query) => $query
                 ->where('decision', 'pending')
                 ->orderByDesc('score')
@@ -503,13 +505,16 @@ class ReportController extends Controller
             ]);
         }
 
-        foreach ($report->activeReferral?->updates ?? [] as $referralUpdate) {
-            $activityEntries->push([
-                'at' => $referralUpdate->occurred_at ?? $referralUpdate->created_at,
-                'title' => 'Referral update ('.$referralUpdate->channel.')',
-                'body' => $referralUpdate->note,
-                'user' => $referralUpdate->user?->name,
-            ]);
+        foreach ($report->referrals as $historyReferral) {
+            foreach ($historyReferral->updates as $referralUpdate) {
+                $activityEntries->push([
+                    'at' => $referralUpdate->occurred_at ?? $referralUpdate->created_at,
+                    'title' => 'Referral update ('.$historyReferral->reference_no.' · '.$referralUpdate->channel.')',
+                    'body' => $referralUpdate->note,
+                    'user' => $referralUpdate->user?->name,
+                    'visible_to_resident' => $referralUpdate->visible_to_resident,
+                ]);
+            }
         }
 
         foreach (AuditLog::query()
@@ -772,10 +777,12 @@ class ReportController extends Controller
         }
 
         $report->refresh();
+        $refNo = $report->activeReferral?->reference_no ?? 'REF-NEW';
+        $agencyName = $report->office?->name ?? 'selected agency';
         $message = match ([$report->status, $intent]) {
-            ['referred', 'referral'] => 'Referral prepared. Track it in Route and assign and on the referrals page.',
-            ['referred', 'route'] => 'Review saved and report referred to the selected office.',
-            'referred' => 'Review saved and report referred to the selected office.',
+            ['referred', 'referral'] => "Referral {$refNo} prepared for {$agencyName}. Next action: Transmit endorsement letter to agency.",
+            ['referred', 'route'] => "Review saved and report referred to {$agencyName}.",
+            'referred' => "Review saved and report referred to {$agencyName}.",
             ['routed', 'route'] => 'Review saved and report routed.',
             default => 'Review saved without routing.',
         };
@@ -872,30 +879,45 @@ class ReportController extends Controller
     public function referReport(
         Request $request,
         Report $report,
-        RoutingService $routingService,
-        ReportStatusService $statusService
+        ReferralService $referralService
     ): RedirectResponse {
-        abort_if($report->is_emergency || $report->status === 'emergency_flagged', 409);
+        abort_if(
+            $report->is_emergency || $report->status === 'emergency_flagged' || in_array($report->status, ['resolved', 'no_action', 'merged'], true),
+            409
+        );
 
         $validated = $request->validate([
-            'office_id' => ['required', 'integer', Rule::exists('offices', 'id')],
+            'office_id' => [
+                'required',
+                'integer',
+                Rule::exists('offices', 'id')->where('is_external', true)->where('is_active', true),
+            ],
             'note' => ['required', 'string', 'max:500'],
+            'referral_letter' => ['nullable', 'string', 'max:20000'],
+            'follow_up_owner_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('users', 'id')->where(fn ($query) => $query->whereIn('role', ['admin', 'staff'])),
+            ],
+        ], [
+            'office_id.exists' => 'The selected agency is invalid, inactive, or not an external agency.',
         ]);
 
-        DB::transaction(function () use ($report, $validated, $request, $routingService, $statusService): void {
-            $lockedReport = Report::query()->whereKey($report->id)->lockForUpdate()->firstOrFail();
-            $office = Office::query()->findOrFail($validated['office_id']);
-            if ($lockedReport->status === 'needs_info') {
-                $statusService->transition($lockedReport, 'under_review', 'Review resumed before referral.', $request->user());
-            }
+        try {
+            $office = Office::query()->where('is_external', true)->where('is_active', true)->findOrFail((int) $validated['office_id']);
+            $referral = $referralService->prepareReferral(
+                $report,
+                $office,
+                $request->user(),
+                $validated['referral_letter'] ?? null,
+                $validated['note'] ?? null,
+                isset($validated['follow_up_owner_id']) ? (int) $validated['follow_up_owner_id'] : null
+            );
+        } catch (\InvalidArgumentException $e) {
+            return back()->withInput()->withErrors(['office_id' => $e->getMessage()]);
+        }
 
-            $lockedReport->office_id = $office->id;
-            $lockedReport->save();
-            $routingService->createReferral($lockedReport, $office, $request->user());
-            $statusService->transition($lockedReport, 'referred', $validated['note'], $request->user());
-        });
-
-        return back()->with('success', 'Report referred to the selected office.');
+        return back()->with('success', "Report referred to {$office->name} (Reference: {$referral->reference_no}). Next action: transmit endorsement.");
     }
 
     public function markDuplicate(Request $request, Report $report, ReportStatusService $statusService): RedirectResponse

@@ -29,6 +29,7 @@ class Referral extends Model
         'email' => 'Email',
         'hand_delivered' => 'Hand delivered',
         'phone' => 'Phone',
+        'portal' => 'Agency Portal',
     ];
 
     public const CHANNELS = [

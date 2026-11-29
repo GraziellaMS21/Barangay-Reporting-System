@@ -311,7 +311,9 @@
           <tr>
             <th class="text-left">Office / Agency</th>
             <th class="text-left">Type</th>
-            <th class="text-left">Contact</th>
+            <th class="text-left">Contact / Address</th>
+            <th class="text-left">Receiving Accounts</th>
+            <th class="text-center">Referral Eligibility</th>
             <th class="text-center">Cases</th>
             <th class="text-center">Active</th>
             <th class="text-center">Actions</th>
@@ -323,7 +325,23 @@
               $isInternal = $office->directoryType() === 'internal';
               $totalCases = $office->reports_count + $office->referrals_count;
               $canDelete = ($totalCases + $office->categories_count + $office->routing_rules_count) === 0;
-              $searchText = strtolower($office->name . ' ' . $office->contact_person . ' ' . ($office->defaultAssignee?->name ?? ''));
+              $searchText = strtolower($office->name . ' ' . $office->description . ' ' . $office->contact_person . ' ' . $office->contact_email . ' ' . ($office->defaultAssignee?->name ?? ''));
+              $isEligible = $office->isEligibleForReferral();
+              $activeAccountsCount = $office->users_count ?? 0;
+              $drawerOfficeData = [
+                'name' => $office->name,
+                'type_label' => $isInternal ? 'Internal Office (Within barangay)' : 'External Partner Agency (Beyond barangay)',
+                'description' => $office->description ?: 'No scope notes recorded.',
+                'eligibility' => $isInternal ? 'Internal — Not for External Referral' : ($office->is_active ? 'Eligible for new referrals' : 'Inactive (Cannot receive new referrals)'),
+                'contact_person' => $office->contact_person,
+                'contact_phone' => $office->contact_phone,
+                'contact_email' => $office->contact_email,
+                'address' => $office->address,
+                'receiving_accounts' => $isInternal ? ($office->defaultAssignee?->name ?? 'None') : ($activeAccountsCount > 0 ? "{$activeAccountsCount} active portal user(s)" : 'Manual transmission only (No active accounts)'),
+                'reports_count' => $office->reports_count,
+                'referrals_count' => $office->referrals_count,
+                'url' => route('admin.referrals.index', ['office_id' => $office->id]),
+              ];
             @endphp
             <tr class="off-row" data-off-type="{{ $office->directoryType() }}" data-off-search="{{ $searchText }}">
               {{-- Name --}}
@@ -343,15 +361,58 @@
                 @endif
               </td>
 
-              {{-- Contact --}}
-              <td data-label="Contact">
+              {{-- Contact / Address --}}
+              <td data-label="Contact / Address">
                 @if($office->contact_person || ($isInternal && $office->defaultAssignee))
                   <span class="text-xs font-medium text-slate-800 truncate block">
                     {{ $office->contact_person ?: $office->defaultAssignee?->name }}
                   </span>
                 @endif
-                @if($office->contact_phone)
-                  <span class="text-[11px] text-slate-400 truncate block">{{ $office->contact_phone }}</span>
+                @if($office->contact_phone || $office->contact_email)
+                  <span class="text-[11px] text-slate-500 truncate block">
+                    {{ collect([$office->contact_phone, $office->contact_email])->filter()->implode(' · ') }}
+                  </span>
+                @endif
+                @if($office->address)
+                  <span class="text-[10px] text-slate-400 truncate block mt-0.5">
+                    <i class="fa-solid fa-location-dot text-[9px] mr-0.5" aria-hidden="true"></i>{{ \Illuminate\Support\Str::limit($office->address, 35) }}
+                  </span>
+                @endif
+              </td>
+
+              {{-- Receiving Accounts --}}
+              <td data-label="Receiving Accounts">
+                @if($isInternal)
+                  <span class="text-xs text-slate-600 font-medium">
+                    {{ $office->defaultAssignee?->name ?? 'Unassigned' }}
+                  </span>
+                @else
+                  @if($activeAccountsCount > 0)
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200" title="{{ $activeAccountsCount }} receiving portal account(s) active">
+                      <i class="fa-solid fa-user-check text-[10px]" aria-hidden="true"></i> {{ $activeAccountsCount }} account{{ $activeAccountsCount === 1 ? '' : 's' }}
+                    </span>
+                  @else
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200" title="Transmission via printed letter or direct email">
+                      <i class="fa-solid fa-envelope-open-text text-[9px]" aria-hidden="true"></i> Manual dispatch
+                    </span>
+                  @endif
+                @endif
+              </td>
+
+              {{-- Eligibility --}}
+              <td data-label="Referral Eligibility" class="text-center">
+                @if($isInternal)
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium text-slate-500 bg-slate-50 border border-slate-200">
+                    Barangay Unit
+                  </span>
+                @elseif($office->is_active)
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    <i class="fa-solid fa-circle-check text-[10px]" aria-hidden="true"></i> Eligible
+                  </span>
+                @else
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-300">
+                    <i class="fa-solid fa-ban text-[10px]" aria-hidden="true"></i> Inactive
+                  </span>
                 @endif
               </td>
 
@@ -384,8 +445,11 @@
 
               {{-- Actions --}}
               <td data-label="Actions" class="text-center">
-                @if(auth()->user()->isAdmin())
-                  <div class="flex items-center justify-center gap-1">
+                <div class="flex items-center justify-center gap-1">
+                  <button type="button" class="text-slate-400 hover:text-indigo-600 p-1 transition-colors" onclick="openOfficeDrawer({{ json_encode($drawerOfficeData) }})" title="View {{ $office->name }} Directory Details">
+                    <i class="fa-solid fa-circle-info text-xs"></i>
+                  </button>
+                  @if(auth()->user()->isAdmin())
                     <button type="button" class="text-slate-400 hover:text-blue-600 p-1 transition-colors" onclick="openEditOfficeModal({{ json_encode($office) }})" title="Edit {{ $office->name }}">
                       <i class="fa-solid fa-pen-to-square text-xs"></i>
                     </button>
@@ -402,13 +466,13 @@
                         <i class="fa-solid fa-lock text-xs"></i>
                       </span>
                     @endif
-                  </div>
-                @endif
+                  @endif
+                </div>
               </td>
             </tr>
           @empty
             <tr>
-              <td colspan="6" class="p-8 text-center text-sm text-slate-500">No offices or agencies registered.</td>
+              <td colspan="8" class="p-8 text-center text-sm text-slate-500">No offices or agencies registered.</td>
             </tr>
           @endforelse
         </tbody>
@@ -644,8 +708,39 @@ function openDrawer(row) {
     '<dt class="text-slate-500 font-medium text-xs whitespace-nowrap">' + label + '</dt>' +
     '<dd class="text-slate-900 font-semibold text-xs text-right">' + (value || '—') + '</dd></div>'
   ).join('');
-  document.getElementById('drawer-link').href = data.url || '#';
+  const link = document.getElementById('drawer-link');
+  link.href = data.url || '#';
+  link.innerHTML = '<i class="fa-solid fa-arrow-right" aria-hidden="true"></i> Open full report';
   document.getElementById('drawer-title').textContent = data.ref || 'Case details';
+  document.getElementById('ref-drawer').classList.remove('translate-x-full');
+  document.getElementById('ref-drawer-backdrop').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function openOfficeDrawer(data) {
+  const body = document.getElementById('drawer-body');
+  const fields = [
+    ['Name', data.name],
+    ['Type', data.type_label],
+    ['Scope / Description', data.description || '—'],
+    ['Referral Eligibility', data.eligibility],
+    ['Contact Person', data.contact_person || '—'],
+    ['Contact Phone', data.contact_phone || '—'],
+    ['Contact Email', data.contact_email || '—'],
+    ['Office Address', data.address || '—'],
+    ['Receiving Accounts', data.receiving_accounts],
+    ['Reports Handled', data.reports_count + ' report(s)'],
+    ['Referrals Received', data.referrals_count + ' referral(s)'],
+  ];
+  body.innerHTML = fields.map(([label, value]) =>
+    '<div class="flex justify-between gap-4 py-2 border-b border-slate-100">' +
+    '<dt class="text-slate-500 font-medium text-xs whitespace-nowrap">' + label + '</dt>' +
+    '<dd class="text-slate-900 font-semibold text-xs text-right">' + (value || '—') + '</dd></div>'
+  ).join('');
+  const link = document.getElementById('drawer-link');
+  link.href = data.url || '#';
+  link.innerHTML = '<i class="fa-solid fa-filter" aria-hidden="true"></i> View referrals for this office';
+  document.getElementById('drawer-title').textContent = data.name + ' (Directory Details)';
   document.getElementById('ref-drawer').classList.remove('translate-x-full');
   document.getElementById('ref-drawer-backdrop').classList.remove('hidden');
   document.body.style.overflow = 'hidden';

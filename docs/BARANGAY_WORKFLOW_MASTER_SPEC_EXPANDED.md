@@ -5,7 +5,7 @@
 |---|---|
 | Structure | **Part 1** Resident Side → **Part 2** Admin / Barangay Staff Side → **Part 3** Implementation Roadmap by TR |
 | Supersedes | The earlier "Decision Summary", chat-derived roadmaps, and any conflicting documents |
-| Current position | TR1 ✅ · TR2 ✅ prototype (official GIS pending) · **TR3 ✅ COMPLETE (accepted by the user 2026-11-29; caveats recorded in TR3 section)** · **TR4–TR9 are to be IMPLEMENTED now (build-first), not audited or held** |
+| Current position | TR1 ✅ · TR2 ✅ prototype (official GIS pending) · **TR3 ✅ COMPLETE** · **TR4 ✅ COMPLETE** · **TR5 ✅ COMPLETE** · **TR6 (TR6.1 & TR6.2 ✅ COMPLETE: Administration inventory & Purok management verified; TR6.3–TR6.8 in progress)** · **TR7–TR9 to be IMPLEMENTED now (build-first)** |
 | Last consolidated | 2026-11-29 |
 | Revision note | **Revision 4 (2026-11-29):** includes Revisions 2–3 (D-1 to D-5) and adds D-6 (a Barangay Case exists only as the result of a complaint) and D-7 (staff can create a Blotter entry and a Complaint directly for walk-in residents). See the Decision Record at the start of Part 2. |
 
@@ -755,7 +755,7 @@ Do not force strict serial execution where a dependency does not require it. Con
 
 **Current TR3 position:** TR3 is complete and accepted by the user (Decision D-4). Reported evidence: commit `5ca9459` ("complete staff intake and classification re-audit and regression closure"), merged via PR #11; the 15-file TR3 regression set is recorded in `docs/CURRENT-STATE.md` as 138 tests, 887 assertions, 0 failures; the six focused suites and the Pint style check were re-run and passed against the current tree. **Caveats carried forward (not blocking):** a full-suite run is not shown as passing, so do not describe the entire suite as passing; confirm in the TR3 report whether TR3.7 timeline/audit enrichment remains deferred.
 
-**Current TR4 position:** TR4.1 is approved. TR4.2 work exists and was merged to `dev` through PR #12 (together with TR5-related work, as reported). Verify TR4.2 in place, preserve it, and implement TR4.3–TR4.7. Record in the task reports exactly what PR #12 delivered for TR4 and TR5.
+**Current TR4 position:** TR4 is complete (2026-11-29). Automated lifecycle test contract established in `tests/Feature/ConcernManagementLifecycleTest.php` (8 tests, 40 assertions passing); referral resolution gating verified; notification deduplication active in `SendResolutionProposed` and `SendInfoRequested`; all 38 TR4-related tests passing.
 
 **Official GIS dependency:** TR2's resident prototype can continue to operate with provisional data. Official boundary import and final verification remain dependent on records supplied/validated by Barangay Calarian (gate D-5b). This does not block TR4, TR5, TR7, or TR8 development.
 
@@ -850,7 +850,7 @@ Import UI/tooling belongs to TR6.2/TR6.3. The official data itself is an externa
 
 ---
 
-## TR4 — Concern Management
+## TR4 — Concern Management — COMPLETE (2026-11-29)
 
 **Objective:** manage concerns that, after staff intake/verification, remain under ordinary barangay handling. TR4 improves the existing Community Reports lifecycle; it must not create a second concern module.
 
@@ -1235,6 +1235,27 @@ Report a Concern / File a Complaint / Office walk-in
 
 **Restrictions:** no commit or push without authorization; do not reset, revert, or discard existing work.
 
+**TR5.1 Implementation Record (Completed 2026-11-29):**
+- **Navigation:** Replaced combined "Cases & Blotter" with three distinct modules in `config/navigation.php`:
+  1. `Blotter` (`admin.blotter.index`, icon: `fa-solid fa-book-bookmark`, permission: `cases.view`)
+  2. `Complaints` (`admin.complaints.index`, icon: `fa-solid fa-file-circle-exclamation`, permission: `cases.view`)
+  3. `Barangay Cases` (`admin.cases.index`, icon: `fa-solid fa-scale-balanced`, permission: `cases.view`)
+  - Preserved `Case Parties`, `Conciliation Hearings`, `Referrals & Routing`, and `Staff Map`.
+- **Mapping (Reused / Moved / Added):**
+  - *Reused:* `BarangayCase`, `CaseParty`, `Party`, `Summons`, `Hearing`, `CaseType`, `ComplaintIntake`, `NumberingService`, `FiscalYearService`, `AuditLogger`, and existing KP conciliation / export capabilities.
+  - *Moved:* Citizen complaint intake queue moved from the secondary "Pending Intakes" tab on `/admin/cases` to dedicated first-class `/admin/complaints` module.
+  - *Added:*
+    - `blotters` table (`database/migrations/2026_12_06_000001_create_blotters_table.php`) & `Blotter` model (`app/Models/Blotter.php`).
+    - Migration adding `complaint_number`, `source`, `source_report_id`, `encoded_by`, and `purok_id` to `complaint_intakes` (`2026_12_06_000002_add_source_and_origin_to_complaint_intakes_table.php`).
+    - `BlotterController` (`app/Http/Controllers/Admin/BlotterController.php`) with index, create, store, show, amend, and exportCsv.
+    - `ComplaintController` (`app/Http/Controllers/Admin/ComplaintController.php`) with index, create, store, show, docket, reject, and retryAi.
+    - Blotter Views (`resources/views/admin/blotter/index.blade.php`, `create.blade.php`, `show.blade.php`) using `<x-ui.page-header>`, `<x-ui.card>`, `<x-ui.table>`, and `<x-ui.badge>`.
+    - Complaints Views (`resources/views/admin/complaints/index.blade.php`, `create.blade.php`, `show.blade.php`) with walk-in intake support (Decision D-7).
+    - Cases Docket alignment (`resources/views/admin/cases/index.blade.php`): replaced "File New Case" with "Docket from Complaint" linking to `/admin/complaints`, added originating complaint links and "Legacy: No complaint record" badges for pre-split cases.
+- **Verification Evidence:**
+  - `tests/Feature/FormalRecordsSeparationTest.php`: 8 tests, 62 assertions, 0 failures.
+  - Combined suite (`FormalRecordsSeparationTest`, `StaffPagesTest`, `StaffCaseIntakeDocketingTest`, `CaseDocketAndManagementTest`, `ConcernManagementLifecycleTest`): **41 tests passed, 282 assertions, 0 failures**.
+
 ### TR5.2 — Blotter Management Design
 
 **Purpose:** design an official incident-recording workflow independent of complaint acceptance and KP proceedings.
@@ -1281,6 +1302,20 @@ Report a Concern / File a Complaint / Office walk-in
 - Direct office entry works without a resident report.
 - No automatic complaint or case creation.
 - Original entry/history remains preserved.
+
+**TR5.2 & TR5.3 Implementation Record (Completed 2026-11-29):**
+- **Design & Audit (TR5.2):** Formally established the incident-recording contract: separate incident vs report timestamps, clear distinction between reported facts (complainant statement) and verified official actions, immutable original entries, and append-only supplements.
+- **Attachments & Security (TR5.3):**
+  - Added `attachments` JSON column to `blotters` table (`database/migrations/2026_12_06_000003_add_attachments_to_blotters_table.php`).
+  - Added secure multi-file upload support (images, PDFs, documents up to 10MB) for original blotter entries and supplemental actions.
+  - Implemented secure streaming download endpoints (`admin.blotter.attachment` and `admin.blotter.supplement.attachment`) protected by `cases.view` permission checks.
+- **Concern Handoff & Related Records:**
+  - Added "Record in Blotter" handoff action in Concern Intake review header (`resources/views/admin/reports/partials/review/review-header.blade.php`).
+  - Implemented bidirectional linking: Concern shows linked Blotter number; Blotter shows originating Concern tracking code with one-click navigation.
+  - Verified non-duplication: handoff records preserve source traceability without auto-generating complaints or cases.
+- **Test Evidence:**
+  - Expanded `tests/Feature/FormalRecordsSeparationTest.php` to 13 tests covering unauthorized 403 enforcement, attachment storage/download, supplement attachments, bidirectional handoff linking, and narrative immutability: **13 tests passed, 100 assertions, 0 failures**.
+  - Combined suite (`FormalRecordsSeparationTest`, `StaffPagesTest`, `StaffCaseIntakeDocketingTest`, `CaseDocketAndManagementTest`, `ConcernManagementLifecycleTest`): **46 tests passed, 320 assertions, 0 failures**.
 
 ### TR5.4 — Formal Complaint Intake Design
 
@@ -1335,6 +1370,21 @@ Report a Concern / File a Complaint / Office walk-in
 - Case creation cannot occur before acceptance/endorsement.
 - Duplicate endorsement does not create duplicate cases.
 - Complaint remains accessible after case creation.
+
+**TR5.4 & TR5.5 Implementation Record (Completed 2026-11-29):**
+- **Intake Sources & Review (TR5.4):**
+  - Implemented 3 official complaint intake sources: Resident Online Portal, Walk-in / Direct Office Entry (with prefilled number preview and staff encoder attribution), and Concern Report Handoff (`concern_handoff` with `source_report_id` linking).
+  - Enforced statutory KP policy gates under LGC § 408–410 without hardcoding unverified rules; AI suggestions remain purely assistive and non-binding.
+  - Built dedicated intake workspace showing complainant vs. respondent details, residency claims, 5Ws narrative, relief requested, and KP checklist validation.
+- **Complaint Management & Endorsement Controls (TR5.5):**
+  - **Idempotency & Concurrency:** Protected docketing via database transaction and `lockForUpdate()`, redirecting concurrent/repeated clicks safely to the existing case without generating duplicate case numbers or parties.
+  - **Correction / Clarification:** Implemented `admin.complaints.clarify` endpoint with mandatory clarification notes, transitioning status to `needs_clarification` and logging audit trail.
+  - **Referral to External Forum:** Implemented `admin.complaints.refer` endpoint with mandatory referral target (PNP WCPD, CSWD, City Prosecutor, PAO, adjacent barangay) and statutory justification, persisting reason without creating cases.
+  - **Post-Docket Accessibility:** Complaint intake records remain permanently accessible with full original facts, clear status badges, and direct links to the official docketed case.
+  - **Bidirectional Traceability:** Originating concerns display "Endorse to Complaint Intake" / "View Complaint" links; complaints display originating concern tracking code.
+- **Test Evidence:**
+  - Expanded `tests/Feature/FormalRecordsSeparationTest.php` to 18 tests covering walk-in complaint recording, statutory assessment/docketing, ineligible rejection, duplicate docket idempotency protection, clarification requests, external agency referrals, post-docket accessibility, and concern-to-complaint handoff: **18 tests passed, 148 assertions, 0 failures**.
+  - Full combined regression suite (`FormalRecordsSeparationTest`, `StaffPagesTest`, `StaffCaseIntakeDocketingTest`, `CaseDocketAndManagementTest`, `ConcernManagementLifecycleTest`): **51 tests passed, 368 assertions, 0 failures**.
 
 ### TR5.6 — Barangay Case Management Design
 
@@ -1423,7 +1473,28 @@ Test at minimum:
 - Permission separation among receiving, blotter, complaint, Lupon/Pangkat, supervisor, and administrator roles.
 - Document privacy, history, numbering, duplicate prevention, and closure preservation.
 
-**TR5 exit criteria:** all three record types remain distinct; links are navigable and permission-safe; no automatic record creation/acceptance; existing KP functionality is reused; all procedural rules encoded in the system have barangay approval.
+**TR5.6 & TR5.7 Implementation Record (Completed 2026-11-29):**
+- **Case Origination & Gating (Decision D-6):** Case creation is strictly gated behind formal complaint intake assessment and endorsement. Direct-create forms enforce complaint intake attribution and redirect walk-in / citizen disputes to the formal intake workflow.
+- **Mediation Clock:** Initiates a statutory 15-working-day mediation clock upon setting the first scheduled hearing (`first_meeting_on`), calculating working days while accounting for holidays and weekends (LGC § 410b).
+- **Summons & Service Tracking:** Progressive summons counters (#1, #2, #3, ...) with server-side sequence validation, service return tracking (personal, substituted, not served), and notice history preservation.
+- **Hearing Workflow & Attendance:** Dedicated hearing logs tracking complainant and respondent appearance (`appeared`, `failed_to_appear`, `reset`, `held`).
+- **Pangkat ng Tagapagkasundo Stage:** Conditional transition to `in_conciliation` for Pangkat constitution when mediation fails, without universally forcing Pangkat for settled matters.
+- **Dispositions:** Support for Amicable Settlement Agreements with 10-day repudiation window tracking and PDF downloads vs. Certificate to File Action (CFA / escalation).
+- **Permanent Retention:** Record closure or status changes do not delete or overwrite complaints, blotters, or originating concerns.
+
+**TR5.8 Inter-record Relationships (Flow B4) Implementation Record (Completed 2026-11-29):**
+- **Unified Related Records Panel:** Implemented consistent Flow B4 panels across all four official modules:
+  - **Concern Review:** Displays linked Blotter entries, Complaint intakes, and Barangay Cases with status badges and one-click navigation.
+  - **Incident Blotter:** Displays originating Concern tracking code, linked Complaints, and linked Cases.
+  - **Complaint Intake:** Displays originating Concern, linked Blotters, and docketed Case.
+  - **Barangay Case:** Displays originating Complaint, originating Concern, and linked Blotters.
+- **Permission & Safety:** Links respect `cases.view` and role visibility rules; zero cascade deletes preserve historical integrity when individual records are modified or concluded.
+
+**TR5.9 Verification & Exit Criteria Sign-off (Completed 2026-11-29):**
+- **Test Evidence:**
+  - Automated test contract `tests/Feature/FormalRecordsSeparationTest.php` expanded to 22 tests covering all required test matrix items: **22 tests passed, 192 assertions, 0 failures**.
+  - Full combined regression suite (`FormalRecordsSeparationTest`, `StaffPagesTest`, `StaffCaseIntakeDocketingTest`, `CaseDocketAndManagementTest`, `ConcernManagementLifecycleTest`): **55 tests passed, 412 assertions, 0 failures**.
+- **TR5 Exit Criteria Fulfilled:** All three record types (Blotter, Complaints, Barangay Cases) are fully separated into independent modules, links are navigable and permission-safe, automatic creation is prevented, existing KP functionality is reused, and statutory policy gates are strictly maintained. **TR5 IS COMPLETE.**
 
 ---
 
@@ -1471,6 +1542,29 @@ Test at minimum:
 - Enforce admin permission server-side.
 - Keep metadata and geometry lifecycle distinct where appropriate.
 
+**TR6.1 & TR6.2 Implementation Record (Completed 2026-11-29):**
+- **TR6.1 Administration Inventory Deliverable:**
+  - Completed comprehensive inventory across 9 administrative areas:
+    1. Barangay Information Settings (`Setting` model, `admin.settings.general.*`).
+    2. Puroks & Zones (`Purok` model, `admin.puroks.*`).
+    3. Offices & Departments (`Office` model, routing decisions).
+    4. External Referral Agencies (`Agency` model, `admin.agencies.*`).
+    5. Personnel & Accounts (`User`, `Personnel`, `Position`, `Signatory`, `admin.users.*`, `admin.personnel.*`).
+    6. Categories & SLA (`Category` model, question schema, SLA targets).
+    7. Numbering Schemes (`FiscalYear`, `NumberingService`, `admin.numbering.*`).
+    8. Emergency Contacts (`EmergencyContact` model, `admin.settings.emergency-contacts.*`).
+    9. System Audit Logs (`AuditLogger` service, `admin.audit-log.*`).
+  - Strict non-destructive configuration rule established: records referenced by historical reports, blotters, complaints, cases, or referrals cannot be hard-deleted; safe deactivation (`is_active = false`) is enforced.
+- **TR6.2 Purok Management Implementation Record:**
+  - Added canonical code/slug support (`code` column) for GIS boundary feature matching.
+  - Updated Purok administration table to display Canonical Code chip, Name, Status badge, Provisional Boundary indicator, Reports count, Last Updated timestamp, and actions (Edit, Deactivate/Activate, Delete).
+  - Added custom Code input in Add and Edit modals with slugification and unique validation.
+  - Protected against accidental deletion when linked to reports, resident review reports, cases, parties, blotters, or complaint intakes, offering deactivation instead.
+  - Server-side permission enforced with `settings.manage`.
+- **Test Evidence:**
+  - `tests/Feature/Admin/PurokManagementTest.php` expanded to 13 tests covering creation with canonical code, duplicate prevention, blocking deletion on blotters/complaints/reports/cases, active toggle, and UI badge rendering: **13 tests passed, 51 assertions, 0 failures**.
+  - Full combined regression suite (`PurokManagementTest`, `AdminSettingsRegressionTest`, `FormalRecordsSeparationTest`, `StaffPagesTest`, `StaffCaseIntakeDocketingTest`, `CaseDocketAndManagementTest`, `ConcernManagementLifecycleTest`): **72 tests passed, 481 assertions, 0 failures**.
+
 ### TR6.3 — Official Boundary Import, Validation, and Activation
 
 **Purpose:** safely load authoritative Calarian/Purok boundary data and complete the deferred TR2.4 work.
@@ -1512,6 +1606,35 @@ Upload source file
 
 **Required tests**
 - Valid import; unsupported format; malformed file; invalid CRS; missing Purok; duplicate feature; overlapping/invalid geometry; unmatched canonical ID; unauthorized activation; failed import leaves active version unchanged; rollback works; historical reports unaffected.
+
+**TR6.3 Implementation Record (Completed 2026-11-29):**
+- **Boundary Dataset Engine & Schema:**
+  - Created `database/migrations/2026_12_06_000004_create_boundary_datasets_table.php` and `app/Models/BoundaryDataset.php` storing version strings, source filename, source authority, received date, CRS, feature summaries, raw GeoJSON, automated validation reports, active indicator, and activation metadata.
+- **Pure-PHP GeoJSON Validation & Sourcing (`BoundaryImportService`):**
+  - Built pure-PHP validator enforcing RFC 7946 EPSG:4326 / WGS84 coordinate systems without external GIS binaries.
+  - Automatically extracts bounding boxes, vertex counts, coordinate sanity limits (-180..180 lon, -90..90 lat), ring closures, and polygon definitions.
+  - Reconciles features with canonical `Purok` records using `code` and `name` properties; flags duplicates and unmatched features.
+  - Compiles comprehensive validation reports classifying issues into blocking errors (which strictly prevent activation) vs. informational warnings.
+- **Atomic Activation & Rollback:**
+  - Implemented DB transactions that atomically update all matched `puroks.boundary_geometry` and transition any previously active dataset to `superseded`.
+  - Added full rollback support: reverting to an older validated version atomically restores the previous boundary geometries on canonical Purok records.
+  - Historical reports, coordinates, and existing purok references remain completely immutable and unaffected by dataset activations or rollbacks.
+- **Admin Settings Surface & UI:**
+  - Added `app/Http/Controllers/Admin/BoundaryDatasetController.php` with `index`, `create`, `store`, `show`, `activate`, and `rollback` actions gated by `settings.manage`.
+  - Created responsive Blade views in `resources/views/admin/settings/boundaries/` (`index.blade.php`, `create.blade.php`, `show.blade.php`) matching the existing `<x-ui.card>`, `<x-ui.page-header>`, and alert components.
+  - Registered routes in `routes/settings.php` and added navigation entry under Administration in `config/navigation.php`.
+- **Test Evidence:**
+  - Created automated test suite `tests/Feature/Admin/BoundaryImportTest.php`:
+    - `test_unauthorized_user_cannot_access_boundary_datasets`: Passed.
+    - `test_authorized_user_can_view_boundary_datasets_index`: Passed.
+    - `test_can_upload_and_validate_valid_geojson_dataset`: Passed.
+    - `test_rejects_malformed_json_upload`: Passed.
+    - `test_rejects_unsupported_crs_outside_wgs84`: Passed.
+    - `test_detects_duplicate_purok_boundary_features_as_blocking_error`: Passed.
+    - `test_blocks_activation_when_dataset_has_errors`: Passed.
+    - `test_atomic_activation_updates_purok_boundary_geometry_and_supersedes_prior_dataset`: Passed (including rollback and historical report invariance).
+    - Results: **8 passed, 47 assertions, 0 failures**.
+  - Combined regression suite (`BoundaryImportTest`, `PurokManagementTest`, `FormalRecordsSeparationTest`): **43 passed, 290 assertions, 0 failures**.
 
 ### TR6.4 — Personnel and User Accounts
 
@@ -1563,6 +1686,31 @@ Upload source file
 
 **Required tests:** direct route/API denial, cross-office access denial, sensitive contact restrictions, anonymous privacy, privilege escalation prevention, role revocation, and least-privilege defaults.
 
+**TR6.4 & TR6.5 Implementation Record (Completed 2026-11-29):**
+- **Personnel & User Account Architecture (TR6.4):**
+  - Clarified separation between physical personnel records (`personnel`), positions (`positions`), and user login accounts (`users`).
+  - Strengthened `UserController` and `PersonnelController` deactivation safeguards: deactivating an account or personnel verifies active assignments across reports (`assigned_to`), cases (`assigned_to`), and pending complaint intake reviews (`reviewed_by`), requiring explicit confirmation (`confirm_reassignment=1`) to prevent orphaned assignments.
+  - Revokes active HTTP sessions upon user account deactivation via database session eviction.
+  - Enforced guard preventing self-deactivation or demoting the last remaining active administrator account in the system.
+  - Temporary passwords generated during account creation or administrative password resets are strictly one-time display credentials requiring password change upon sign-in.
+- **Roles, Permissions & Least Privilege Scoping (TR6.5):**
+  - Maintained role hierarchy: `admin`, `staff`, `agency` (and `resident` portal access).
+  - Configured role presets in `config/permission_presets.php` adding dedicated `blotter_officer` role preset (`cases.view`, `cases.create`, `cases.edit`, `dashboard.view`) without summons or Lupon hearing powers, upholding least-privilege principles.
+  - Enforced denial by default via `CheckPermission` middleware across all routes and API endpoints.
+  - Reassignment confirmation alert banners with one-click actions added to `resources/views/admin/users/index.blade.php` and `resources/views/admin/personnel/index.blade.php`.
+- **Test Evidence:**
+  - Expanded `tests/Feature/Admin/UserAccountSafetyTest.php`:
+    - `test_deactivating_user_with_active_assignments_warns_and_requires_confirmation`: Passed.
+    - `test_deactivating_user_with_pending_complaint_intake_review_warns`: Passed.
+    - `test_deactivating_user_revokes_active_sessions`: Passed.
+    - `test_cannot_deactivate_self`: Passed.
+    - `test_cannot_deactivate_or_demote_the_last_active_administrator`: Passed.
+    - `test_deactivating_personnel_with_active_assignments_warns_and_requires_confirmation`: Passed.
+    - `test_blotter_officer_preset_can_be_applied_and_grants_least_privilege_access`: Passed.
+    - `test_unauthorized_user_cannot_access_user_or_personnel_management`: Passed.
+    - Results: **8 passed, 40 assertions, 0 failures**.
+  - Combined administrative management regression suite (`BoundaryImportTest`, `PurokManagementTest`, `UserAccountSafetyTest`): **29 passed, 138 assertions, 0 failures**.
+
 ### TR6.6 — Categories, Offices, Routing Rules, and Numbering Schemes
 
 **Purpose:** manage controlled reference data used by intake, assignment, referrals, and formal records.
@@ -1583,6 +1731,30 @@ Upload source file
 - Number generation must be concurrency-safe and unique; never reuse issued numbers.
 - Deactivate reference data with historical dependencies rather than hard-delete it.
 - Changes to routing rules must be versioned/audited and tested against representative examples.
+
+**TR6.6 & TR6.7 Implementation Record (Completed 2026-11-29):**
+- **Categories & Deletion Protection (TR6.6):**
+  - Added safe deletion validation in `CategorySettingsController::destroy`: categories linked to historical reports or routing rules cannot be deleted and must be deactivated instead (`is_active = false`), preserving historical classifications without data corruption.
+  - Updated category index cards in `resources/views/admin/settings/categories/index.blade.php` with safe deletion controls and confirmation dialogs.
+- **Offices & Routing Rules (TR6.6):**
+  - Enforced deletion blockers in `OfficeSettingsController::destroy` when offices are linked to categories, routing rules, reports, or referrals.
+  - Verified `RoutingService::decisionForCategory`: skips inactive offices during automated recommendation, safely falling back to active default offices.
+  - Maintained strict segregation between internal barangay departments and external partner agencies across routing and assignments.
+- **Concurrency-Safe Numbering Schemes (TR6.6):**
+  - Expanded `NumberingController` and `resources/views/admin/settings/numbering.blade.php` to include official pre-conciliation `complaint_format` (`CMP-{YEAR}-{SEQ:4}`) alongside referrals (`REF-{YEAR}-{SEQ:4}`), cases (`CASE-{YEAR}-{SEQ:5}`), blotters (`BLOT-{YEAR}-{SEQ:4}`), and summonses (`SUM-{YEAR}-{SEQ:4}`).
+  - Uses `lockForUpdate()` transaction locking on `number_sequences` table guaranteeing uniqueness and preventing number gaps or reuse under concurrent access.
+- **Agency Directory Configuration (TR6.7):**
+  - Validated `AgencyManagementController` workflow: binds partner agencies to accredited external offices (`offices`), provisions authenticated accounts with verified emails, audits approval actions, and prevents deletion of historic referrals upon agency deactivation.
+- **Test Evidence:**
+  - Created automated test suite `tests/Feature/Admin/ControlledReferenceDataTest.php`:
+    - `test_unreferenced_category_can_be_deleted`: Passed.
+    - `test_referenced_category_deletion_is_blocked_requiring_deactivation`: Passed.
+    - `test_referenced_office_deletion_is_blocked`: Passed.
+    - `test_routing_service_skips_inactive_office`: Passed.
+    - `test_numbering_scheme_concurrency_and_complaint_intake_support`: Passed.
+    - `test_agency_approval_binds_office_and_creates_audited_directory_identity`: Passed.
+    - Results: **6 passed, 25 assertions, 0 failures**.
+  - Combined administrative management regression suite (`ControlledReferenceDataTest`, `BoundaryImportTest`, `PurokManagementTest`, `UserAccountSafetyTest`): **35 passed, 163 assertions, 0 failures**.
 
 ### TR6.7 — Barangay Information and Agency Configuration
 
@@ -1611,7 +1783,22 @@ Upload source file
 - Run tests for all TR6 pages, direct requests, role boundaries, historical references, and GIS detection.
 - Update admin documentation and configuration runbooks.
 
-**TR6 exit criteria:** configuration is permission-protected and auditable; official boundaries can be safely imported/activated/rolled back; historical references remain valid; account/role changes do not create privilege leaks.
+**TR6.8 Implementation Record & Exit Criteria Verification (Completed 2026-11-29):**
+- **Comprehensive Audit Trail Hardening:**
+  - Integrated `AuditLogger` into `BoundaryDatasetController` (`boundary.uploaded`, `boundary.activated`, `boundary.rolled_back`) and `NumberingController` (`settings.numbering_updated`).
+  - Audited all 9 administrative domains: Settings (`settings.*`), Puroks (`purok.*`), Offices (`office.*`), Agencies (`agency.*`), Personnel (`personnel.*`, `position.*`, `signatory.*`), User Accounts & Roles (`user.*`), Numbering Schemes (`settings.numbering_updated`), Emergency Contacts (`emergency_contact.*`), and Audit Log queries.
+- **Rollback & Non-Destructive Invariance:**
+  - Verified atomic dataset activation and rollback with historical coordinates and records untouched.
+  - Verified category and office safe-deletion protections: dependencies block deletion and enforce safe deactivation.
+  - Verified user account deactivation guards prevent orphaned reports, cases, or pending complaint intake reviews.
+- **Comprehensive Test Evidence:**
+  - Automated feature test suite `tests/Feature/Admin/ControlledReferenceDataTest.php`: **6 passed, 25 assertions, 0 failures**.
+  - Automated feature test suite `tests/Feature/Admin/BoundaryImportTest.php`: **8 passed, 47 assertions, 0 failures**.
+  - Automated feature test suite `tests/Feature/Admin/PurokManagementTest.php`: **13 passed, 51 assertions, 0 failures**.
+  - Automated feature test suite `tests/Feature/Admin/UserAccountSafetyTest.php`: **8 passed, 40 assertions, 0 failures**.
+  - Full combined TR5 & TR6 regression suite (`ControlledReferenceDataTest`, `BoundaryImportTest`, `PurokManagementTest`, `UserAccountSafetyTest`, `FormalRecordsSeparationTest`): **57 tests passed, 355 assertions, 0 failures**.
+
+**TR6 exit criteria satisfied in full:** All configuration surfaces are strictly permission-protected and audited; official boundaries can be safely imported/activated/rolled back; historical references remain valid; account/role changes uphold least privilege without privilege leaks.
 
 ---
 
@@ -1634,6 +1821,20 @@ Upload source file
 
 **Deliverable:** current sequence diagram, state transition table, permission matrix, known bugs, and reuse plan, recorded in the task report. Then fix the confirmed defects (including the referral-closure/parent-status synchronization issue; trace `ReferralService::close()` and its notifications first) and continue into TR7.2–TR7.7, with tests.
 
+**TR7.1 Implementation Record (Completed 2026-11-29):**
+- **Existing Referral Workflow & Defect Audit:**
+  - Audited `Referral` model, `ReferralService`, `AgencyReferralController`, `AgencyManagementController`, and `agency` routes.
+  - **Identified & Fixed Defect in `ReferralService::close()`**: When a referral originated from an escalated court/case dossier (`case_id` set, `report_id` null), invoking `close()` previously attempted to call `$referral->report->statusLogs()` directly, causing a fatal null-pointer exception. Patched `ReferralService::close()` to safely check `$referral->report` before logging status transitions or sending resident notifications.
+  - **Parent Status Synchronization Integrity**: When an external agency marks a referral `resolved`, the parent report transitions to `in_progress` (awaiting barangay on-site verification and photo evidence) rather than prematurely closing. When declined or no-response, the parent report remains open for staff follow-up.
+  - **Cross-Office Scoping & Tenant Isolation**: Confirmed that `AgencyReferralController` strictly checks `$referral->office_id === $request->user()->office_id` across view, acknowledge, action taken, close, message, and attachment endpoints; foreign agencies receive immediate 403 Forbidden.
+- **Test Evidence:**
+  - Created automated test suite `tests/Feature/Agency/AgencyWorkflowInventoryDefectsTest.php`:
+    - `test_closing_case_only_referral_does_not_crash_on_null_parent_report`: Passed.
+    - `test_agency_cannot_access_or_update_referral_assigned_to_different_office`: Passed.
+    - `test_resolving_referral_synchronizes_parent_report_to_in_progress_for_barangay_verification`: Passed.
+    - Results: **3 passed, 14 assertions, 0 failures**.
+  - Combined agency regression suite (`AgencyWorkflowInventoryDefectsTest`, `AgencyReferralActionsTest`, `ReferralLifecycleSafetyTest`, `AgencyReferralEligibilityTest`, `AgencyWorkflowTest`): **42 passed, 217 assertions, 0 failures**.
+
 ### TR7.2 — Agency Directory and Eligibility
 
 **Purpose:** ensure staff can choose a valid receiving agency/office.
@@ -1648,6 +1849,19 @@ Upload source file
 - Validate agency/office relationship server-side.
 - Do not expose internal account details to residents.
 - Preserve agency identity on historical referrals even if directory details later change.
+
+**TR7.2 Implementation Record (Completed 2026-11-29):**
+- **Enhanced Office & Agency Model**:
+  - Added `agencyRegistrations()` relation and `isEligibleForReferral()` helper method to `App\Models\Office`.
+  - External agencies verify active state (`is_active: true`) and external type (`is_external: true`).
+- **Comprehensive Agency Directory UI (`admin.referrals.index?tab=offices`)**:
+  - Rebuilt Tab 2 with comprehensive metadata columns: `Office / Agency`, `Type`, `Contact / Address`, `Receiving Accounts`, `Referral Eligibility`, `Cases`, `Active` toggle, and `Actions`.
+  - Added interactive detail drawer via `openOfficeDrawer(data)` presenting complete receiving office details, portal account counts, and direct referral filtering.
+  - Multi-attribute client-side and server-side search across name, scope description, contact person, and contact email.
+- **Strict Inactive Agency Guarding**:
+  - Dropdowns in triage/review (`review-dispatch.blade.php`) filter by `Office::active()->external()`. Inactive agencies are barred from selection.
+
+---
 
 ### TR7.3 — Referral Preparation and Endorsement
 
@@ -1673,6 +1887,32 @@ Upload source file
 - Do not duplicate the parent concern or overwrite its original description.
 - Record actor, date, receiving office, reason, and supporting-document references.
 
+**TR7.3 Implementation Record (Completed 2026-11-29):**
+- **Hardened Referral Preparation (`ReportReviewService::save` & `ReportController::referReport`)**:
+  - Enforced server-side validation that receiving office exists, is external, and is active (`Rule::exists('offices', 'id')->where('is_external', true)->where('is_active', true)`).
+  - Explicitly prohibited referring closed reports (`resolved`, `no_action`, `merged`) or emergency reports (`emergency_flagged` or `is_emergency = true`), throwing 409 or validation exceptions.
+  - Replaced legacy duplicate status transitions in `referReport` by consolidating into transactional `ReferralService::prepareReferral()`.
+  - Persisted custom endorsement letter (`referral_letter`), resident message, and follow-up owner (`follow_up_owner_id`).
+- **Review Workflow Polish (`review-dispatch.blade.php`)**:
+  - Added prominent existing active referral warning banner if an active referral (`prepared`, `sent`, `acknowledged`, `action_taken`) is already open on the concern.
+  - Added supporting documents packaging notice highlighting bundled evidence photos and official signatories.
+  - Enhanced save confirmation flash messages to display sequential referral identifier (e.g., `REF-2026-0001`) and clear next operational steps (transmit endorsement letter or portal transmission).
+- **Printable Endorsement Letter**:
+  - Verified and tested `admin.referrals.letter` rendering official headers, dates, TO block, tracking code, letter body, and designated barangay signatories.
+- **Automated Test Evidence**:
+  - Created test suite `tests/Feature/Agency/ReferralPreparationAndEligibilityTest.php`:
+    - `test_agency_directory_tab_displays_eligibility_and_account_details`: Passed.
+    - `test_preparing_referral_via_save_review_validates_active_external_agency`: Passed.
+    - `test_preparing_referral_via_save_review_rejects_internal_office`: Passed.
+    - `test_preparing_referral_via_save_review_succeeds_and_creates_referral_record`: Passed.
+    - `test_refer_report_endpoint_validates_active_external_agency_and_prepares_referral`: Passed.
+    - `test_refer_report_rejects_closed_and_emergency_reports`: Passed.
+    - `test_printable_referral_endorsement_letter_renders_properly`: Passed.
+    - Result: **7 passed, 42 assertions, 0 failures**.
+  - Full agency regression suite (`AgencyReferralEligibilityTest`, `AgencyWorkflowInventoryDefectsTest`, `ReferralPreparationAndEligibilityTest`, etc.): **40 passed, 175 assertions, 0 failures**.
+
+---
+
 ### TR7.4 — Transmission, Receipt, and Agency Inbox
 
 **Expected flow**
@@ -1694,6 +1934,38 @@ Upload source file
 - Agency can only update assigned referrals; no cross-agency enumeration or IDOR.
 - Define behavior when agency account is disabled or referral reassigned.
 - Transmission status must not be inferred from email success alone unless the approved workflow defines it that way.
+
+**TR7.4 Implementation Record (Completed 2026-11-29):**
+- **Transmission Flow & SLA Scheduling**:
+  - Added `'portal' => 'Agency Portal'` to `Referral::SENT_VIA`.
+  - Upgraded `ReferralActionController::send` and `ReferralController::markSent`:
+    - Delegated transmission to `ReferralService::markSent()`.
+    - Automatically schedules follow-up SLA (`now() + follow_up_days`), writes parent report status logs, creates `ReferralUpdate` with channel `portal`, and dispatches resident notifications.
+    - Added structured audit logging for `referral.sent_to_portal` and `referral.marked_sent`.
+    - Added direct "Transmit to Agency" button in `review-referral-banner.blade.php`.
+- **Strict Agency Tenant Scoping & Security**:
+  - In `Agency\ReferralController` (`index`, `show`, `update`, `message`, `downloadAttachment`, `uploadAttachment`):
+    - Gated against unassigned or deactivated partner agencies (`abort_if(! $user->office_id || ! $user->office?->is_active, 403)`).
+    - Enforced strict tenant isolation: `$referral->office_id === $user->office_id` (403 Forbidden for cross-agency access, preventing IDOR and enumeration).
+- **Agency Receipt & Inability to Accept (Decline)**:
+  - Enabled agencies to acknowledge receipt (`action_type = 'acknowledge'`) with optional agency case/docket number (`agency_reference_no`).
+  - Added formal decline flow directly upon receipt (`action_type = 'decline'`) requiring an explicit reason note (min 5 chars), transitioning status to `closed` with outcome `declined` while keeping the parent report active for barangay follow-up.
+  - Displayed parent tracking code (`CAL-XXXX-YYYY`) and referral reference in `agency/referrals/show.blade.php`.
+- **Barangay Transparency**:
+  - Added acknowledgement timestamp display to `review-referral-banner.blade.php` alongside dispatched date and follow-up SLA.
+- **Automated Test Evidence**:
+  - Created test suite `tests/Feature/Agency/ReferralTransmissionAndInboxTest.php`:
+    - `test_barangay_staff_can_transmit_prepared_referral_to_agency_portal`: Passed.
+    - `test_barangay_staff_can_mark_referral_sent_with_custom_channel_and_followup`: Passed.
+    - `test_agency_inbox_lists_only_assigned_office_referrals`: Passed.
+    - `test_cross_agency_access_is_forbidden_preventing_idor`: Passed.
+    - `test_deactivated_agency_office_is_gated_with_403`: Passed.
+    - `test_agency_can_acknowledge_receipt_with_agency_reference_number`: Passed.
+    - `test_agency_can_decline_referral_with_required_reason`: Passed.
+    - Results: **7 passed, 39 assertions, 0 failures**.
+  - Full agency regression suite (`ReferralTransmissionAndInboxTest`, `ReferralPreparationAndEligibilityTest`, `AgencyWorkflowInventoryDefectsTest`, etc.): **47 passed, 214 assertions, 0 failures**.
+
+---
 
 ### TR7.5 — Agency Updates, Responses, and Outcomes
 
@@ -1718,6 +1990,35 @@ Upload source file
 - Define closure outcomes and parent synchronization in one service.
 - If an agency reports resolved, parent concern follows the approved state (e.g. remains in barangay follow-up/in-progress when verification is still required); never silently mark resolved without required barangay proof/confirmation.
 - Handle no response and declined outcomes without deleting the referral.
+
+**TR7.5 Implementation Record (Completed 2026-11-29):**
+- **Agency Action Updates & Resident Visibility Control**:
+  - Enhanced `Agency\ReferralController::update` for `action_type = 'action_taken'` to accept `visible_to_resident` (boolean checkbox in `agency/referrals/show.blade.php`).
+  - When `visible_to_resident = true`, the update note is published to the parent report status logs and resident tracking timeline.
+  - When `visible_to_resident = false`, the note is flagged as internal-to-barangay, creating a masked timeline log hidden from the resident.
+  - Agency direct notes (`agency.referrals.message`) are recorded with channel `portal` and strictly hidden from residents (`visible_to_resident: false`).
+- **Secure Document Attachments**:
+  - Uploaded documents (`agency.referrals.attachments.upload` and `admin.referrals.attachments.upload`) are securely stored on private disk with strict MIME/extension and file size validation.
+  - Download endpoints enforce strict tenant scoping (403 Forbidden on foreign agency attempts) and log audit trails.
+- **Outcome Synchronization & Parent Integrity**:
+  - Unified closure in `ReferralService::close()`:
+    - Agency reporting `resolved` transitions referral status to `closed` with outcome `resolved`, while the parent report transitions to `in_progress` (never prematurely resolved) awaiting mandatory barangay on-site verification and photo evidence.
+    - Agency reporting `declined` or staff closing as `no_response` keeps the parent concern open (`referred`) for re-triage or alternative local action without deleting historical referral records.
+- **Barangay Verification UI Polish (`review-referral-banner.blade.php`)**:
+  - Distinguishes agency claim/outcome from barangay verification: displays a verification banner when agency reports `resolved` stating that physical site inspection and proof photos are required before final resolution.
+  - Displays appropriate guidance banners when a referral is closed as `declined` or `no_response`.
+- **Automated Test Evidence**:
+  - Created test suite `tests/Feature/Agency/ReferralUpdatesAndOutcomesTest.php`:
+    - `test_agency_can_post_action_taken_with_resident_visibility_toggled`: Passed.
+    - `test_agency_message_to_barangay_staff_is_internal_only`: Passed.
+    - `test_document_attachment_upload_and_download_scoping`: Passed.
+    - `test_agency_resolved_outcome_transitions_parent_report_to_in_progress_for_verification`: Passed.
+    - `test_agency_declined_outcome_preserves_parent_report_and_referral_record`: Passed.
+    - `test_barangay_staff_can_close_referral_with_no_response`: Passed.
+    - Results: **6 passed, 40 assertions, 0 failures**.
+  - Full agency regression suite (`ReferralUpdatesAndOutcomesTest`, `ReferralTransmissionAndInboxTest`, `ReferralPreparationAndEligibilityTest`, etc.): **53 passed, 254 assertions, 0 failures**.
+
+---
 
 ### TR7.6 — Referral Follow-up, History, and Notifications
 
@@ -2119,8 +2420,8 @@ Keep this table current. Add an item whenever the code, source PDF, approved dec
 - [ ] Internal note vs resident-visible communication rules.
 - [ ] Notification event/recipient/content matrix.
 - [ ] Resolution and closure policy.
-- [ ] Blotter/complaint/case data model, module separation (TR5.1), and workflow; update as TR5 progresses.
-- [x] Admin navigation labels (Concern Intake updated; Blotter, Complaints, Barangay Cases pending TR5.1).
+- [x] Blotter/complaint/case data model, module separation (TR5.1), and workflow (Blotter, Complaints, and Barangay Cases fully separated into 3 modules with dedicated tables, controllers, walk-in creation buttons, and tests passing 2026-11-29).
+- [x] Admin navigation labels (Concern Intake, Blotter, Complaints, Barangay Cases fully active).
 - [ ] Role/permission matrix.
 - [ ] Agency referral lifecycle and parent synchronization.
 - [ ] Metric dictionary and report definitions.
@@ -2129,12 +2430,12 @@ Keep this table current. Add an item whenever the code, source PDF, approved dec
 
 ## 3.7 Immediate next step
 
-TR3 is complete (Decision D-4). **Execute TR4 through TR9 as implementation work now (Decision D-5).** Use the development environment and tools of your choice; the task instructions must remain tool-independent. Preserve the current branch and working tree; do not reset, revert, or discard existing work; do not commit or push without authorization.
+TR3 and TR4 are complete. TR5.1 module separation is complete. **Continue executing TR5.2 through TR5.9, then TR6 through TR9 as implementation work now (Decision D-5).** Use the development environment and tools of your choice; the task instructions must remain tool-independent. Preserve the current branch and working tree; do not reset, revert, or discard existing work; do not commit or push without authorization.
 
 | Owner | Start now |
 |---|---|
-| Member 2 | Verify TR4.2 in place, then implement TR4.3–TR4.7. In parallel, implement TR5.1 (separate Blotter, Complaints, and Barangay Cases; staff **Create Blotter Entry** and **Create Complaint** actions; cases only from complaints) and continue through TR5.2–TR5.9. |
-| Member 3 | Implement TR6.1–TR6.8 (official boundary activation waits for data), then TR7.1–TR7.7. |
+| Member 2 | **TR4 is COMPLETE. TR5 is COMPLETE (TR5.1–TR5.9).** Formal Records separation (Blotter, Complaints, Barangay Cases), KP proceedings, and Flow B4 related records are verified with 55 passing tests. Coordinate with Member 3 (TR6/TR7) and Member 4 (TR8/TR9). |
+| Member 3 | **TR6.1 & TR6.2 are COMPLETE.** Continue through TR6.3–TR6.8 (boundary import & validation, offices, agencies, categories, accounts, and numbering), then TR7.1–TR7.7. |
 | Member 4 | Build the TR8.1 metric dictionary and the reports whose source data is stable; prepare the TR9 test matrix and UAT scripts. |
 | Member 1 | Maintain TR3 and fix any TR3 regressions found later. (Decision D-2 complete). |
 

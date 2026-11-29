@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\People\DeactivatePersonnelRequest;
 use App\Http\Requests\Admin\People\SavePersonnelRequest;
 use App\Models\BarangayCase;
+use App\Models\ComplaintIntake;
 use App\Models\Personnel;
 use App\Models\Position;
 use App\Models\Report;
@@ -168,11 +169,21 @@ class PersonnelController extends Controller
                 ->whereNotIn('status', ['settled', 'dismissed', 'repudiated', 'escalated'])
                 ->count();
 
-            $totalActive = $activeReportsCount + $activeCasesCount;
+            $pendingIntakesCount = ComplaintIntake::query()
+                ->where('reviewed_by', $personnelUser->id)
+                ->whereIn('status', ['pending', 'needs_clarification'])
+                ->count();
+
+            $totalActive = $activeReportsCount + $activeCasesCount + $pendingIntakesCount;
 
             if ($totalActive > 0 && ! $request->boolean('confirm_reassignment')) {
+                $details = [];
+                if ($activeReportsCount > 0) $details[] = "{$activeReportsCount} report(s)";
+                if ($activeCasesCount > 0) $details[] = "{$activeCasesCount} case(s)";
+                if ($pendingIntakesCount > 0) $details[] = "{$pendingIntakesCount} pending complaint review(s)";
+
                 return redirect()->route('admin.personnel.index')
-                    ->with('warning', "Staff member {$personnel->full_name} has {$totalActive} active assignment(s). Confirm deactivation to proceed.")
+                    ->with('warning', "Staff member {$personnel->full_name} has {$totalActive} active assignment(s) (" . implode(', ', $details) . "). Confirm deactivation to proceed.")
                     ->with('requires_reassignment_confirm', $personnel->id);
             }
         }

@@ -118,9 +118,18 @@
         <!-- Action Footer -->
         <div style="display:flex;align-items:center;justify-content:space-between;margin-top:1rem;padding-top:0.75rem;border-top:1px solid var(--line,#e2e8f0);">
           <span class="text-muted" style="font-size:0.72rem;">ID #{{ $category->id }}</span>
-          <a class="btn btn-outline btn-small" href="{{ route('admin.settings.categories.edit', $category) }}">
-            <i class="fa-solid fa-pen" aria-hidden="true" style="margin-right:0.3rem;"></i> Edit
-          </a>
+          <div style="display:flex;align-items:center;gap:0.4rem;">
+            <a class="btn btn-outline btn-small" href="{{ route('admin.settings.categories.edit', $category) }}">
+              <i class="fa-solid fa-pen" aria-hidden="true" style="margin-right:0.3rem;"></i> Edit
+            </a>
+            <form method="POST" action="{{ route('admin.settings.categories.destroy', $category) }}" onsubmit="return confirm('Are you sure you want to remove category \'{{ $category->name }}\'? Categories with historical reports cannot be deleted and must be deactivated instead.');">
+              @csrf
+              @method('DELETE')
+              <button type="submit" class="btn btn-outline btn-small" style="color:var(--danger, #e11d48);border-color:var(--line, #e2e8f0);" title="Delete unreferenced category">
+                <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+              </button>
+            </form>
+          </div>
         </div>
       </article>
     @endforeach

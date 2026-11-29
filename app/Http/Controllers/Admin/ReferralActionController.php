@@ -7,6 +7,7 @@ use App\Models\Referral;
 use App\Models\ReferralAttachment;
 use App\Models\ReferralUpdate;
 use App\Services\AuditLogger;
+use App\Services\ReferralService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,16 +19,13 @@ class ReferralActionController extends Controller
     /**
      * Dispatch referral to external agency portal.
      */
-    public function send(Request $request, Referral $referral, AuditLogger $auditLogger): RedirectResponse
+    public function send(Request $request, Referral $referral, ReferralService $referralService, AuditLogger $auditLogger): RedirectResponse
     {
+        abort_unless($referral->isOpen(), 409, 'This referral is already closed.');
         $oldStatus = $referral->status;
 
-        DB::transaction(function () use ($referral, $oldStatus, $request, $auditLogger) {
-            $referral->update([
-                'status' => 'sent',
-                'sent_at' => now(),
-                'follow_up_at' => now()->addDays((int) setting('referral.follow_up_days', 3)),
-            ]);
+        DB::transaction(function () use ($referral, $oldStatus, $request, $referralService, $auditLogger) {
+            $referralService->markSent($referral, $request->user(), now()->toDateTimeString(), 'portal');
 
             ReferralUpdate::create([
                 'referral_id' => $referral->id,
@@ -43,11 +41,12 @@ class ReferralActionController extends Controller
                 'referral.sent_to_portal',
                 $referral,
                 ['status' => $oldStatus],
-                ['status' => 'sent', 'sent_at' => now()->toDateTimeString()]
+                ['status' => 'sent', 'sent_via' => 'portal', 'sent_at' => now()->toDateTimeString()]
             );
         });
 
-        return back()->with('success', "Referral {$referral->reference_no} sent to agency portal.");
+        $followUp = $referral->fresh()->follow_up_at?->format('M d, Y');
+        return back()->with('success', "Referral {$referral->reference_no} sent to agency portal. Follow-up scheduled for {$followUp}.");
     }
 
     /**

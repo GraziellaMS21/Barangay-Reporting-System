@@ -18,6 +18,24 @@
         <p class="text-sm text-slate-600 mt-1">Docket an amicable dispute complaint under Katarungang Pambarangay</p>
     </div>
 
+    @if(!isset($sourceIntake) && !isset($sourceReport))
+        <div class="p-4 bg-blue-50 border-l-4 border-blue-500 rounded-r-lg text-sm text-blue-900 flex items-start justify-between">
+            <div>
+                <p class="font-semibold flex items-center gap-2">
+                    <i class="fa-solid fa-scale-balanced text-blue-600"></i>
+                    <span>Notice: Katarungang Pambarangay Intake Procedure (LGC § 410)</span>
+                </p>
+                <p class="text-xs text-blue-800 mt-0.5">
+                    Official barangay cases should originate from an accepted formal complaint intake.
+                    For walk-in residents or citizen grievances, please use <strong><a href="{{ route('admin.complaints.create') }}" class="underline font-bold">Complaints Intake</a></strong> first.
+                </p>
+            </div>
+            <a href="{{ route('admin.complaints.create') }}" class="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shrink-0 ml-3">
+                Go to Complaints Intake →
+            </a>
+        </div>
+    @endif
+
     @if($sourceReport)
         <div class="p-4 bg-amber-50 border-l-4 border-amber-500 rounded-r-lg text-sm text-amber-900 flex items-start justify-between">
             <div>
@@ -57,7 +75,25 @@
 
     <form id="case-docket-form" method="POST" action="{{ route('admin.cases.store') }}" class="space-y-6 pb-20">
         @csrf
-        @if($sourceReport)
+        @if(!isset($sourceIntake) && !isset($sourceReport))
+        <div class="p-4 bg-blue-50 border-l-4 border-blue-500 rounded-r-lg text-sm text-blue-900 flex items-start justify-between">
+            <div>
+                <p class="font-semibold flex items-center gap-2">
+                    <i class="fa-solid fa-scale-balanced text-blue-600"></i>
+                    <span>Notice: Katarungang Pambarangay Intake Procedure (LGC § 410)</span>
+                </p>
+                <p class="text-xs text-blue-800 mt-0.5">
+                    Official barangay cases should originate from an accepted formal complaint intake.
+                    For walk-in residents or citizen grievances, please use <strong><a href="{{ route('admin.complaints.create') }}" class="underline font-bold">Complaints Intake</a></strong> first.
+                </p>
+            </div>
+            <a href="{{ route('admin.complaints.create') }}" class="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shrink-0 ml-3">
+                Go to Complaints Intake →
+            </a>
+        </div>
+    @endif
+
+    @if($sourceReport)
             <input type="hidden" name="source_report_id" value="{{ $sourceReport->id }}">
             <input type="hidden" name="source" value="online_report">
         @endif

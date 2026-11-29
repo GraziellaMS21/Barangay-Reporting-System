@@ -116,6 +116,16 @@ class Office extends Model
         return $this->hasMany(User::class);
     }
 
+    public function agencyRegistrations(): HasMany
+    {
+        return $this->hasMany(AgencyRegistration::class);
+    }
+
+    public function isEligibleForReferral(): bool
+    {
+        return (bool) $this->is_active && ($this->is_external || ! $this->is_internal || $this->type === 'external');
+    }
+
     public function hasActiveAgencyAccount(): bool
     {
         return $this->users()->where('is_active', true)->exists();

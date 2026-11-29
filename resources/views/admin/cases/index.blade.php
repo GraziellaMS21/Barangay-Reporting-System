@@ -8,7 +8,7 @@
     <!-- Page Header -->
     <x-ui.page-header
         title="Barangay Cases Docket"
-        subtitle="Official Katarungang Pambarangay blotter registry and conciliation records"
+        subtitle="Official Katarungang Pambarangay case files, mediation, and conciliation proceedings"
     >
         <x-slot:actions>
             <a href="{{ route('admin.cases.export-csv', request()->query()) }}" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors" data-turbo="false">
@@ -17,9 +17,9 @@
             </a>
 
             @can('cases.create')
-                <a href="{{ route('admin.cases.create') }}" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors shadow-sm">
-                    <i class="fa-solid fa-plus"></i>
-                    <span>File New Case</span>
+                <a href="{{ route('admin.complaints.index') }}" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors shadow-sm">
+                    <i class="fa-solid fa-file-circle-check"></i>
+                    <span>Docket from Complaint</span>
                 </a>
             @endcan
         </x-slot:actions>
@@ -171,6 +171,18 @@
                     <div class="text-[10px] text-slate-400 mt-0.5">
                         Filed {{ $case->filed_on?->format('M d, Y') ?? 'N/A' }}
                     </div>
+                    @if($case->complaintIntake)
+                        <div class="mt-1">
+                            <a href="{{ route('admin.complaints.show', $case->complaintIntake) }}" class="inline-flex items-center gap-1 text-[10px] text-blue-600 hover:underline" title="Originating Complaint Intake">
+                                <i class="fa-solid fa-link text-[9px]"></i>
+                                <span>From Complaint</span>
+                            </a>
+                        </div>
+                    @else
+                        <div class="text-[10px] text-slate-400 italic mt-0.5" title="Direct docket or pre-separation record">
+                            Legacy: No complaint record
+                        </div>
+                    @endif
                 </td>
 
                 <!-- Classification -->

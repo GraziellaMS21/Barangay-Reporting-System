@@ -70,6 +70,7 @@ class CaseController extends Controller
                 'complainants',
                 'respondents',
                 'activeSummons',
+                'complaintIntake',
             ])
             ->when($selectedFy && $selectedFy !== 'all', fn ($q) => $q->where('fiscal_year_id', $selectedFy))
             ->when($status, fn ($q) => $q->where('status', $status))

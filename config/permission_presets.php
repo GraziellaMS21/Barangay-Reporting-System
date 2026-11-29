@@ -38,6 +38,16 @@ return [
                 'dashboard.view',
             ],
         ],
+        'blotter_officer' => [
+            'label' => 'Blotter Officer / Desk Officer',
+            'description' => 'Dedicated officer recording incident blotters, walk-in events, and official extracts without Lupon hearing powers.',
+            'permissions' => [
+                'cases.view',
+                'cases.create',
+                'cases.edit',
+                'dashboard.view',
+            ],
+        ],
         'reports_analyst' => [
             'label' => 'Reports Analyst',
             'description' => 'Access to view and export reports from the Reports Center and Dashboard.',

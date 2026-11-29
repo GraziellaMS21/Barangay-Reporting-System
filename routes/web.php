@@ -19,6 +19,8 @@ require __DIR__.'/setup.php';
 require __DIR__.'/settings.php';
 require __DIR__.'/people.php';
 require __DIR__.'/reports_center.php';
+require __DIR__.'/blotter.php';
+require __DIR__.'/complaints.php';
 require __DIR__.'/cases.php';
 require __DIR__.'/case_actions.php';
 require __DIR__.'/agency.php';

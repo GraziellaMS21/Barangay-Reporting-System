@@ -1097,6 +1097,9 @@ class ReportController extends Controller
                 Rule::in(ReportStatus::noActionReasons()),
             ],
             'office_id' => ['nullable', 'integer', Rule::exists('offices', 'id')->where('is_active', true)],
+            'visible_to_resident' => ['nullable', 'boolean'],
+            'expected_completion_date' => ['nullable', 'date'],
+            'update_type' => ['nullable', 'string', 'max:50'],
         ], [
             'note.required' => 'A note is required for this status change.',
             'no_action_reason.required' => 'A reason code is required when taking no action.',
@@ -1151,6 +1154,18 @@ class ReportController extends Controller
                 $extra = [];
                 if ($toStatus === ReportStatus::NO_ACTION) {
                     $extra['no_action_reason'] = $validated['no_action_reason'] ?? null;
+                }
+                if (array_key_exists('visible_to_resident', $validated)) {
+                    $extra['visible_to_resident'] = (bool) $validated['visible_to_resident'];
+                } else {
+                    // Default: status changes are resident-visible unless marked internal.
+                    $extra['visible_to_resident'] = true;
+                }
+                if (! empty($validated['expected_completion_date'])) {
+                    $extra['expected_completion_date'] = $validated['expected_completion_date'];
+                }
+                if (! empty($validated['update_type'])) {
+                    $extra['update_type'] = $validated['update_type'];
                 }
 
                 $statusService->transition($report, $toStatus, $note, $request->user(), $extra);

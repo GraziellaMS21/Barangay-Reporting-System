@@ -177,7 +177,7 @@ class ReferralAndProofWorkflowTest extends TestCase
     public function test_proof_photo_delete_removes_row_and_file(): void
     {
         Storage::fake('public');
-        $report = $this->report();
+        $report = $this->report(['assigned_to' => $this->staff->id]);
 
         $this->actingAs($this->staff)
             ->post(route('admin.reports.proof-photos.store', $report), [
@@ -303,6 +303,7 @@ class ReferralAndProofWorkflowTest extends TestCase
                 'urgency' => 'Low',
                 'staff_description' => 'Second report review.',
                 'office_id' => $this->externalOffice->id,
+                'authority_mode' => 'beyond',
             ])
             ->assertRedirect();
 

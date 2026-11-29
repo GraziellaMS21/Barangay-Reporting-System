@@ -79,6 +79,19 @@
             <label for="no-action-note" class="block text-xs font-bold mb-1">Explanation shown to resident</label>
             <textarea id="no-action-note" name="note" rows="3" required maxlength="500" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs"></textarea>
           </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="no-action-visible" class="block text-xs font-bold mb-1">Visible to resident</label>
+              <select id="no-action-visible" name="visible_to_resident" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs">
+                <option value="1" selected>Yes (public)</option>
+                <option value="0">No (staff only)</option>
+              </select>
+            </div>
+            <div>
+              <label for="no-action-due" class="block text-xs font-bold mb-1">Expected completion date</label>
+              <input id="no-action-due" name="expected_completion_date" type="date" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs">
+            </div>
+          </div>
         </div>
         <footer class="review-modal-footer">
           <button type="button" class="review-button review-button-outline" data-close-modal>Cancel</button>

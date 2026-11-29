@@ -27,14 +27,28 @@ return [
             'section' => 'Intake & Cases',
             'items' => [
                 [
-                    'label' => 'Community reports',
+                    'label' => 'Concern Intake',
                     'route' => 'admin.reports.index',
                     'icon' => 'fa-solid fa-inbox',
                     'permission' => null,
                     'active_pattern' => 'admin.reports.*',
                 ],
                 [
-                    'label' => 'Cases & Blotter',
+                    'label' => 'Blotter',
+                    'route' => 'admin.blotter.index',
+                    'icon' => 'fa-solid fa-book',
+                    'permission' => 'cases.view',
+                    'active_pattern' => 'admin.blotter.*',
+                ],
+                [
+                    'label' => 'Complaints',
+                    'route' => 'admin.complaints.index',
+                    'icon' => 'fa-solid fa-file-lines',
+                    'permission' => 'cases.view',
+                    'active_pattern' => 'admin.complaints.*',
+                ],
+                [
+                    'label' => 'Barangay Cases',
                     'route' => 'admin.cases.index',
                     'icon' => 'fa-solid fa-scale-balanced',
                     'permission' => 'cases.view',

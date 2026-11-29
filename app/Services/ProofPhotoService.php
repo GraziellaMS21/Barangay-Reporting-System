@@ -57,6 +57,17 @@ class ProofPhotoService
     {
         abort_unless($proof->report_id === $report->id, 404);
 
+        // Only administrators or the report's assigned staff may remove proof.
+        $isAdmin = $user->role === 'admin';
+        $isAssignee = $report->assigned_to !== null && (int) $report->assigned_to === (int) $user->id;
+        abort_unless($isAdmin || $isAssignee, 403, 'You are not authorized to remove proof photos.');
+
+        // Prevent invalidating a pending or completed resolution unless an
+        // administrator uses the authorized correction path.
+        if (in_array($report->status, ['awaiting_confirmation', 'resolved'], true) && ! $isAdmin) {
+            abort(422, 'Proof photos cannot be removed while a resolution is pending or completed.');
+        }
+
         DB::transaction(function () use ($report, $proof, $user): void {
             $this->deleteFileQuietly($proof->path);
             $proof->delete();

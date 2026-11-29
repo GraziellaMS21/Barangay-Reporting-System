@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\CaseController;
 use App\Http\Controllers\Admin\CaseIntakeController;
 use App\Http\Controllers\Admin\CaseTypeController;
 use App\Http\Controllers\Admin\PartyController;
+use App\Models\Report;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:staff'])->prefix('admin')->name('admin.')->group(function () {
@@ -12,9 +13,12 @@ Route::middleware(['auth', 'role:staff'])->prefix('admin')->name('admin.')->grou
         Route::resource('settings/case-types', CaseTypeController::class)->names('case-types');
     });
 
-    // Case convert
+    // Case convert (redirected to complaint intake per D-6)
     Route::middleware(['permission:cases.create'])->group(function () {
-        Route::post('reports/{report}/convert-to-case', [CaseController::class, 'convertFromReport'])->name('reports.convert-to-case');
+        Route::post('reports/{report}/convert-to-case', function (Report $report) {
+            return redirect()->route('admin.complaints.create', ['source_report_id' => $report->id])
+                ->with('info', 'Cases are created from accepted complaints. Please create a complaint first.');
+        })->name('reports.convert-to-case');
     });
 
     // Parties
@@ -38,8 +42,14 @@ Route::middleware(['auth', 'role:staff'])->prefix('admin')->name('admin.')->grou
     // Cases
     Route::prefix('cases')->name('cases.')->group(function () {
         Route::middleware(['permission:cases.create'])->group(function () {
-            Route::get('/create', [CaseController::class, 'create'])->name('create');
-            Route::post('/', [CaseController::class, 'store'])->name('store');
+            Route::get('/create', function () {
+                return redirect()->route('admin.complaints.create')
+                    ->with('info', 'Cases are created only from accepted complaints.');
+            })->name('create');
+            Route::post('/', function () {
+                return redirect()->route('admin.complaints.index')
+                    ->with('info', 'Cases are created only from accepted complaints.');
+            })->name('store');
         });
 
         Route::middleware(['permission:cases.view'])->group(function () {

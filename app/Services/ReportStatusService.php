@@ -72,6 +72,10 @@ class ReportStatusService
                 $report->resolved_at = now();
             }
 
+            if (! empty($extraAttributes['expected_completion_date'])) {
+                $report->due_at = $extraAttributes['expected_completion_date'];
+            }
+
             if ($toStatus === ReportStatus::REOPENED) {
                 $report->reopened_count = (int) $report->reopened_count + 1;
             }

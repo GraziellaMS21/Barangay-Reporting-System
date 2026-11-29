@@ -1,6 +1,8 @@
 <?php
 
 // Staff routes
+use App\Http\Controllers\Admin\BlotterController;
+use App\Http\Controllers\Admin\ComplaintController;
 use App\Http\Controllers\Admin\MapController as AdminMapController;
 use App\Http\Controllers\Admin\PhoneReportController;
 use App\Http\Controllers\Admin\ReferralController;
@@ -10,6 +12,28 @@ use App\Http\Controllers\VoiceAnalyzeController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin,staff'])->group(function () {
+    // Complaints (TR5.5)
+    Route::middleware('permission:cases.view')->group(function () {
+        Route::get('/complaints', [ComplaintController::class, 'index'])->name('complaints.index');
+        Route::get('/complaints/{complaint}', [ComplaintController::class, 'show'])->name('complaints.show');
+    });
+    Route::middleware('permission:cases.create')->group(function () {
+        Route::get('/complaints/create', [ComplaintController::class, 'create'])->name('complaints.create');
+        Route::post('/complaints', [ComplaintController::class, 'store'])->name('complaints.store');
+        Route::post('/complaints/{complaint}/assess', [ComplaintController::class, 'assess'])->name('complaints.assess');
+        Route::post('/complaints/{complaint}/endorse', [ComplaintController::class, 'endorse'])->name('complaints.endorse');
+    });
+
+    // Blotter entries (TR5.3)
+    Route::middleware('permission:cases.view')->group(function () {
+        Route::get('/blotter', [BlotterController::class, 'index'])->name('blotter.index');
+        Route::get('/blotter/{blotter}', [BlotterController::class, 'show'])->name('blotter.show');
+    });
+    Route::middleware('permission:cases.create')->group(function () {
+        Route::get('/blotter/create', [BlotterController::class, 'create'])->name('blotter.create');
+        Route::post('/blotter', [BlotterController::class, 'store'])->name('blotter.store');
+        Route::post('/blotter/{blotter}/supplements', [BlotterController::class, 'supplement'])->name('blotter.supplements.store');
+    });
     Route::middleware('permission:reports.log_phone')->group(function () {
         Route::get('/reports/phone', [PhoneReportController::class, 'create'])->name('reports.phone.create');
         Route::post('/reports/phone', [PhoneReportController::class, 'store'])->name('reports.phone.store');

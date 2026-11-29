@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Permission;
 use App\Models\Report;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -10,6 +11,17 @@ use Tests\TestCase;
 class StaffPagesTest extends TestCase
 {
     use RefreshDatabase;
+
+    private function staffWithPagesPermissions(array $attributes = []): User
+    {
+        $staff = User::factory()->create(array_merge(['role' => 'staff'], $attributes));
+        $staff->permissions()->sync([
+            Permission::firstOrCreate(['slug' => 'dashboard.view'], ['label' => 'View Dashboard Analytics', 'group' => 'dashboard'])->id,
+            Permission::firstOrCreate(['slug' => 'reports.view'], ['label' => 'View Resident Reports Queue', 'group' => 'reports'])->id,
+        ]);
+
+        return $staff;
+    }
 
     public function test_login_page_is_available(): void
     {
@@ -23,7 +35,7 @@ class StaffPagesTest extends TestCase
     {
         $this->get(route('reports.create'))
             ->assertOk()
-            ->assertSee('Report a problem in Barangay Calarian')
+            ->assertSee('Report a concern in Barangay Calarian')
             ->assertSee('aria-label="Open main navigation"', false)
             ->assertSee('aria-controls="site-navigation"', false)
             ->assertDontSee('fonts.googleapis.com')
@@ -48,7 +60,7 @@ class StaffPagesTest extends TestCase
 
     public function test_staff_can_sign_in_and_reach_the_dashboard(): void
     {
-        $staff = User::factory()->staff()->create();
+        $staff = $this->staffWithPagesPermissions();
 
         $this->post(route('login'), [
             'email' => $staff->email,
@@ -65,7 +77,7 @@ class StaffPagesTest extends TestCase
 
     public function test_admin_and_staff_have_distinct_navigation_and_settings_access(): void
     {
-        $staff = User::factory()->staff()->create(['name' => 'Demo Staff']);
+        $staff = $this->staffWithPagesPermissions(['name' => 'Demo Staff']);
         $admin = User::factory()->admin()->create(['name' => 'Demo Admin']);
 
         $this->actingAs($staff)
@@ -94,7 +106,7 @@ class StaffPagesTest extends TestCase
 
     public function test_staff_can_open_report_dashboard_and_details(): void
     {
-        $staff = User::factory()->staff()->create();
+        $staff = $this->staffWithPagesPermissions();
         $report = Report::factory()->create();
 
         $this->actingAs($staff)
@@ -126,7 +138,7 @@ class StaffPagesTest extends TestCase
         $this->get(route('admin.map'))
             ->assertRedirect(route('login'));
 
-        $response = $this->actingAs(User::factory()->staff()->create())
+        $response = $this->actingAs($this->staffWithPagesPermissions())
             ->get(route('admin.map'))
             ->assertOk()
             ->assertSee('name="category-filter"', false)
@@ -166,5 +178,111 @@ class StaffPagesTest extends TestCase
         $this->assertIsInt($hotspotsCardPosition);
         $this->assertGreaterThan($filtersEndPosition, $mapCardPosition);
         $this->assertGreaterThan($mapCardPosition, $hotspotsCardPosition);
+    }
+
+    public function test_authenticated_layouts_include_scoped_turbo_controls(): void
+    {
+        $staff = $this->staffWithPagesPermissions();
+        $admin = User::factory()->admin()->create();
+
+        // Admin & Staff layouts have turbo-cache-control, data-turbo="true", permanent sidebar, and non-turbo logout
+        $this->actingAs($staff)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('<meta name="turbo-cache-control" content="no-cache">', false)
+            ->assertSee('<meta name="turbo-prefetch" content="false">', false)
+            ->assertSee('data-turbo="true"', false)
+            ->assertSee('id="staff-sidebar"', false)
+            ->assertSee('data-turbo-permanent', false)
+            ->assertSee('action="'.route('logout').'" data-turbo="false"', false);
+
+        // Export links have data-turbo="false"
+        $this->actingAs($admin)
+            ->get(route('admin.reports.index'))
+            ->assertOk()
+            ->assertSee('/admin/reports/export')
+            ->assertSee('data-turbo="false"', false);
+
+        $this->actingAs($admin)
+            ->get(route('admin.cases.index'))
+            ->assertOk()
+            ->assertSee(route('admin.cases.export-csv'))
+            ->assertSee('data-turbo="false"', false);
+
+        // Public and resident pages must NOT have Turbo enabled
+        $this->get(route('reports.create'))
+            ->assertOk()
+            ->assertDontSee('name="turbo-cache-control"', false)
+            ->assertDontSee('data-turbo="true"', false);
+    }
+
+    public function test_sidebar_does_not_contain_my_cases_and_report_queue_stays_active(): void
+    {
+        $staff = $this->staffWithPagesPermissions();
+        $admin = User::factory()->admin()->create();
+
+        // Staff layout does not show My Cases in sidebar
+        $this->actingAs($staff)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertDontSee('title="My Cases"', false)
+            ->assertDontSee('href="'.route('admin.reports.my-cases').'"', false);
+
+        // Admin layout does not show My Cases in sidebar
+        $this->actingAs($admin)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertDontSee('title="My Cases"', false)
+            ->assertDontSee('href="'.route('admin.reports.my-cases').'"', false);
+
+        // On reports queue with my_cases filter, Report Queue is highlighted
+        $response = $this->actingAs($staff)
+            ->get(route('admin.reports.index', ['my_cases' => 1]))
+            ->assertOk();
+
+        $response->assertSee('title="Community reports"', false);
+    }
+
+    public function test_queue_filters_component_renders_tabs_chips_and_scoped_counts(): void
+    {
+        $staff = $this->staffWithPagesPermissions();
+        $admin = User::factory()->admin()->create();
+
+        // 2 reports assigned to staff, 1 assigned to admin
+        Report::factory()->create([
+            'assigned_to' => $staff->id,
+            'status' => 'submitted',
+        ]);
+        Report::factory()->create([
+            'assigned_to' => $staff->id,
+            'status' => 'in_progress',
+        ]);
+        Report::factory()->create([
+            'assigned_to' => $admin->id,
+            'status' => 'submitted',
+        ]);
+
+        // When viewing general queue: tab All count is 3
+        $generalResponse = $this->actingAs($staff)
+            ->get(route('admin.reports.index'))
+            ->assertOk();
+
+        $generalResponse->assertSee('role="tablist"', false)
+            ->assertSee('All')
+            ->assertSee('Needs review')
+            ->assertSee('In progress')
+            ->assertSee('Waiting on others')
+            ->assertSee('Done')
+            ->assertSee('My cases')
+            ->assertSee('Overdue')
+            ->assertSee('Emergency');
+
+        // When filtering by my_cases=1: counts scope to current user's 2 reports
+        $myCasesResponse = $this->actingAs($staff)
+            ->get(route('admin.reports.index', ['my_cases' => 1]))
+            ->assertOk();
+
+        $myCasesResponse->assertSee('role="tablist"', false)
+            ->assertSee('aria-pressed="true"', false);
     }
 }

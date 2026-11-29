@@ -15,6 +15,12 @@ class Report extends Model
 {
     use BelongsToFiscalYear, HasFactory;
 
+    public const SOURCE_WEB = 'web';
+
+    public const SOURCE_VOICE = 'voice';
+
+    public const SOURCE_PHONE_LOG = 'phone_log';
+
     public const STATUSES = [
         'submitted' => 'Submitted',
         'under_review' => 'Under Review',
@@ -36,6 +42,7 @@ class Report extends Model
         'cannot_resolve' => 'Cannot be resolved',
         'invalid_report' => 'Invalid / Spam / Test report',
         'resident_unreachable' => 'Resident unreachable',
+        'converted_to_case' => 'Converted to dispute case',
     ];
 
     public const UPDATE_TYPES = [
@@ -156,6 +163,7 @@ class Report extends Model
         'fiscal_year_id',
         'tracking_code',
         'status',
+        'source',
         'no_action_reason',
         'description',
         'staff_description',
@@ -168,6 +176,10 @@ class Report extends Model
         'lng',
         'purok_id',
         'landmark',
+        'jurisdiction_status',
+        'jurisdiction_note',
+        'jurisdiction_assessed_by',
+        'jurisdiction_assessed_at',
         'reporter_email',
         'reporter_name',
         'reporter_contact',
@@ -192,6 +204,7 @@ class Report extends Model
         'is_anonymous',
         'preferred_contact',
         'consent_at',
+        'consent_recorded_by',
         'assigned_to',
         'due_at',
         'escalated_at',
@@ -208,6 +221,7 @@ class Report extends Model
             'lng' => 'float',
             'resolved_at' => 'datetime',
             'reviewed_at' => 'datetime',
+            'jurisdiction_assessed_at' => 'datetime',
             'answers' => 'array',
             'is_ongoing' => 'boolean',
             'is_recurring' => 'boolean',
@@ -218,6 +232,11 @@ class Report extends Model
             'escalated_at' => 'datetime',
             'resolution_confirmed_at' => 'datetime',
         ];
+    }
+
+    public function consentRecordedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'consent_recorded_by');
     }
 
     public function scopeOpen(Builder $query): Builder
@@ -317,6 +336,25 @@ class Report extends Model
         return $this->hasMany(ResolutionProof::class);
     }
 
+    public function audio(): HasOne
+    {
+        return $this->hasOne(ReportAudio::class)->latestOfMany('id');
+    }
+
+    public function audios(): HasMany
+    {
+        return $this->hasMany(ReportAudio::class);
+    }
+
+    public function hasUnverifiedAudio(): bool
+    {
+        if (! $this->relationLoaded('audio')) {
+            $this->load('audio');
+        }
+
+        return $this->audio !== null && $this->audio->needsVerification();
+    }
+
     public function feedback(): HasOne
     {
         return $this->hasOne(Feedback::class);
@@ -345,6 +383,75 @@ class Report extends Model
         return null;
     }
 
+    /**
+     * Describe responsibility without changing the canonical workflow.
+     *
+     * Assignment is only responsibility. Acceptance happens when the report is
+     * routed internally or referred externally. Intake statuses stay "not yet
+     * accepted" even if a staff member is assigned for review.
+     *
+     * @return array{
+     *     assigned: bool,
+     *     accepted: bool,
+     *     accepted_internal: bool,
+     *     accepted_external: bool,
+     *     under_review: bool,
+     *     label: string,
+     *     short_label: string,
+     *     tone: string
+     * }
+     */
+    public function responsibilityState(): array
+    {
+        $status = $this->status;
+        $acceptedExternally = $status === 'referred';
+        $acceptedInternally = in_array($status, [
+            'routed',
+            'in_progress',
+            'awaiting_confirmation',
+            'resolved',
+            'no_action',
+        ], true);
+        $accepted = $acceptedInternally || $acceptedExternally;
+        $assigned = $this->assigned_to !== null;
+        $underReview = ! $accepted && in_array($status, [
+            'submitted',
+            'under_review',
+            'reopened',
+            'needs_info',
+            'emergency_flagged',
+        ], true);
+
+        if ($acceptedExternally) {
+            $label = 'Accepted — external agency';
+            $shortLabel = 'Accepted (external)';
+            $tone = 'slate';
+        } elseif ($acceptedInternally) {
+            $label = 'Accepted — internal';
+            $shortLabel = 'Accepted (internal)';
+            $tone = 'green';
+        } elseif ($assigned) {
+            $label = 'Assigned — pending acceptance';
+            $shortLabel = 'Assigned';
+            $tone = 'blue';
+        } else {
+            $label = 'Not yet accepted';
+            $shortLabel = 'Unassigned';
+            $tone = 'gray';
+        }
+
+        return [
+            'assigned' => $assigned,
+            'accepted' => $accepted,
+            'accepted_internal' => $acceptedInternally,
+            'accepted_external' => $acceptedExternally,
+            'under_review' => $underReview,
+            'label' => $label,
+            'short_label' => $shortLabel,
+            'tone' => $tone,
+        ];
+    }
+
     public function getNextAction(): array
     {
         $isEmergency = $this->is_emergency || $this->status === 'emergency_flagged';
@@ -369,6 +476,16 @@ class Report extends Model
                 'action' => 'Immediate response',
                 'due_text' => $dueText ?? 'Urgent',
                 'due_tone' => 'red',
+            ];
+        }
+
+        if ($this->hasUnverifiedAudio()) {
+            return [
+                'actor' => 'Staff',
+                'actor_tone' => 'amber',
+                'action' => 'Verify audio',
+                'due_text' => $dueText,
+                'due_tone' => 'amber',
             ];
         }
 

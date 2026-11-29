@@ -1,7 +1,11 @@
 # TEAM WORKSTREAMS: 5 members, no overlap
 
 Barangay Problem Reporting and Management System, Barangay Calarian, Zamboanga City.
-Group 3 (SynohDev). This file is the **single source of truth for who builds what**.
+Group 3 (SynohDev).
+
+> [!NOTE]
+> **Implementation Status (Verified 2026-11-24)**:
+> All six workstreams (WS1 through WS6), WS7, and the Phase 0/0.5 foundations have been **fully implemented, tested (337 tests, 2,253 assertions, 100% green; expanded from the earlier 288-test baseline), and merged into the `dev` integration branch**. This file is maintained as the authoritative historical record of scope, feature ownership, and architectural partitioning.
 
 ---
 
@@ -64,6 +68,7 @@ WS3 and WS4 are the heaviest core case flows. WS4 starts against the Phase 0 ske
 - WS4: `2026_12_01_40NNNN_`
 - WS5: `2026_12_01_50NNNN_`
 - WS6: `2026_12_01_60NNNN_`
+- WS7: `2026_12_01_70NNNN_` (Planned Prototype)
 
 **Folders per workstream**
 
@@ -75,6 +80,7 @@ WS3 and WS4 are the heaviest core case flows. WS4 starts against the Phase 0 ske
 | WS4 | `Admin/CaseActions` | `views/admin/case-actions` | `tests/Feature/CaseActions` | `app/Services/CaseActions/` |
 | WS5 | `Agency`, `Admin/Agencies`, `Admin/Referrals` | `views/agency`, `views/admin/agencies`, `views/admin/referrals` | `tests/Feature/Agency` | `app/Services/Agency/` |
 | WS6 | `Admin/Imports` | `views/admin/imports` | `tests/Feature/Imports` | `app/Services/Imports/` |
+| WS7 | `Api/Voice`, `Admin/Reports (phone)` | `views/components/voice`, `views/admin/reports/phone` | `tests/Feature/Voice` | `app/Services/Voice/` |
 
 ---
 
@@ -153,9 +159,9 @@ UI reference: `docs/UI_UX_SPEC.md` section 4 (WS1, pages 4.1 to 4.9)
 **Goal:** fresh install guides admin through setup, runs scoped to active fiscal year, guaranteed backups and cross-year search.
 
 #### 1.1 Setup wizard (`/setup`)
-- 7 steps: Welcome, Administrator account, Barangay profile, Fiscal year, Positions & personnel, Access presets, Review & finish.
-- Step 6 uses built presets (`staff_full`, `case_encoder`, `reports_analyst`) plus `case_reviewer` [R8, 5.6].
-- Resumable via `system.setup_step`.
+- 5 steps: Verification (Step 1), Admin Account (Step 2), Barangay Profile (Step 3), Fiscal Year (Step 4), and Personnel & Review (Step 5).
+- Provisions the initial root Administrator user account. Staff accounts and permission presets are currently assigned post-setup via `/admin/users` (optional Step 5b for initial staff setup is tracked in TASKS.md Task 13).
+- Resumable via session `setup_step` and locked via `system.setup_completed`.
 
 #### 1.2 Fiscal years (`/admin/settings/fiscal-years`)
 - Table with built statuses: `active`, `inactive`, `closed`, `locked` [R6].
@@ -183,7 +189,7 @@ UI reference: `docs/UI_UX_SPEC.md` section 4 (WS2, pages 4.10 to 4.20)
 **Goal:** registry of personnel and signatories, granular role-preset management, and official DILG/KP reports generator with signature blocks.
 
 #### 2.1 Positions & Personnel (`/admin/positions`, `/admin/personnel`)
-- Positions and signatories per `PLACEHOLDERS.md` B1, B2.
+- Positions and signatories per `docs/PROJECT.md` § 8 (B1, B2).
 - Lupon members get accounts via position `lupon_member` and preset `case_encoder` [D1, A Q15].
 - Deactivation preserves audit trail and past signature references.
 
@@ -192,7 +198,7 @@ UI reference: `docs/UI_UX_SPEC.md` section 4 (WS2, pages 4.10 to 4.20)
 - `SignatoryResolver::forDocument($type, $asOf, ?BarangayCase $case = null)` [5.4, 5.5]. Resolves case-specific Pangkat Chairman for CFA [A Q5].
 
 #### 2.3 Users and permissions (`/admin/users`)
-- Granular permissions with 18 built slugs. Presets: `staff_full`, `case_encoder`, `reports_analyst`, and `case_reviewer`.
+- Granular permissions with 21 built slugs in `RequiredDataSeeder.php`. Presets in `config/permission_presets.php`: `staff_full` (18 permissions), `case_encoder` (5 permissions), `reports_analyst` (3 permissions), and `case_reviewer` (5 permissions).
 - Supports two system administrators (Captain, Secretary) [A Q6].
 
 #### 2.4 Reports Center (`/admin/reports-center`)
@@ -226,6 +232,13 @@ UI reference: `docs/UI_UX_SPEC.md` section 4 (WS3, pages 4.21 to 4.25)
 - List shows deadline state from `OverdueService` ("Day X of 15", gold due soon, red "Overdue X d", grey "Ready for next step") and plain summons count.
 - Status transitions follow `WORKFLOW.md` section 8 via `CaseStatusService`.
 
+#### 3.4 Planned Scope Additions (Tasks 9 & 10)
+- **Pending Intake Tab & Queue**: `GET /admin/cases?tab=pending_intake` reviewing resident-submitted complaint requests.
+- **"Docket This" Action**: Prefills case intake form from `complaint_intakes`, confirms parties, creates case at `filed`, and logs blotter reference (two numbers, one record).
+- **Eligibility Screening**: Implements pre-summons statutory checklist card (same barangay residency, KP jurisdiction, non-confidentiality, residency verification).
+- **First-Meeting Date**: `first_meeting_on` field starting the 15-working-day mediation clock.
+- **Migration Prefix**: Any new migrations for intake or parties must strictly use the WS3 prefix: `2026_12_01_30NNNN_`.
+
 ---
 
 ### WS4: Cases, summons, hearings, escalation
@@ -250,6 +263,22 @@ Captures `settled_on`, `terms`, optional monetary `settlement_amount`, and uploa
 - Soft warning if 15 working days not elapsed; officials decide.
 - Generates printable Certification to File Action (CFA) signed by Pangkat Chairman [A Q5] and Endorsement Letter signed by Punong Barangay.
 - Hands off to agency via `ReferralService::createFromCase` if `case_referral_handoff` is enabled [A Q29, C7].
+
+#### 4.5 Planned Scope Additions (Tasks 10 & 11)
+- **Summons & Service Delivery**: Record `served_by` ("who delivered it") and service outcomes (`received`, `refused`, `not_found`, `other`).
+- **Hearing Attendance & Minutes**: Attendance tracking per party (`appeared`, `failed_to_appear`).
+- **Non-Appearance Safeguards**: Loss of counterclaim recorded in minutes; extended soft warning on escalation from mediation if respondent never appeared; day-based "Ready for next step: endorse to Pangkat" indicator at 15 working days (no summons-count nudge).
+- **Mediation Clock Start**: Evaluation of 15 working days beginning on `first_meeting_on`.
+- **Printables & Signatories**: Printable templates (blotter extract, complaint form, summons, conciliation notices, settlement, CFA) wired to `SignatoryResolver`.
+- **Migration Prefix**: Any new migrations for summons, hearings, or procedures must strictly use the WS4 prefix: `2026_12_01_40NNNN_`.
+
+---
+
+### Resident UI & Public Entry Screens (Lead / Shared Resident UI)
+- **Resident Entry Portal (Task 8)**: Refactor `resident/create.blade.php` to display three touch-friendly buttons (Emergency, Report a Community Problem, File a Complaint; no "File a Blotter" button).
+- **Wrong-Door & Safety Banners (Task 8)**: Wrong-door advisory banner on Community Problem form; bilingual VAWC/BCPC emergency guidance screen with quick-exit.
+- **Guest & Anonymous Reporting (Task 8)**: Zero-friction guest reporting without an account; "Report anonymously" checkbox; single-view tracking code.
+- **Resident Complaint Intake Views (Task 9)**: Single-card complaint intake form (`GET /complaint`) and privacy-preserving acknowledgement page (`GET /complaint/received`).
 
 ---
 
@@ -286,6 +315,37 @@ UI reference: `docs/UI_UX_SPEC.md` section 4 (WS6)
 - **Scope**: Excel or CSV files. No AI/OCR (protects party PII). Blank downloadable Excel template provided.
 - **Flow**: Upload (private disk) > Column Mapping (saveable) > Validation > Preview with duplicates > Chunked Commit with **Roll Back Batch** option.
 - **Integrity**: Retains original docket numbers (never consumes active sequences); auto-creates and locks historical fiscal years.
+
+---
+
+### WS7: Voice Reporting Prototype (Record-First Intake)
+
+UI reference: `docs/UI_UX_SPEC.md` Pattern K; Architecture: `docs/ARCHITECTURE.md` Section 2 & 5.
+
+**Goal:** Provide "record first, AI fills the form" audio intake for residents and hotline desk officers without telephony.
+
+- **Status**: In Progress (Phase A Backend Delivered; Phases B–D Pending)
+- **Migration Prefix**: `2026_12_01_70NNNN_`, `2026_12_02_80NNNN_`
+- **Routes**: `routes/resident.php` (`POST /report/voice/analyze`, `POST /report/voice/transcribe`), `routes/staff.php` (`POST /admin/reports/phone/analyze`, `GET/POST /admin/reports/phone`, `GET /admin/reports/{report}/audio`, `POST /admin/reports/{report}/audio/verify`).
+- **Permissions**: `reports.log_phone` (granted to `staff_full` preset and admin).
+- **In-Scope**:
+  - Resident: "Record report" intake with audio file upload fallback (max `voice.max_seconds`, default 120s), single Gemini call pre-fills form, unstated fields display "Not provided", PII dropped on anonymous mode.
+  - Staff: "Record phone report" hotline form with mandatory verbal consent checkbox (`consent_recorded_by`), speakerphone recording or post-call dictation, audio player + transcript panel.
+  - Storage: Audio stored strictly on `private` disk (`storage/app/private/audio/`) with UUID tokens.
+  - AI Pipeline: Gemini audio intake analysis returning verbatim transcript and PII-free description plus structured fields (`GeminiService::analyzeVoice()`).
+  - The Key Rule: If audio is uncertain or failed (`transcript_status = needs_verification | failed`), guessed text is never inserted; fields show "Not provided"; review gate blocks "Confirm and route" until staff verify audio.
+  - Scheduled Retention: Command `app:purge-audio` deletes expired audio (default 90 days counted from report closure for attached audio; 24h for unattached) while retaining transcript and report.
+  - Mock Mode: Offline mock mode (`full`, `no_contact`, `partial`, `unclear`, `emergency`).
+- **Out-of-Scope (Deferred)**: Real telephony/SIP trunking, live two-way call recording, SMS gateway broadcasting, dialect-specific acoustic speech models, real-time streaming transcription.
+- **Dependencies on Existing Services**: `GeminiService`, private storage disk, `ReportStatusService` review gate, Turbo layout lifecycle hooks.
+- **Acceptance Criteria**:
+  - Resident can record or upload audio and edit transcribed text before submitting.
+  - Desk officer with `reports.log_phone` can log phone reports with verbal consent.
+  - `transcript_status` tracks `pending`, `done`, `needs_verification`, `failed`, `mock`.
+  - Uncertain/failed transcripts block routing until staff verification without creating new report statuses.
+  - Audio is never public (absent from public maps, APIs, tracking page, and emails).
+  - `app:purge-audio` command runs cleanly and logs audit events.
+  - Automated tests pass with 100% test coverage for success, uncertain audio, failure, and security constraints.
 
 ---
 

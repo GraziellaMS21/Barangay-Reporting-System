@@ -16,7 +16,7 @@ This document is the single layout, visual, and interaction standard for the 5-p
 2. **Button Hierarchy**: Primary action buttons are **always the rightmost** control. Secondary, outline, and ghost buttons sit to the left of the primary action. Destructive actions sit isolated or in a "More" dropdown.
 3. **Column Width Sums**: Table column widths are calibrated for visual weight and **must total exactly 100%**.
 4. **Documentation Only**: This document guides front-end view authoring; do not alter existing resident-facing pages (`resources/views/resident/*`), which are preserved under the "existing, keep" policy.
-5. **Precedence**: This specification governs visual representation. Status transition logic, permission checks, and database state constraints remain governed by [`docs/WORKFLOW.md`](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/WORKFLOW.md), [`docs/API.md`](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/API.md), and [`docs/SPEC_ADDENDUM.md`](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/SPEC_ADDENDUM.md).
+5. **Precedence**: This specification governs visual representation. Status transition logic, permission checks, and database state constraints remain governed by [`docs/WORKFLOW.md`](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/WORKFLOW.md), [`docs/API.md`](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/API.md), and [`docs/CONVENTIONS.md`](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/CONVENTIONS.md).
 
 ---
 
@@ -75,24 +75,32 @@ Rendered with system sans-serif font stack (`ui-sans-serif, system-ui, sans-seri
 
 ### 2.7 Application Shells
 
-#### Admin Shell
-- **Left Sidebar (Desktop >= 1024 px)**: Fixed 256 px width (`w-64`), dark background `--ink`, white text, active nav item blue background (`bg-blue-600`).
-- **Top Header**: Height 64 px (`h-16`), white background, bottom border `--line`. Layout (left to right):
+#### Authenticated Shells (Admin & Agency)
+- **Hover-Expand Icon Rail Overlay (Desktop >= 1024 px)**:
+  - Base state: Centered icon rail with permanent $4.5\text{rem}$ ($72\text{px}$) width (`w-[4.5rem]`). The main content column is offset by `margin-left: 4.5rem` (`w-full min-w-0`), preventing layout shifts.
+  - Hover / focus-within state: Expands smoothly to $16\text{rem}$ ($256\text{px}$) as an overlay (`position: fixed; left: 0; top: 0; bottom: 0; z-index: 30;`) with $120\text{ms}$ expand delay and $200\text{ms}$ collapse delay. The content does not reflow or push sideways.
+  - Navigation container has dedicated thin scrolling (`scrollbar-width: thin; overflow-y: auto;`) ensuring bottom items (e.g. Operations and Account) are never clipped.
+  - Theme styling: Navy (`--ink` `#0f172a`) for Admin/Staff and Slate (`#0f172a` / `#1e293b`) for the Agency Partner Portal.
+- **Top Header**: Height 64 px (`h-16`), sticky position (`sticky top-0 z-20`), white background with bottom border `--line`. Layout (left to right):
   1. Mobile menu toggle button (`lg:hidden`).
-  2. Global search input (max width 480 px, expandable).
+  2. Page heading & subtitle, or global search input.
   3. Fiscal year switcher dropdown (`Viewing: FY 2026`).
   4. Pending confirmation badge link (`N items pending confirmation`, gold pill, admin-only).
   5. User profile / logout account menu.
-- **Content Area**: Canvas `#F8FAFC`, page padding 24 px (`p-6` desktop, 16 px tablet, 12 px mobile), max width 1280 px (`max-w-7xl mx-auto`).
-- **Mobile Drawer (< 1024 px)**: Sidebar collapses into off-canvas slide-over drawer triggered by the hamburger menu button with a 50% opacity backdrop overlay.
+- **Content Area**: Canvas `#F8FAFC`, full width with `min-w-0`, zero double padding (`w-full min-w-0` wrapping `p-4 md:p-6`).
+- **Mobile Drawer (< 1024 px)**: Sidebar collapses into off-canvas slide-over drawer triggered by the hamburger menu button with a 50% opacity backdrop overlay (`.staff-drawer-overlay`).
 
-#### Agency Shell
-- **Navigation**: Top bar only (no left sidebar).
-- **Top Header**: Height 64 px (`h-16`), dark `--ink` or white with bottom border.
-  - Left: Agency badge & claimed agency name.
-  - Center-left: Navigation links (**Referrals**, **Team**).
-  - Right: User account menu & Logout.
-- **Content Area**: Canvas `#F8FAFC`, max width 1080 px (`max-w-5xl mx-auto`), page padding 24 px.
+#### Zero Horizontal Scroll & Responsive Table Cards
+- **Tabular Layout**: Every table in admin, staff, and agency views is `table-fixed w-full` with explicit column width percentages summing to exactly $100\%$.
+- **No Overflow Hiding**: Viewport boundaries and card wrappers use `overflow-hidden` (never masking horizontal overflow on `body`).
+- **Mobile Stacked Cards (< 768 px)**: Below $768\text{px}$, tables transform into vertically stacked card lists using `.responsive-card-table`. Each cell renders as a key-value row with `td::before { content: attr(data-label); }`, completely eliminating horizontal scrolling down to $375\text{px}$ viewports while maintaining table semantic DOM integrity for automated test suites.
+
+#### Turbo Drive Navigation (Authenticated Scoping)
+- **Scoped Drive**: `Turbo.session.drive = false` globally. Only authenticated layouts opt in via `data-turbo="true"` on `<body>`. Public resident pages, login/logout, setup wizard, and printable documents are strictly excluded.
+- **Persistent Sidebar**: The navigation rail is marked `id="staff-sidebar" data-turbo-permanent` so only main content swaps on link clicks. Active navigation links update client-side on `turbo:load` and `turbo:render`.
+- **Cache & Script Controls**: Layouts declare `<meta name="turbo-cache-control" content="no-cache">` and `<meta name="turbo-prefetch" content="false">`.
+- **Lifecycle Cleanup**: Chart.js charts and Leaflet maps are explicitly destroyed/removed on `turbo:before-render` and `turbo:before-cache`.
+- **Download & Form Exclusions**: File exports (CSV, Excel, backups) and logout forms carry `data-turbo="false"`.
 
 #### Print Layout
 - Page format: Standard Letter size (8.5" x 11").
@@ -177,8 +185,8 @@ Used for: Barangay Case show page, Agency detail view, External Referral managem
 
 ```text
 +----------------------------------------------------------------------+
-| Breadcrumbs: Home / Cases / CASE-2026-00002                          |
-| CASE-2026-00002: Ramos vs. Bautista            [Print] [Issue Summons]
+| Breadcrumbs: Home / Cases / 11-002-2026                              |
+| 11-002-2026: Ramos vs. Bautista                [Print] [Issue Summons]
 | FY 2026 · Boundary Dispute · Filed Nov 12, 2026 · Status: [In Mediation]|
 +----------------------------------------------------------------------+
 | [Overview]   [Parties (2)]   [Summons (1)]   [Hearings (1)]   [Notes]|
@@ -340,8 +348,129 @@ Used for: Official Summons, Case Endorsements, Referral Letters, Amicable Settle
 - **Document Title**: Centered, 14 pt bold uppercase, 24 px below letterhead rule.
 - **Reference Block**: Date and unique number right-aligned.
 - **Typography & Spacing**: Arial 11 pt, 1.5 line height, 8 pt paragraph spacing.
-- **Signatory Block**: Up to 3 balanced columns (`Prepared by`, `Noted by`, `Approved by`) with 40 px blank signature clearance, horizontal rule, bold official name, and position title. Blank rules render when signatories are unconfirmed.
+- **Signatory Block**: Up to 3 balanced columns (`Prepared by`, `Noted by`, `Approved by`) with 40 px blank signature clearance, horizontal rule, bold official name, and position title. Blank rules render when signatories are unconfirmed. *(Note: in current code, `reports-center/print.blade.php:137,142` and `show.blade.php:269,274` hardcode "Barangay Secretary" and "Punong Barangay" in `@empty` fallbacks; remediation to standard blank rules is tracked in TASKS.md Task 14).*
 - **Draft Watermark**: Semi-transparent 96 pt diagonal watermark (`DRAFT`) renders across print canvas while template or signatories remain unconfirmed.
+
+---
+
+### Pattern I: Queue Filter Bar (`<x-ui.queue-filters>`)
+- **Container**: Single white elevated card (`bg-white border border-slate-200 rounded-2xl shadow-sm p-4 sm:p-5 space-y-4`). Eliminates legacy dark navy container and floating emergency pills.
+- **Row 1 (Lifecycle Status Tabs)**: Mutually exclusive status tabs (`All`, `Needs review`, `In progress`, `Waiting on others`, `Done`).
+  - Active tab: 2 px dark bottom border (`border-slate-900 font-bold text-slate-900`) and solid dark count pill (`bg-slate-900 text-white rounded-full px-2 py-0.5`).
+  - Inactive tabs: Transparent border with muted count pill (`bg-slate-100 text-slate-600 rounded-full px-2 py-0.5`).
+  - Responsive: Renders as horizontal underline tab strip on `lg` (>= 1024 px); collapses to a single select dropdown (`Status: All (19)`) below 1024 px.
+- **Row 2 (Search & Secondary Popover)**: Full-width search bar (`flex-1 min-w-[200px]`), secondary "Filters" drawer button with active count badge, and a single dark primary "Apply" button (`bg-slate-900 text-white`).
+- **Row 3 (Toggles & Active Filter Chips)**:
+  - Independent quick-filter toggle chips: `My cases`, `Overdue`, and `Emergency` (neutral when inactive and count 0; red when active or count > 0).
+  - Removable active secondary filter chips with `✕` dismiss icons (Purok, Category, Status, Assignee, Fiscal Year, Search term).
+  - "Clear all" link resets all secondary filters and chips back to the active stage.
+- **Navigation Architecture**: "My Cases" is an independent filter chip on the queue, **not a sidebar item**. The sidebar retains only the centralized "Report Queue" (`admin.reports.*`), while `/admin/my-cases` issues a 302 redirect to `/admin/reports?my_cases=1`.
+- **Scoped Counts Mandate**: When `my_cases` is active, all tab counts in Row 1 dynamically scope to the current authenticated user's assigned cases so tab counts match the exact number of rows displayed.
+
+---
+
+### Pattern J: Compact Queue Rows (`.data-table-queue`)
+- **Container & Layout**: Table layout is `table-fixed` across full width (`w-full`), never wrapped in horizontal scrollbars (`overflow-x-auto` forbidden).
+- **Target Row Height**: ~50 px row height on `lg`+ viewports (down from legacy ~120 px), allowing 8-10 reports to be visible above the fold on a 1366x768 screen.
+- **Two-Line Data Density**:
+  - **Column 1: Select** (`2.5rem` / `w-10`): Centered checkbox; header includes select-all toggle with indeterminate support.
+  - **Column 2: Report** (flexible width):
+    - *Line 1*: Monospace tracking code (`text-blue-700 font-mono font-bold text-xs`) with stretched link (`after:absolute after:inset-0 after:z-10`), optional emergency warning icon, priority badge (only for `Critical` in red and `High` in amber), reopened count badge, screen-reader text (`<span class="sr-only">Priority: ...</span>`), and one-line truncated description (`truncate`).
+    - *Line 2*: Muted metadata (`text-[11px] text-slate-500`): `Category · Purok · short relative age` (e.g. `Road damage · Purok 1 · 3h ago`). Full ISO timestamp provided in tooltip `title`.
+  - **Column 3: Status** (`10.5rem`): Single clean status badge without icons (`:show-icon="false"`), preventing label truncation. Column header is sortable and includes "?" legend modal toggle. Hidden on mobile (`hidden md:table-cell`).
+  - **Column 4: Next Action** (`13rem`):
+    - *Line 1*: Bold action name (`text-xs font-semibold text-slate-800 truncate`).
+    - *Line 2*: Muted actor name (`text-[11px] text-slate-500`, omitted if matching assignee) with inline bold red due text (`Overdue 9h` with `title="Overdue"`).
+  - **Column 5: Assignee** (`8rem`, `xl:w-44`): 28 px circular avatar displaying at most 2 uppercase initials stripped of honorifics (e.g. "Hon. Eduardo V. Alvarez" → `EA`, unassigned renders dashed circle with `—`). Full name appears on `xl`+ screens. Sortable by assignee.
+  - **Column 6: Actions** (`3.5rem`): Kebab (`...`) dropdown menu (`relative z-20`) providing secondary actions ("Assign to me", "Change status", "Ask for info", "Mark urgent"). Legacy separate "Review" button is removed.
+- **Row Clickability & Accessibility**: Entire row is clickable via stretched link on the tracking code anchor (`after:absolute after:inset-0 after:z-10`), enabling native Ctrl/Cmd-click, middle-click, and Tab/Enter keyboard navigation. Interactive controls (checkboxes, kebab toggles) have `relative z-20` so clicking them never triggers navigation.
+- **Priority Signaling & Left Stripe**: Rows feature a 4 px left border stripe (`border-l-4 border-l-red-600` for Critical, `border-l-amber-500` for High, transparent otherwise). Color is never the sole indicator; `sr-only` priority text is rendered on every row.
+- **Toolbar & Density Toggle**:
+  - Toolbar features live report count, emergency pin toggle (`pin=1`), Export CSV button, and a segmented "Compact / Comfortable" density toggle (`#density-compact`, `#density-comfortable`).
+  - Density selection persists in `localStorage.getItem('queue_density')` and applies `.is-comfortable` to `.data-table-queue` (increasing vertical padding to `0.85rem`).
+- **Bulk Action Bar**: Appears above the table when 1 or more rows are selected. Includes selected count, quick assign, status change, "Confirm & route" button, and a "Clear" button.
+- **Mobile Card Transformation (< 768 px)**: Below `md` (375 px viewport), the table switches to CSS grid cards:
+  - Header is hidden; `<tr>` becomes an elevated card (`border border-line rounded-xl p-3`).
+  - Select checkbox anchors to top right (`top-3 right-3 z-20`).
+  - *Line 1*: Tracking code, priority/emergency badges, and inline status badge.
+  - *Line 2*: Description clamped to 2 lines max (`line-clamp-2`).
+  - *Line 3*: Meta line (`Category · Purok · age`).
+  - *Line 4*: 3-column bottom bar: Next action (left), Assignee avatar (center), Kebab menu (right).
+  - Zero horizontal scroll (`scrollWidth <= innerWidth`).
+
+---
+
+### Pattern K: Voice Reporting & Verification Components (Planned Prototype)
+
+#### 1. Audio Recorder Component (`<x-voice.recorder>`)
+- **Resident Form Placement ("Quick Report by Voice" Strip)**: Located in a dedicated strip at the **TOP** of the single-card resident form, directly above *"Choose a category (optional)"*, with an anchor link *"or fill in the form yourself below ↓"*.
+- **Consent Line & Button Label**: Explicit consent notice placed directly above the record button: *"My recording is processed by AI and seen by barangay staff only"* with primary button label *"I agree, start recording"*. Sets `voice_consent_at` timestamp. The bottom Data Privacy Notice checkbox is **never** auto-ticked.
+- **States & Visual Progressions**:
+  1. `idle`: Displays the consent line, primary record button (`fa-solid fa-microphone`), *"Upload audio file"* fallback link, and *"Load demo sample"* button (rotating between `full`, `partial`, `no_contact`, `emergency`, and `unclear` scenarios).
+  2. `asking_permission`: Displays an informational prompt (*"Allow microphone access when prompted by your browser"*). Friendly alert if microphone access is denied.
+  3. `recording`: Pulsing red recording dot, live countdown timer (`00:00 / 02:00`), live audio level indicator bars (Web Audio API `AnalyserNode`), and high-contrast *"Done / Stop"* (primary) and *"Cancel"* (ghost) buttons. Enforces maximum duration (`voice.max_seconds`, default 120s) with auto-stop. Cross-browser codec compatibility (`audio/webm;codecs=opus` on Chrome, `audio/mp4` on Safari).
+  4. `transcribing`: Processing spinner with status label *"Listening to your recording..."*. Releases microphone stream immediately.
+  5. `done`: Audio preview player with scrubber, *"Discard & record again"* link, and aria-live feedback banner:
+     - Clear: *"Filled {N} field(s) from your recording. Please check them."* (green banner).
+     - Partial: *"Parts of this recording were unclear. Please check every field."* (amber banner).
+     - Unclear / Failed / Throttled / Limit: *"We couldn't understand this recording. Please type your report or record again."* (amber banner; leaves form empty).
+- **Form Pre-Fill Engine ("From recording" & "Not provided")**:
+  - Pre-fills **only empty fields**; never overwrites user-typed inputs. Re-recording only updates previously AI-filled, unedited fields.
+  - Adds an emerald *"From recording"* badge with microphone icon to filled fields; badge dynamically disappears as soon as the resident edits the field.
+  - Spoken PII isolation: Description textarea receives sanitized, PII-free `description`, never the raw transcript.
+  - Category chip: Pre-selected if speaker clearly described that problem type, marked "From recording", and can be deselected.
+  - Safety alert: Pre-ticks *"Someone is in danger right now"* with *"From recording, please confirm"* badge and reveals 911 emergency prompt. Untickable by resident.
+  - Contact auto-expand: If caller name, phone, or email are extracted, automatically expands collapsed `<details class="card-collapsible">` sections.
+  - Strict anonymity: If resident toggles anonymous mode on after voice fill, AI-filled contact inputs and badges are immediately cleared.
+- **Mobile & Accessibility Rules**:
+  - Full responsiveness down to 375 px viewport with zero horizontal overflow.
+  - All interactive controls enforce a minimum touch target of 44 px $\times$ 44 px.
+  - Screen reader announcements via `aria-live="polite"` regions.
+  - Browser microphone streams are explicitly closed on stop, cancel, window `pagehide`, and `turbo:before-render`.
+
+#### 2. Staff Hotline Phone Intake Form (`GET /admin/reports/phone`)
+- Follows Pattern B single-column form architecture with a **Record-First Intake** workflow.
+- Opened from a dedicated button (*"Record phone report"*) on the Report Queue header toolbar (requires `reports.log_phone` permission; no new sidebar item).
+- **Secondary Manual Link**: Header features a *"Fill in manually instead"* anchor link directly to Step 2 for desk officers who choose not to record.
+- **Staff Audio Reality**: Acknowledges no direct telephony infrastructure; desk officers either record the call on speakerphone or dictate a summary after the call. UI instruction states: *"Record the call (speakerphone) or dictate a summary"*. The recorder is not labeled optional.
+- **Verbal Consent Gate & Script**:
+  - Mandatory verbal consent checkbox strictly **ABOVE** the audio recorder: *"I certify that the caller gave verbal consent to record and process this report under RA 10173."*
+  - Read-aloud spoken script card displayed for desk officers: *"Before we begin, do you give consent for this call to be recorded and processed to log your barangay report under the Data Privacy Act?"*
+  - Recorder controls remain disabled (`pointer-events-none opacity-50`) until the verbal consent checkbox is checked.
+- **Clarity & Emergency Banners**:
+  - **Partial Clarity**: Displays an amber warning banner: *"Parts of this recording were unclear. Please listen again and check every field."*
+  - **Unclear / Verification**: When audio cannot be transcribed or clarity is unclear, displays: *"We couldn't understand this recording clearly. Listen again and enter the details."* Pre-filled fields remain unset ("Not provided").
+  - **Emergency Prompt**: When emergency indicators are detected in audio, surfaces a red emergency callout banner advising immediate 911/hotline dispatch, and pre-ticks the emergency checkbox with a *"From recording, please confirm"* badge.
+- **Audio Review & Staff Transcript Panel**:
+  - Embedded HTML5 audio player preview for verifying recorded audio prior to submission.
+  - Collapsible staff-only transcript panel (*"What was said"*) displaying raw verbatim transcript (`report_audios.transcript`).
+- **Pre-Fill Engine ("From recording" & "Not provided")**:
+  - AI-filled inputs display an emerald *"From recording"* badge with microphone icon.
+  - Badges dynamically disappear as soon as staff edit or type in a field.
+  - Fields not mentioned in recording display a muted italic *"Not provided"* placeholder and remain `null`.
+  - Required unstated fields (Purok, Description) show helper cues: *"Not mentioned in recording, please choose/enter it"*.
+  - Manual edits by staff are strictly preserved across re-recordings (only previously AI-filled, unedited fields are updated).
+  - Spoken PII isolation: The description textarea receives the PII-free sanitized `description`, never the raw transcript.
+- **Submission & Consent Attribution**:
+  - Submits through standard `POST /admin/reports/phone` storing `consent_at = now()` and `consent_recorded_by = auth()->id()`.
+  - Confirmation screen displays generated tracking code (`BRG-XXXXXX`) with one-click copy button and quick-action links (*"Open in Queue"*, *"Log another call"*).
+
+#### 3. Staff Review Page Voice Card & Provenance Chips
+- Rendered in the 3-way triage workspace if `reports.source` is `voice` or `phone_log`.
+- Features an embedded HTML5 audio player streaming from `GET /admin/reports/{report}/audio` with HTTP Range scrubbing.
+- Displays `transcript_status` badge (`done`, `needs_verification`, `failed`, `mock`) and detected language.
+- **Audio Provenance Chips**: On Category, Purok, Landmark, and Incident Description cards, displays a small chip:
+  - *"From recording"* (emerald/blue chip with microphone icon) when the value was accepted directly from recording.
+  - *"Edited after recording"* (amber chip with pencil icon) when the resident or staff modified the field after voice intake.
+- **Optional Category Handling**: If the resident did not select a category on the form, the Category card displays *"Not chosen by resident"* next to the AI suggestion. Forward routing remains blocked until staff select and confirm a category.
+- **Edited by Resident Marker**: If the resident edited the problem description after voice transcription, displays an *"Edited by resident"* marker on the Incident Description comparison row.
+- **Verification Banner & Action**: When `transcript_status` is `needs_verification` or `failed`, displays an amber callout banner:
+  > *"Voice report needs verification. Listen to the recording and confirm or enter what was said before routing."*
+  Provides an inline text input to confirm or enter the verified transcript, and an action button (*"Verify transcript"*). Blocks "Confirm and route" until verified. Verification logs `verified_by`, `verified_at`, and an audit event.
+
+#### 4. Report Queue Marker
+- On `/admin/reports`, voice reports display a small microphone icon (`fa-solid fa-microphone text-blue-600`) beside the tracking code.
+- Unverified voice reports display `Verify audio` in the Next Action cell with due/overdue styling, without adding a new table column or increasing row height (~48px maintained).
 
 ---
 
@@ -382,25 +511,16 @@ Used for: Official Summons, Case Endorsements, Referral Letters, Amicable Settle
   1. Municipal Brand Header.
   2. Wizard Progress Indicator ("Step N of 5").
   3. Prerequisites & Baseline Verification.
-  4. Step Form Content (Step 1: Welcome/Checks, Step 2: Barangay Identity, Step 3: Fiscal Year, Step 4: Numbering, Step 5: Positions & Personnel).
+  4. Step Form Content (Step 1: Verification, Step 2: Admin Account, Step 3: Barangay Profile, Step 4: Fiscal Year, Step 5: Personnel & Review).
   5. Navigation Action Footer.
 - **Buttons Table**:
   | Label | Variant | Position | Rule |
   | :--- | :--- | :--- | :--- |
   | `< Back` | Secondary / Ghost | Bottom-left of card | Hidden on Step 1; enabled on Steps 2–5. |
   | `Save and Continue ->` | Primary (`--blue`) | Bottom-right of card | Enabled when required fields validate. |
-  | `Complete Setup` | Primary Amber (`--gold`) | Bottom-right on Step 5 | Finalizes configuration and redirects to `/login`. |
-- **Special Table (Step 5: Positions & Personnel)**:
-  | Column | Width % | Align | Notes |
-  | :--- | :--- | :--- | :--- |
-  | Position | 26% | Left | Dropdown select from positions table. |
-  | Full Name | 28% | Left | Text input for official full name. |
-  | Signatory Default | 12% | Center | Checkbox indicating default document signer. |
-  | Create Login Account | 14% | Center | Checkbox triggering account generation. |
-  | Email Address | 14% | Left | Required if login account is checked. |
-  | Action | 6% | Right | Trash icon button to remove row. |
-  *(Columns sum: 26 + 28 + 12 + 14 + 14 + 6 = 100%)*
-- **States**: Loading displays spinner in button; Error highlights missing inputs; Step 5 displays temporary passwords once in a bordered copy box.
+  | `Complete Setup` | Primary Amber (`--gold`) | Bottom-right on Step 5 | Finalizes configuration, seeds baseline reference data, and redirects to `/login`. |
+- **Step 5: Personnel & Review**:
+  Displays a summary of verified environment checks, administrator credentials, barangay profile, activated fiscal year, and seeded baseline positions (Punong Barangay, Secretary, Lupon, Tanod). Provisions the root Administrator user account. Staff account creation and permission preset assignments are performed post-setup via `/admin/users` (optional interactive Step 5b staff onboarding during setup is tracked in TASKS.md Task 13).
 - **Mobile Notes**: Table converts to stacked card rows on `< 640 px`; inputs expand full width.
 
 ---
@@ -776,6 +896,7 @@ Used for: Official Summons, Case Endorsements, Referral Letters, Amicable Settle
 
 #### 4.21 Barangay Cases Docket List
 - **ID & Route**: `WS3-P01` | `GET /admin/cases` (`admin.cases.index`) | **Pattern A** | **Owner: WS3**
+- **Tabs Available**: `Active Cases`, `Blotter Records`, `Pending Intake` (Planned, [DECIDED, D4]), `Archived / Closed`.
 - **Buttons Table**:
   | Label | Variant | Position | Rule |
   | :--- | :--- | :--- | :--- |
@@ -784,7 +905,7 @@ Used for: Official Summons, Case Endorsements, Referral Letters, Amicable Settle
 - **Table Columns Table**:
   | Column | Width % | Align | Notes |
   | :--- | :--- | :--- | :--- |
-  | Case No. | 12% | Left | Monospace link to detail view. |
+  | Case No. | 12% | Left | Monospace link to detail view (`{MM}-{SEQ:3}-{YEAR}`). |
   | Filed | 9% | Left | Short date `MMM DD`. |
   | Type | 13% | Left | Case category badge. |
   | Complainant(s) | 17% | Left | Truncated primary complainant names. |
@@ -794,6 +915,21 @@ Used for: Official Summons, Case Endorsements, Referral Letters, Amicable Settle
   | Assigned | 9% | Left | Assigned mediator / clerk name. |
   | Actions | 6% | Right | View and Edit icon actions. |
   *(Columns sum: 12 + 9 + 13 + 17 + 17 + 9 + 8 + 9 + 6 = 100%)*
+
+#### 4.21a Pending Complaint Intake Tab (Planned, [DECIDED, D4])
+- **ID & Route**: `WS3-P01b` | `GET /admin/cases?tab=pending_intake` | **Pattern A** | **Owner: WS3**
+- **Description**: Displays citizen complaint requests submitted via the online public form awaiting official staff docketing.
+- **Table Columns Table**:
+  | Column | Width % | Align | Notes |
+  | :--- | :--- | :--- | :--- |
+  | Received | 12% | Left | Date/time submitted `MMM DD, HH:MM`. |
+  | Complainant | 20% | Left | Citizen name, contact, and residency claim badge. |
+  | Respondent | 20% | Left | Free-text respondent name and address (unlinked). |
+  | Case Type | 15% | Left | Suggested category chip. |
+  | Narrative / Relief | 18% | Left | Truncated 5Ws snippet and relief requested. |
+  | Actions | 15% | Right | Primary "Docket this" button + Secondary "Redirect/Reject" dropdown. |
+  *(Columns sum: 12 + 20 + 20 + 15 + 18 + 15 = 100%)*
+- **Action Modal**: "Redirect / Reject" opens modal requiring standard outcome reason and mandatory written explanation. "Docket this" opens prefilled WS3 case intake form (`admin.cases.create`).
 
 ---
 
@@ -900,17 +1036,25 @@ Used for: Official Summons, Case Endorsements, Referral Letters, Amicable Settle
 +----------------------------------------------------------------------+
 | Breadcrumbs: Home / Cases / 11-001-2026                              |
 | 11-001-2026: Dela Cruz vs. Penduko                    [Issue Summons]
-| FY 2026 · Boundary Dispute · Filed Nov 17, 2026 · Status: [In Mediation]|
+| FY 2026 · Boundary Dispute · Status: [In Mediation] · Source: [Resident Intake]|
+| Blotter Ref: 11-001-2026 (Logbook Series A, Page 12, Entry 3)        |
 +----------------------------------------------------------------------+
 | [Overview]  [Parties (2)]  [Summons (1)]  [Hearings]  [Escalation]   |
 +---------------------------------------------------+------------------+
 | Main Tab View (2/3 width)                         | Side Cards (1/3) |
-| (Summons Tab Selected)                            | Deadline Panel   |
-| Sequential Summons (No artificial limit)          | [=== Day 8/15 =] |
-|                                                   | 7 days remain    |
-| Seq No.  Respondent  Issued   Hearing   Service   |                  |
-| ------------------------------------------------- | Confidentiality  |
-| 1   001  P. Penduko  Nov 18   Nov 25    [Served]  | [ Standard Pub ] |
+| (Summons Tab Selected)                            | Pre-Summons Gate |
+| Sequential Summons (No maximum limit)             | [x] Same brgy    |
+|                                                   | [x] KP scope     |
+| Seq No.  Respondent  Issued   Hearing   Service   | [x] Non-confid.  |
+| ------------------------------------------------- | [x] Verified     |
+| 1   001  P. Penduko  Nov 18   Nov 25    [Received]|                  |
+|          Served by: Tanod J. Perez                | Mediation Clock  |
+|                                                   | 1st Mtg: Nov 18  |
+| [!] Warning: Respondent failed to appear at       | [=== Day 8/15 =] |
+|     mediation. Constitute Pangkat before CFA.     | 7 days remain    |
+|                                                   |                  |
+|                                                   | Confidentiality  |
+|                                                   | [ Standard Pub ] |
 |                                                   |                  |
 |                                                   | Assigned Officer |
 |                                                   | Sec. Delos Santos|
@@ -930,10 +1074,16 @@ Used for: Official Summons, Case Endorsements, Referral Letters, Amicable Settle
   | Respondent | 20% | Left | Respondent party name. |
   | Issued | 12% | Left | Issuance date `YYYY-MM-DD`. |
   | Hearing | 16% | Left | Hearing timestamp. |
-  | Service | 12% | Left | Service result badge (`Received`, `Refused`, `Not Found`). |
-  | Attendance | 12% | Left | Attendance badge (`Appeared`, `Failed`). |
+  | Service | 12% | Left | Service result badge (`Received`, `Refused`, `Not Found`, `Other` [not in confirmed list]) + `Served by`. |
+  | Attendance | 12% | Left | Attendance badge (`Appeared`, `Failed to Appear`). |
   | Actions | 8% | Right | Print notice, Void action (requires note). |
   *(Columns sum: 6 + 14 + 20 + 12 + 16 + 12 + 12 + 8 = 100%. Voided rows display with line-through styling).*
+- **Procedural Safeguards & Indicators**:
+  - **Source Badges**: Displays `[Walk-in]`, `[From Report]` (for cases created via Report-to-Case conversion), or `[Resident Intake]` (for cases created from citizen online intake).
+  - **Pre-Summons Eligibility Card**: Side card displaying checklist ([PROPOSED, P1]): parties natural persons residing in Calarian, dispute within KP jurisdiction, matter non-confidential, residency verified.
+  - **Mediation Clock Start**: Starts from `first_meeting_on` before the Punong Barangay ([PROPOSED, P2]), falling back to `filed_on`.
+  - **Soft Warning Banners**: Extended soft warning triggers if staff attempt `in_mediation` -> `escalated` when the respondent never appeared at mediation (*"The Pangkat usually must be constituted first"*).
+  - **Day-Based Indicator**: At 15 working days with no settlement, the deadline panel renders "Ready for next step: endorse to Pangkat" (slate badge). Summons counts are informational only; no summons-count cutoff exists ([CONFIRMED, C11]).
 
 ---
 
@@ -1139,12 +1289,63 @@ Used for: Official Summons, Case Endorsements, Referral Letters, Amicable Settle
 - **ID & Route**: `SHR-P02` | `403` & `404` views | **Pattern D Variant** | **Owner: WS1 / Shared**
 - **Layout**: Centered card, width 480 px, status code illustration, brief plain-language explanation, **PRIMARY "Return to Dashboard" button**.
 
-#### 4.42 Existing Resident Pages (Preserved)
+#### 4.42 Resident Entry Screen & Community Problem Form
 - **ID & Routes**:
-  - `GET /` (`reports.create`): Single-card incident reporting form.
+  - `GET /` (`reports.create`): Resident entry portal & community problem form.
   - `GET /track/{tracking_code}` (`reports.track`): Resident public tracking & verification timeline.
   - `GET /map` (`reports.map`): Public incident transparency map.
-- **Specification Policy**: **Existing, keep**. Maintain single-card layout, zero-account friction, 375 px mobile-first compliance, and strict exclusion of reporter personal identification.
+- **Entry Screen Architecture (Three Buttons, [DECIDED, D2])**:
+  Before opening any form, the entry view presents three prominent, touch-friendly action cards:
+  ```text
+  +-------------------------------------------------------------+
+  |                   BARANGAY CALARIAN                         |
+  |             Citizen Service & Incident Portal               |
+  +-------------------------------------------------------------+
+  | [!] EMERGENCY (911 & Barangay Hotlines)                     |
+  |     Life-safety emergencies, active crimes, urgent rescue   |
+  +-------------------------------------------------------------+
+  | [*] REPORT A COMMUNITY PROBLEM                              |
+  |     Potholes, broken streetlights, floods, garbage, drainage|
+  +-------------------------------------------------------------+
+  | [i] FILE A COMPLAINT                                        |
+  |     Disputes with neighbors, unpaid debt, property, injury  |
+  +-------------------------------------------------------------+
+  ```
+  - **Emergency Button**: Uses high-visibility `--red` accent (`bg-red-600 text-white hover:bg-red-700`). Triggers immediate hotline overlay and tanod dispatch guidance.
+  - **Report a Community Problem**: Reveals the single-card community problem report form.
+  - **File a Complaint**: Navigates to the resident complaint intake form (`GET /complaint`).
+  - *No "File a Blotter" button* ([DECIDED, D2]): Complaints automatically create the blotter entry behind them.
+- **Community Problem Form Safeguards**:
+  - **Wrong-Door Notice Banner ([DECIDED, D6])**: Non-blocking gold info banner at top of form:
+    *"Is this a conflict with a specific person, like a neighbor, a debt, or an injury? File a Complaint instead, or visit the barangay hall."*
+  - **Safety Banner ([PROPOSED, P9])**: Notice linking to offline emergency and domestic support hotlines.
+  - **Guest & Anonymous Reporting ([DECIDED, D7; PROPOSED, P11])**:
+    - No account or login required.
+    - Optional reporter name, mobile number, and email.
+    - "Report anonymously" checkbox clears and disables contact inputs, accompanied by helper text: *"If you leave out your contact details, we cannot tell you the result."*
+    - Stores no reporter name, contact, IP address, or device identifier.
+    - Post-submit confirmation card displays optional one-time tracking code for viewing status updates via `/track/{code}`.
+
+#### 4.43 Resident Complaint Intake Form (Planned, [DECIDED, D4])
+- **ID & Route**: `RES-C01` | `GET /complaint` / `POST /complaint` | **Pattern B Variant (Single Card)** | **Owner: WS3 / Resident UI**
+- **Form Structure (Direct Single Compact Card, 375px Safe — no upfront 911/VAWC screening gate)**:
+  1. **Complainant Block**: Full legal name *, Alias, Age / Date of Birth, Contact number *, Complete residential address *, Residency declaration. *(Anonymity is strictly not offered on dispute complaints)*.
+  2. **Respondent Block**: Full name *, Alias if known, Complete address (for summons service) *, Contact number if known. *(Stored as unlinked free text; not added to party directory)*.
+  3. **Incident Facts (5Ws)**: What happened *, Who was involved *, When did it occur *, Where did it occur *, Why / How it happened *.
+  4. **Rights Violated & Relief Requested**: Specific description of rights violated and damages suffered *; specific remedies or settlement terms requested *.
+  5. **Data Privacy Consent**: Mandatory RA 10173 consent checkbox: *"I certify the facts stated are true and correct, and consent to barangay conciliation processing under RA 10173."* (Never auto-ticked).
+  6. **Closing Notice**: *"This online submission is a pending request only. Under Republic Act 7160, you must appear in person at the Barangay Calarian Hall to sign your official complaint before conciliation proceedings begin."*
+  7. **Primary Action**: `[ Submit Complaint Request ]` (`--blue`, full-width on mobile).
+
+#### 4.44 Complaint Acknowledgement Page (Planned, [DECIDED, D4])
+- **ID & Route**: `RES-C02` | `GET /complaint/received` | **Pattern D Variant** | **Owner: WS3 / Resident UI**
+- **Layout**: Centered card, width 480 px.
+- **Content**:
+  - Green checkmark icon.
+  - Heading: *"Complaint Request Received"*
+  - Body: *"Your dispute complaint request has been received by the Barangay Calarian Lupon Tagapamayapa desk. Please visit the barangay hall within 3 working days with a valid ID to physically sign your complaint and complete docketing."*
+  - **Strict Privacy Rule**: Renders **NO case status, NO respondent information, and NO public timeline/tracking link**, safeguarding respondent privacy and complying with RA 10173.
+  - Primary button: `[ Return to Home ]`.
 
 ---
 
@@ -1155,7 +1356,7 @@ Used for: Official Summons, Case Endorsements, Referral Letters, Amicable Settle
 | `<x-ui.page-header>` | `title`, `subtitle`, `badge` | Default | Standard | Always placed at top of content area; slots hold breadcrumbs and header action buttons. |
 | `<x-ui.card>` | `padding` (`p-6` default), `title` | Default | Standard | Universal white surface container; do not nest cards unless creating person tags or code blocks. |
 | `<x-ui.button>` | `variant`, `size`, `href`, `disabled`, `type` | `primary`, `secondary`, `outline`, `danger`, `ghost`, `amber` / `sm`, `md`, `lg` | Default, hover, active, focus, disabled, loading (spinner) | Primary is always rightmost; destructive operations use `danger` or red-outline. |
-| `<x-ui.badge>` | `variant`, `dot`, `size` | `success`, `info`, `warning`, `danger`, `slate`, `amber` | Static | Color tokens reference [`docs/SPEC_ADDENDUM.md`](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/SPEC_ADDENDUM.md) section 8.1. Always pair with text. |
+| `<x-ui.badge>` | `variant`, `dot`, `size` | `success`, `info`, `warning`, `danger`, `slate`, `amber` | Static | Color tokens reference [`docs/CONVENTIONS.md`](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/CONVENTIONS.md) Section 4.2. Always pair with text. |
 | `<x-ui.table>` | `headers` (array), `empty` (string) | Default | Default, empty state, hover row | Responsive wrapper with horizontal scroll card containment. First column sticky on mobile. |
 | `<x-ui.form-field>` | `label`, `name`, `required`, `hint`, `error` | Default | Default, focused, valid, invalid (red outline) | Encapsulates accessible label, required asterisk, input slot, helper text, and error span. |
 | `<x-ui.modal>` | `id`, `title`, `size` (`sm`, `md`, `lg`) | Small (480 px), Medium (640 px), Large (800 px) | Open, closed | Native dialog or plain JS backdrop; traps focus; auto-focuses first input; closes on Esc. |
@@ -1168,12 +1369,14 @@ Used for: Official Summons, Case Endorsements, Referral Letters, Amicable Settle
 | `<x-ui.person-finder>` | `name`, `entity`, `selected` | Default autocomplete | Empty, searching, selected | 56 px autocomplete row showing full name, age, residency badge, and selection tags. |
 | `<x-ui.deadline-panel>`| `daysElapsed`, `totalDays`, `rule` | Slate (normal), gold (due soon <=3d), red (overdue), grey (ready for next step) | Dynamic | Visual meter indicating working day progress towards statutory mediation/conciliation deadlines. |
 | `<x-ui.kpi-card>` | `title`, `value`, `icon`, `url`, `trend` | Standard dashboard card | Static | Standardized executive dashboard tile with bottom-left drilldown link. |
-| `<x-ui.signatory-block>`| `documentType`, `incumbents` | 2 or 3 equal columns | Draft, verified | Letterhead signature block printing blank rules when signatories are unconfirmed. |
+| `<x-ui.signatory-block>`| `documentType`, `incumbents` | 2 or 3 equal columns | Draft, verified | Letterhead signature block printing blank rules when signatories are unconfirmed (two fallback views with hardcoded titles flagged for cleanup in Task 14). |
 | `<x-ui.tab-bar>` | `tabs` (array), `active` | Underline border style | Active, inactive | Segmented tab strip highlighting active section with 2 px blue bottom border. |
+| `<x-ui.queue-filters>` | `currentStage`, `stageCounts`, `statusFilter`, `emergencyOnly`, `emergencyCount`, `isMyCases`, `myCasesCount`, `overdueOnly`, `overdueCount` | 3-row white card | Responsive (tabs >= 1024px, select < 1024px) | Unified queue filter bar. My cases is a toggle chip, not a sidebar item; tab counts scope to active view. |
 | `<x-ui.stepper>` | `steps` (array), `current` | Horizontal (desktop), vertical (mobile) | Pending, active, completed | Step progression bar for multi-step wizards and agency referral progress tracking. |
+| `<x-voice.recorder>` *(Planned)* | `maxDuration`, `audioToken`, `fallback` | Compact (resident), Full (desk officer) | Idle, requesting, recording, preview, transcribing, uncertain, error | Voice recording component using MediaRecorder API with audio file upload fallback and Turbo lifecycle cleanup. |
 
 > [!NOTE]
-> **Badge Color Matrix**: All status pill variants reference the authoritative status-to-token mappings in [`docs/SPEC_ADDENDUM.md`](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/SPEC_ADDENDUM.md) Section 8.1.
+> **Badge Color Matrix**: All status pill variants reference the authoritative status-to-token mappings in [`docs/CONVENTIONS.md`](file:///c:/githubFiles/Barangay-Reporting-System-1/docs/CONVENTIONS.md) Section 4.2.
 
 ---
 
@@ -1209,3 +1412,12 @@ This section highlights intentional differences between the existing application
 | **Card Border Radius** | Several existing templates use `rounded-2xl` (16 px) or `rounded-xl` (12 px). | Standardizes on `rounded-lg` (8 px) for cards, inputs, buttons, and modals. | Professional GovTech aesthetic; matches institutional municipal forms. |
 | **Topbar Header** | Header combines page title and action buttons inside topbar. | Standardizes topbar for global tools (search, year switcher, account menu); page title moves to `<x-ui.page-header>`. | Prevents header clipping when long titles collide with header action clusters. |
 | **Case Show Skeleton** | Case detail view was generated as a bare tab placeholder in Step 6. | Formalized into Pattern C with a 2/3 main column and 1/3 side column (Deadline Panel & Confidentiality cards). | Provides immediate visual context and progress tracking for Katarungang Pambarangay conciliation. |
+
+### Planned Page and Navigation Label Renames ([DECIDED, D1])
+To better match municipal operational vocabulary, page titles and navigation labels will be renamed as a presentation-only update (Task 12). Underlying route paths, controller names, database tables, and permission slugs remain unchanged:
+
+| Current Label | Planned Renamed Label | Context / Affected Blade Views | Underlying Route / Permission Slug (Unchanged) |
+| :--- | :--- | :--- | :--- |
+| **Report Queue** | **Community reports** | `<x-layout.sidebar>`, `<x-ui.page-header>`, breadcrumbs on `/admin/reports` | Route `admin.reports.*`, slug `reports.view` |
+| **Barangay Cases** | **Cases & Blotter** | `<x-layout.sidebar>`, `<x-ui.page-header>`, breadcrumbs on `/admin/cases` | Route `admin.cases.*`, slug `cases.view` |
+| **Incident Reports** (Public) | **Community Problems** | Public entry buttons (`/`), public tracking header | Routes `reports.create`, `reports.track` |

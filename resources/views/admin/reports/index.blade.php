@@ -91,213 +91,82 @@
     'no_action' => 'No further action taken by the barangay.',
     'emergency_flagged' => 'Possible emergency; needs immediate staff review.',
   ];
+
+  $getInitials = function (?string $name): string {
+      if (!$name) return '—';
+      $clean = preg_replace('/^(hon\.|dr\.|engr\.|atty\.)\s+/i', '', trim($name));
+      $words = preg_split('/\s+/', $clean);
+      if (count($words) >= 2) {
+          return strtoupper(mb_substr($words[0], 0, 1) . mb_substr(end($words), 0, 1));
+      }
+      return strtoupper(mb_substr($clean, 0, 2));
+  };
+
+  $getShortAge = function (\Illuminate\Support\Carbon $dt): string {
+      $sec = max(1, now()->diffInSeconds($dt));
+      if ($sec < 3600) return max(1, (int) round($sec / 60)) . 'm ago';
+      if ($sec < 86400) return (int) round($sec / 3600) . 'h ago';
+      if ($sec < 2592000) return (int) round($sec / 86400) . 'd ago';
+      return $dt->format('M j');
+  };
 @endphp
+
+<x-ui.queue-filters
+  :current-stage="$currentStage"
+  :stage-counts="$stageCounts"
+  :status-filter="$statusFilter"
+  :status-labels="$statusLabels"
+  :status-counts="$statusCounts"
+  :status-groups="$statusGroups"
+  :emergency-only="$emergencyOnly"
+  :emergency-count="$emergencyCount"
+  :is-my-cases="$isMyCases"
+  :my-cases-count="$stageCounts->get('my_cases', 0)"
+  :overdue-only="request('overdue') === '1'"
+  :overdue-count="$stageCounts->get('overdue', 0)"
+  :puroks="$puroks"
+  :categories="$categories"
+  :staff-users="$staffUsers"
+  :fiscal-years="$fiscalYears"
+  :ai-status-filter="$aiStatusFilter"
+  :queue-route="$queueRoute"
+/>
 
 @php
-  $lifecycleTabs = [
-    'needs_review' => ['label' => 'Needs review', 'count' => $stageCounts->get('needs_review', 0)],
-    'in_progress' => ['label' => 'In progress', 'count' => $stageCounts->get('in_progress', 0)],
-    'waiting' => ['label' => 'Waiting on others', 'count' => $stageCounts->get('waiting', 0)],
-    'done' => ['label' => 'Done', 'count' => $stageCounts->get('done', 0)],
-    'my_cases' => ['label' => 'My cases', 'count' => $stageCounts->get('my_cases', 0)],
-    'overdue' => ['label' => 'Overdue', 'count' => $stageCounts->get('overdue', 0)],
-  ];
+  $canAssignReports = auth()->user()?->can('reports.assign') ?? false;
 @endphp
 
-<div class="lifecycle-filter-toolbar">
-  <nav class="status-filters" aria-label="Filter reports by lifecycle stage">
-    <a href="{{ route($queueRoute, array_merge($preservedFilters, ['stage' => 'all'])) }}"
-      @class(['status-filter', 'active' => $currentStage === 'all'])>
-      All
-      @if($stageCounts->get('all', 0) > 0)
-        <span>{{ $stageCounts->get('all') }}</span>
-      @endif
-    </a>
-    @foreach($lifecycleTabs as $stage => $tab)
-      <a href="{{ route($queueRoute, array_merge($preservedFilters, ['stage' => $stage])) }}"
-        @class(['status-filter', 'active' => $currentStage === $stage])>
-        {{ $tab['label'] }}
-        @if($tab['count'] > 0)
-          <span>{{ $tab['count'] }}</span>
-        @endif
-      </a>
-    @endforeach
-  </nav>
-
-  <form method="GET" action="{{ route($queueRoute) }}" class="status-stage-mobile">
-    @foreach($preservedFilters as $name => $value)
-      <input type="hidden" name="{{ $name }}" value="{{ $value }}">
-    @endforeach
-    <label class="sr-only" for="mobile-stage">Lifecycle stage</label>
-    <select id="mobile-stage" name="stage">
-      <option value="all" @selected($currentStage === 'all')>All ({{ $stageCounts->get('all', 0) }})</option>
-      @foreach($lifecycleTabs as $stage => $tab)
-        <option value="{{ $stage }}" @selected($currentStage === $stage)>{{ $tab['label'] }} ({{ $tab['count'] }})</option>
+@if(isset($workload))
+  <div class="mt-3 flex flex-wrap items-center gap-2 text-xs" role="status" aria-live="polite" aria-label="Active workload summary">
+    <span class="font-semibold text-slate-600">Active workload:</span>
+    @if($workload['is_admin'])
+      @foreach($workload['staff'] as $member)
+        <span class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-slate-700 whitespace-nowrap">
+          {{ $member['name'] }} <strong class="text-slate-900">{{ $member['count'] }}</strong>
+        </span>
       @endforeach
-    </select>
-    <button type="submit" class="btn btn-navy btn-small">Apply</button>
-  </form>
-
-  <a href="{{ route($queueRoute, $emergencyFilterParams) }}"
-    class="status-filter emergency-toggle {{ $emergencyOnly ? 'active' : '' }}"
-    aria-pressed="{{ $emergencyOnly ? 'true' : 'false' }}">
-    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-    Emergency <span>{{ $emergencyCount }}</span>
-  </a>
-</div>
-
-@if(isset($statusGroups[$currentStage]['statuses']) && count($statusGroups[$currentStage]['statuses']) > 1)
-  <nav class="status-subfilters" aria-label="Filter by exact status">
-    <span>Show:</span>
-    <a href="{{ route($queueRoute, array_merge($preservedFilters, ['stage' => $currentStage])) }}"
-      @class(['status-subfilter', 'active' => $statusFilter === null || $statusFilter === 'all'])>
-      All
-    </a>
-    @foreach($statusGroups[$currentStage]['statuses'] as $status)
-      <a href="{{ route($queueRoute, array_merge($preservedFilters, [
-          'stage' => $currentStage,
-          'status' => $status,
-      ])) }}"
-        @class(['status-subfilter', 'active' => $statusFilter === $status])>
-        {{ $statusLabels[$status] }}
-        @if($statusCounts->get($status, 0) > 0)
-          <span>{{ $statusCounts->get($status) }}</span>
-        @endif
-      </a>
-    @endforeach
-  </nav>
-@endif
-
-@php
-  $activeFilterCount = collect(['purok_id', 'category_id', 'assigned_to', 'year'])
-      ->filter(fn($k) => request()->filled($k) && request($k) !== 'all')
-      ->count();
-  if ($statusFilter !== null && $statusFilter !== 'all' && !in_array($currentStage, ['active', 'closed-other'], true)) {
-      $activeFilterCount++;
-  }
-@endphp
-
-{{-- Compact filter row: search bar with secondary filters in a popover drawer --}}
-<form method="GET" action="{{ route($queueRoute) }}" class="queue-filter-form mb-4">
-  <input type="hidden" name="stage" value="{{ $currentStage }}">
-  @if($statusFilter !== null && $statusFilter !== 'all')
-    <input type="hidden" name="status" value="{{ $statusFilter }}">
-  @endif
-  @if($emergencyOnly)
-    <input type="hidden" name="emergency" value="1">
-  @endif
-
-  <div class="flex items-center gap-2.5 flex-wrap w-full">
-    <div class="queue-filter-field grow min-w-[240px]" style="margin-bottom:0;">
-      <label for="q" class="sr-only">Search</label>
-      <div style="position:relative;width:100%;">
-        <i class="fa-solid fa-magnifying-glass" style="position:absolute;left:0.75rem;top:50%;transform:translateY(-50%);color:#94a3b8;font-size:0.85rem;" aria-hidden="true"></i>
-        <input id="q" type="search" name="q" value="{{ request('q') }}" placeholder="Tracking code or description" style="padding-left:2.2rem;width:100%;">
-      </div>
-    </div>
-
-    <details class="queue-filters-drawer" style="position:relative;" @if($activeFilterCount > 0) open @endif>
-      <summary class="btn btn-outline btn-small" style="display:inline-flex;align-items:center;gap:0.4rem;cursor:pointer;list-style:none;">
-        <i class="fa-solid fa-sliders text-blue-600" aria-hidden="true"></i>
-        <span>Filters</span>
-        @if($activeFilterCount > 0)
-          <span style="background:var(--blue);color:#fff;border-radius:999px;padding:0.1rem 0.45rem;font-size:0.72rem;font-weight:700;">{{ $activeFilterCount }}</span>
-        @endif
-        <i class="fa-solid fa-chevron-down" style="font-size:0.7rem;color:#94a3b8;" aria-hidden="true"></i>
-      </summary>
-
-      <div class="card queue-filter-popover" style="position:absolute;right:0;top:calc(100% + 0.5rem);z-index:40;width:320px;padding:1.15rem;box-shadow:0 10px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1);border:1px solid var(--line);border-radius:14px;background:#fff;">
-        <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:0.5rem;margin-bottom:0.75rem;border-bottom:1px solid #f1f5f9;">
-          <strong style="font-size:0.88rem;color:var(--ink);">Secondary Filters</strong>
-          @if($activeFilterCount > 0)
-            <a href="{{ route($queueRoute, $clearFilterParams) }}" style="font-size:0.75rem;color:var(--blue);font-weight:600;">Clear all</a>
-          @endif
-        </div>
-
-        <div style="display:flex;flex-direction:column;gap:0.75rem;">
-          <div>
-            <label for="purok_id" style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:0.25rem;">Purok</label>
-            <select id="purok_id" name="purok_id" style="width:100%;font-size:0.85rem;">
-              <option value="">All puroks</option>
-              @foreach($puroks as $purok)
-                <option value="{{ $purok->id }}" @selected((string) request('purok_id') === (string) $purok->id)>
-                  {{ $purok->name }}
-                </option>
-              @endforeach
-            </select>
-          </div>
-
-          <div>
-            <label for="category_id" style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:0.25rem;">Category</label>
-            <select id="category_id" name="category_id" style="width:100%;font-size:0.85rem;">
-              <option value="">All categories</option>
-              @foreach($categories as $category)
-                <option value="{{ $category->id }}" @selected((string) request('category_id') === (string) $category->id)>
-                  {{ $category->name }}
-                </option>
-              @endforeach
-            </select>
-          </div>
-
-          <div>
-            <label for="queue-status-filter" style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:0.25rem;">Status</label>
-            <select id="queue-status-filter" name="status" style="width:100%;font-size:0.85rem;">
-              <option value="">All statuses</option>
-              @foreach($statusLabels as $statusKey => $statusLabel)
-                <option value="{{ $statusKey }}" @selected($statusFilter === $statusKey)>{{ $statusLabel }}</option>
-              @endforeach
-            </select>
-          </div>
-
-          @if(!$isMyCases)
-            <div>
-              <label for="assigned_to" style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:0.25rem;">Assignee</label>
-              <select id="assigned_to" name="assigned_to" style="width:100%;font-size:0.85rem;">
-                <option value="">All assignees</option>
-                <option value="unassigned" @selected(request('assigned_to') === 'unassigned')>Unassigned</option>
-                @foreach($staffUsers as $user)
-                  <option value="{{ $user->id }}" @selected((string) request('assigned_to') === (string) $user->id)>
-                    {{ $user->name }}
-                  </option>
-                @endforeach
-              </select>
-            </div>
-          @else
-            <input type="hidden" name="assigned_to" value="{{ auth()->id() }}">
-          @endif
-
-          @if(!empty($fiscalYears) && $fiscalYears->isNotEmpty())
-            <div>
-              <label for="queue-year-filter" style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:0.25rem;">Fiscal Year</label>
-              <select id="queue-year-filter" name="year" style="width:100%;font-size:0.85rem;">
-                <option value="">All years</option>
-                @foreach($fiscalYears as $fy)
-                  <option value="{{ $fy->year }}" @selected((string) request('year') === (string) $fy->year)>
-                    {{ $fy->label ?? 'FY ' . $fy->year }}
-                  </option>
-                @endforeach
-              </select>
-            </div>
-          @endif
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-top:1rem;padding-top:0.75rem;border-top:1px solid #f1f5f9;">
-          <a href="{{ route($queueRoute, $clearFilterParams) }}" class="queue-filter-clear" style="font-size:0.8rem;">Reset</a>
-          <button type="submit" class="btn btn-navy btn-small" style="padding:0.35rem 0.85rem;font-size:0.82rem;">
-            Apply
-          </button>
-        </div>
-      </div>
-    </details>
-
-    <div class="queue-filter-actions" style="margin-left:auto;">
-      <button type="submit" class="btn btn-navy btn-small">
-        <i class="fa-solid fa-filter" aria-hidden="true"></i> Filter
-      </button>
-      <a href="{{ route($queueRoute, $clearFilterParams) }}" class="queue-filter-clear">Clear</a>
-    </div>
+      @foreach($workload['offices'] as $office)
+        <span class="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-blue-800 whitespace-nowrap">
+          {{ $office['name'] }} <strong>{{ $office['count'] }}</strong>
+        </span>
+      @endforeach
+    @else
+      @if($workload['own'])
+        <span class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-slate-700 whitespace-nowrap">
+          You <strong class="text-slate-900">{{ $workload['own']['count'] }}</strong>
+        </span>
+      @endif
+      @foreach($workload['offices'] as $office)
+        <span class="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-blue-800 whitespace-nowrap">
+          {{ $office['name'] }} <strong>{{ $office['count'] }}</strong>
+        </span>
+      @endforeach
+    @endif
+    <span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-amber-800 whitespace-nowrap">
+      Unassigned <strong>{{ $workload['unassigned'] }}</strong>
+    </span>
   </div>
-</form>
+@endif
 
 <div class="queue-toolbar">
   <span class="queue-count">{{ $reports->total() }} report{{ $reports->total() === 1 ? '' : 's' }}</span>
@@ -308,7 +177,12 @@
       @checked(request('pin') === '1')>
     Pin emergencies to top
   </label>
-  <a class="btn btn-navy btn-small" href="{{ route('admin.reports.export', $exportParams) }}">
+  @if(auth()->user()->can('reports.log_phone'))
+    <a class="btn btn-navy btn-small" href="{{ route('admin.reports.phone.create') }}" style="background:#2563eb;color:#fff;display:inline-flex;align-items:center;gap:0.35rem;">
+      <i class="fa-solid fa-phone-volume" aria-hidden="true"></i> Record phone report
+    </a>
+  @endif
+  <a class="btn btn-navy btn-small" href="{{ route('admin.reports.export', $exportParams) }}" data-turbo="false">
     <i class="fa-solid fa-file-csv" aria-hidden="true"></i> Export CSV
   </a>
 </div>
@@ -317,9 +191,12 @@
 <form id="queue-bulk-form" method="POST" action="{{ route('admin.reports.bulk-action') }}" class="bulk-bar" style="display:none;">
   @csrf
   <span class="bulk-count"><span id="bulk-count">0</span> selected</span>
-  <button type="submit" name="action" value="assign_me" class="bulk-btn">
-    <i class="fa-solid fa-user-plus" aria-hidden="true"></i> Assign to me
-  </button>
+  @if($canAssignReports)
+    <button type="submit" name="action" value="assign_me" class="bulk-btn">
+      <i class="fa-solid fa-user-plus" aria-hidden="true"></i> Assign to me
+    </button>
+    <input type="text" name="assign_reason" class="bulk-select" placeholder="Reason if reassigning" aria-label="Reason for reassignment" style="min-width:12rem;">
+  @endif
   <select name="status" class="bulk-select" aria-label="Status for bulk change">
     <option value="">Change status to…</option>
     @foreach(\App\Models\Report::MANUAL_STATUSES as $manualStatus)
@@ -328,6 +205,9 @@
   </select>
   <button type="submit" name="action" value="status" class="bulk-btn">Apply status</button>
   <span class="bulk-spacer"></span>
+  <button type="button" id="bulk-clear-btn" class="bulk-btn">
+    <i class="fa-solid fa-xmark mr-1" aria-hidden="true"></i> Clear
+  </button>
   <button type="submit" formaction="{{ route('admin.reports.bulk-confirm') }}"
     class="bulk-btn" onclick="return confirm('Confirm and route selected reports?');">
     <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Confirm &amp; route
@@ -335,15 +215,25 @@
 </form>
 
 <div class="table-wrap">
-  <table class="data-table data-table-queue">
+  <table class="data-table data-table-queue is-comfortable table-fixed w-full">
     <thead>
       <tr>
-        <th scope="col" style="width:2.25rem;">
+        <th scope="col" style="width:2.5rem;" class="queue-th-select">
           <input type="checkbox" class="table-checkbox" id="select-all-checkbox" aria-label="Select all reports">
         </th>
-        <th scope="col" style="width:26%;">Incident &amp; Category</th>
-        <th scope="col" style="width:12%;">Location</th>
-        <th scope="col" class="sortable" style="width:11%;">
+        <th scope="col" class="queue-th-report" style="width:20rem;">
+          <span>Report</span>
+        </th>
+        <th scope="col" class="sortable queue-th-priority hidden md:table-cell" style="width:6.5rem;">
+          <a href="{{ $urgencySort['url'] }}" class="inline-flex items-center gap-1 text-xs font-normal text-slate-500 hover:text-blue-700" title="Sort by priority">
+            <span>Priority</span>
+            <span class="sort-indicator {{ $urgencySort['active'] ? '' : 'idle' }}" aria-hidden="true">
+              {{ $urgencySort['active'] ? ($urgencySort['ascending'] ? '▲' : '▼') : '⇅' }}
+            </span>
+            @if($urgencySort['active'])<span class="sr-only">(sorted by priority {{ $urgencySort['ascending'] ? 'ascending' : 'descending' }})</span>@endif
+          </a>
+        </th>
+        <th scope="col" class="sortable queue-th-status hidden md:table-cell" style="width:10rem;">
           <span class="th-status">
             <a href="{{ $statusSort['url'] }}">Status
               <span class="sort-indicator {{ $statusSort['active'] ? '' : 'idle' }}" aria-hidden="true">
@@ -358,22 +248,17 @@
             </button>
           </span>
         </th>
-        <th scope="col" class="sortable" style="width:10%;">
-          <a href="{{ $urgencySort['url'] }}">Priority
-            <span class="sort-indicator {{ $urgencySort['active'] ? '' : 'idle' }}" aria-hidden="true">
-              {{ $urgencySort['active'] ? ($urgencySort['ascending'] ? '▲' : '▼') : '⇅' }}
-            </span>
-            @if($urgencySort['active'])<span class="sr-only">(sorted {{ $urgencySort['ascending'] ? 'ascending' : 'descending' }})</span>@endif
-          </a>
-        </th>
-        <th scope="col" style="width:20%;">Next Action</th>
-        <th scope="col" class="sortable" style="width:15%;">
-          <a href="{{ $submittedSort['url'] }}">Assignee &amp; Action
+        <th scope="col" class="queue-th-next" style="width:12.5rem;">Next Action</th>
+        <th scope="col" class="sortable queue-th-assignee" style="width:8rem;">
+          <a href="{{ $submittedSort['url'] }}">Assignee
             <span class="sort-indicator {{ $submittedSort['active'] ? '' : 'idle' }}" aria-hidden="true">
               {{ $submittedSort['active'] ? ($submittedSort['ascending'] ? '▲' : '▼') : '⇅' }}
             </span>
             @if($submittedSort['active'])<span class="sr-only">(sorted {{ $submittedSort['ascending'] ? 'ascending' : 'descending' }})</span>@endif
           </a>
+        </th>
+        <th scope="col" class="queue-th-actions" style="width:3.5rem;">
+          <span class="sr-only">Actions</span>
         </th>
       </tr>
     </thead>
@@ -384,168 +269,179 @@
           $isClosed = in_array($report->status, \App\Models\Report::CLOSED_STATUSES, true);
           $isEmergency = $report->is_emergency || $report->status === 'emergency_flagged';
           $next = $report->getNextAction();
+          $urgency = strtolower($report->urgency ?? 'low');
+          $priorityStripe = match($urgency) {
+              'critical' => 'border-l-4 border-l-red-600',
+              'high' => 'border-l-4 border-l-amber-500',
+              default => 'border-l-4 border-l-transparent',
+          };
+          $isAssigneeActor = $report->assignee && strcasecmp(trim($report->assignee->name), trim($next['actor'])) === 0;
         @endphp
-        <tr data-report-row="{{ $report->id }}" data-href="{{ route('admin.reports.show', $report) }}" class="queue-row cursor-pointer hover:bg-slate-50 transition-colors {{ $isEmergency ? 'is-emergency-row' : '' }}">
-          <td data-label="Select">
+        <tr data-report-row="{{ $report->id }}" data-href="{{ route('admin.reports.show', $report) }}" class="queue-row relative group hover:bg-slate-50/90 transition-colors {{ $priorityStripe }} {{ $isEmergency ? 'is-emergency-row' : '' }}">
+          <td class="queue-col-select relative z-20 text-center" data-label="Select">
             <input type="checkbox" name="report_ids[]" value="{{ $report->id }}"
               class="report-checkbox table-checkbox" form="queue-bulk-form"
               aria-label="Select report {{ $report->tracking_code }}">
           </td>
-          <td data-label="Incident">
-            <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
-              <a href="{{ route('admin.reports.show', $report) }}" class="cell-report-code font-mono font-bold text-blue-700">{{ $report->tracking_code }}</a>
+          <td class="queue-col-report" data-label="Report">
+            <div class="flex items-center gap-1.5 min-w-0">
               @if($isEmergency)
-                <span class="status-badge b-red" style="font-size:0.7rem;padding:0.1rem 0.45rem;">
-                  <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Emergency
+                <i class="fa-solid fa-triangle-exclamation text-red-600 text-xs shrink-0" title="Emergency" aria-hidden="true"></i>
+              @endif
+              <a href="{{ route('admin.reports.show', $report) }}"
+                 class="cell-report-code font-mono text-xs font-bold text-blue-700 hover:text-blue-900 hover:underline shrink-0 after:absolute after:inset-0 after:z-10 focus:outline-none focus:ring-2 focus:ring-blue-600 rounded">
+                {{ $report->tracking_code }}
+              </a>
+              @if($report->source === 'voice')
+                <span title="Voice report" class="inline-flex items-center text-indigo-600 text-[11px] shrink-0" aria-label="Voice report">
+                  <i class="fa-solid fa-microphone"></i>
+                </span>
+              @elseif($report->source === 'phone_log')
+                <span title="Phone intake" class="inline-flex items-center text-teal-600 text-[11px] shrink-0" aria-label="Phone intake">
+                  <i class="fa-solid fa-phone"></i>
                 </span>
               @endif
               @if($report->reopened_count > 0)
-                <span class="status-badge b-gold" title="Reopened" style="font-size:0.7rem;padding:0.1rem 0.45rem;">
-                  <i class="fa-solid fa-arrow-rotate-left" aria-hidden="true"></i> Reopened
+                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0" title="Reopened">
+                  <i class="fa-solid fa-arrow-rotate-left mr-0.5" aria-hidden="true"></i>Reopened
                 </span>
               @endif
-              @if($report->category)
-                <span class="dashboard-category-tag" style="font-size:0.72rem;">{{ $report->category->name }}</span>
-              @else
-                <span class="cell-muted" style="font-size:0.72rem;">No category</span>
+              @if($report->ai_status === 'failed')
+                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shrink-0" title="AI screening unavailable — manual review required.">
+                  <i class="fa-solid fa-triangle-exclamation mr-1" aria-hidden="true"></i>Manual screening
+                </span>
               @endif
-            </div>
-            <p class="cell-report-desc" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;margin-top:0.25rem;color:#334155;font-size:0.83rem;line-height:1.4;">{{ $report->summary ?: $report->description }}</p>
-          </td>
-          <td data-label="Location">
-            <div style="font-weight:600;display:flex;align-items:center;gap:0.35rem;color:var(--ink);font-size:0.85rem;">
-              <i class="fa-solid fa-location-dot" style="color:var(--blue);font-size:0.75rem;" aria-hidden="true"></i>
-              <span>{{ $report->purok?->name ?? '—' }}</span>
-            </div>
-            @if($report->landmark)
-              <div class="cell-muted" style="font-size:0.75rem;margin-top:0.2rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px;" title="{{ $report->landmark }}">
-                {{ $report->landmark }}
-              </div>
-            @endif
-          </td>
-          <td data-label="Status">
-            <x-status-badge :status="$report->status" />
-          </td>
-          <td data-label="Priority">
-              @php
-                $uClass = match(strtolower($report->urgency ?? '')) {
-                  'critical' => 'priority-chip-critical',
-                  'high' => 'priority-chip-high',
-                  'medium' => 'priority-chip-medium',
-                  'low' => 'priority-chip-low',
-                  default => 'priority-chip-low'
-                };
-              @endphp
-              <span class="priority-chip {{ $uClass }}" title="Priority Score: {{ $report->priority_score ?? 0 }}">
-                P{{ $report->priority_score ?? 0 }} · {{ $report->urgency ?: 'Low' }}
+              <span class="text-xs text-slate-700 truncate max-w-[200px] md:max-w-[220px] lg:max-w-[260px] inline-block" title="{{ $report->summary ?: $report->description }}">
+                {{ $report->summary ?: $report->description }}
               </span>
+              {{-- Mobile status badge --}}
+              <span class="md:hidden ml-auto shrink-0 relative z-20">
+                <x-status-badge :status="$report->status" :show-icon="false" class="text-xs" />
+              </span>
+            </div>
+            <div class="text-[11px] text-slate-500 truncate mt-0.5">
+              <span>{{ $report->category?->name ?? 'No category' }}</span>
+              <span class="text-slate-300">·</span>
+              <span>{{ $report->purok?->name ?? '—' }}</span>
+              <span class="text-slate-300">·</span>
+              <span title="{{ $report->created_at->format('M j, Y g:i A') }}">{{ $getShortAge($report->created_at) }}</span>
+            </div>
           </td>
-          <td data-label="Next Action">
-            <div class="next-action-cell" style="display:flex;flex-direction:column;gap:0.25rem;">
-              <div style="display:inline-flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
-                <span class="next-actor-pill tone-{{ $next['actor_tone'] }}">
-                  {{ $next['actor'] }}
-                </span>
-                <span class="next-action-text" style="font-size:0.8rem;font-weight:600;color:var(--ink);">
-                  {{ $next['action'] }}
-                </span>
-              </div>
+          <td class="queue-col-priority hidden md:table-cell" data-label="Priority">
+            @if($urgency === 'critical')
+              <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700 uppercase tracking-wide shrink-0">Critical</span>
+            @elseif($urgency === 'high')
+              <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 uppercase tracking-wide shrink-0">High</span>
+            @elseif($urgency === 'medium')
+              <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium text-slate-600 bg-slate-100">Medium</span>
+            @elseif($urgency === 'low')
+              <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-normal text-slate-400 bg-slate-50">Low</span>
+            @else
+              <span class="text-xs text-slate-300">—</span>
+            @endif
+            <span class="sr-only">Priority: {{ ucfirst($urgency) }}</span>
+          </td>
+          <td class="queue-col-status hidden md:table-cell" data-label="Status">
+            <x-status-badge :status="$report->status" :show-icon="false" class="text-xs" />
+          </td>
+          <td class="queue-col-next" data-label="Next Action">
+            <div class="text-xs font-semibold text-slate-800 truncate" title="{{ $next['action'] }}">{{ $next['action'] }}</div>
+            <div class="text-[11px] text-slate-500 truncate mt-0.5">
+              @if(!$isAssigneeActor)
+                <span>{{ $next['actor'] }}</span>
+              @endif
               @if($next['due_text'])
-                <div>
-                  <span class="next-due-pill tone-{{ $next['due_tone'] }}" @if($next['due_tone'] === 'red') title="Overdue" @endif>
-                    <i class="fa-solid fa-clock" aria-hidden="true" style="font-size:0.68rem;"></i>
-                    <span>{{ $next['due_text'] }}</span>
-                  </span>
-                </div>
+                @if(!$isAssigneeActor)<span class="text-slate-300">·</span>@endif
+                <span class="text-red-600 font-semibold" @if($next['due_tone'] === 'red') title="Overdue" @endif>{{ $next['due_text'] }}</span>
+              @elseif($isAssigneeActor)
+                <span class="text-slate-400">Assigned</span>
               @endif
             </div>
           </td>
-          <td data-label="Assignee &amp; Action" class="cell-submitted">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+          <td class="queue-col-assignee" data-label="Assignee">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-[11px] font-bold shrink-0 {{ $report->assignee ? 'bg-blue-100 text-blue-700' : 'border border-dashed border-slate-300 text-slate-400 bg-slate-50' }}"
+                    title="{{ $report->assignee?->name ?? 'Unassigned' }}"
+                    aria-label="{{ $report->assignee?->name ?? 'Unassigned' }}">{{ $getInitials($report->assignee?->name) }}</span>
               @if($report->assignee)
-                <span class="cell-assignee" title="{{ $report->assignee->name }}">
-                  <span class="assignee-initials" aria-hidden="true">{{ \Illuminate\Support\Str::initials($report->assignee->name) }}</span>
-                  <span class="assignee-name" style="max-width:105px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ $report->assignee->name }}</span>
+                <span class="hidden xl:inline text-xs text-slate-700 font-medium truncate max-w-[110px]" title="{{ $report->assignee->name }}">
+                  {{ $report->assignee->name }}
                 </span>
               @else
-                <span class="cell-assignee" title="Unassigned">
-                  <span class="assignee-initials unassigned" aria-hidden="true">—</span>
-                  <span class="cell-muted assignee-name">Unassigned</span>
-                </span>
+                <span class="hidden xl:inline text-xs text-slate-400">Unassigned</span>
               @endif
-              <span class="cell-age" style="font-size:0.75rem;color:#64748b;font-weight:600;">{{ $report->created_at->diffForHumans(null, true) }} ago</span>
+              @php $responsibility = $report->responsibilityState(); @endphp
+              <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap @if($responsibility['tone'] === 'green') bg-emerald-50 text-emerald-700 border border-emerald-200 @elseif($responsibility['tone'] === 'blue') bg-blue-50 text-blue-700 border border-blue-200 @elseif($responsibility['tone'] === 'slate') bg-slate-100 text-slate-700 border border-slate-200 @else bg-slate-50 text-slate-500 border border-slate-200 @endif">{{ $responsibility['short_label'] }}</span>
             </div>
-            <div class="row-actions" style="display:flex;align-items:center;gap:0.35rem;margin-top:0.35rem;">
-              <a class="btn btn-navy btn-small" style="padding:0.25rem 0.65rem;font-size:0.78rem;font-weight:700;" href="{{ route('admin.reports.show', $report) }}">
-                Review
-              </a>
-              <div class="kebab">
-                <button type="button" class="kebab-toggle" data-kebab-toggle
-                  aria-haspopup="true" aria-expanded="false"
-                  aria-label="More actions for {{ $report->tracking_code }}">
-                  <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
-                </button>
-                <div class="kebab-menu" hidden>
-                  <form method="POST" action="{{ route('admin.reports.assign', $report) }}">
-                    @csrf
-                    @method('PATCH')
-                    <input type="hidden" name="assigned_to" value="{{ auth()->id() }}">
-                    <button type="submit" class="kebab-item" @disabled($report->assigned_to === auth()->id())>
-                      <i class="fa-solid fa-user-plus" aria-hidden="true"></i> Assign to me
-                    </button>
-                  </form>
-                  <form method="POST" action="{{ route('admin.reports.status', $report) }}">
-                    @csrf
-                    @method('PATCH')
-                    <select name="status" class="kebab-status-select" aria-label="New status for {{ $report->tracking_code }}">
-                      <option value="">Change status…</option>
-                      @foreach(\App\Models\Report::MANUAL_STATUSES as $manualStatus)
-                        <option value="{{ $manualStatus }}" @disabled($manualStatus === $report->status)>{{ $statusLabels[$manualStatus] }}</option>
-                      @endforeach
-                    </select>
-                    <select name="no_action_reason" class="kebab-reason-select" style="display:none;margin-top:0.35rem;width:100%;font-size:0.8rem;padding:0.35rem;border:1px solid var(--line);border-radius:6px;" aria-label="Reason code for no action">
-                      <option value="">Reason for no action…</option>
-                      @foreach(\App\Models\Report::NO_ACTION_REASONS as $reasonCode => $reasonLabel)
-                        <option value="{{ $reasonCode }}">{{ $reasonLabel }}</option>
-                      @endforeach
-                    </select>
-                    <input type="text" name="note" maxlength="500" placeholder="Note (required for no action)">
-                    <button type="submit" class="kebab-item">
-                      <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Apply status
-                    </button>
-                  </form>
-                  <button type="button" class="kebab-item"
-                    data-chat-open data-report-id="{{ $report->id }}"
-                    data-chat-tracking="{{ $report->tracking_code }}"
-                    data-chat-category="{{ $report->category?->name ?? 'Category not assigned' }}"
-                    data-chat-status="{{ \App\Models\Report::STATUSES[$report->status] ?? $report->status }}"
-                    data-chat-summary="{{ \Illuminate\Support\Str::limit($report->summary ?: $report->description, 160) }}">
-                    <i class="fa-solid fa-comment-dots" aria-hidden="true"></i> Ask for info
-                    @if($unreadCount > 0)
-                      <span class="review-info-summary-unread">{{ $unreadCount }}</span>
-                    @endif
+          </td>
+          <td class="queue-col-actions relative z-20 text-center" data-label="Actions">
+            <div class="kebab">
+              <button type="button" class="kebab-toggle text-slate-400 hover:text-slate-700 p-1 rounded hover:bg-slate-100 transition-colors" data-kebab-toggle
+                aria-haspopup="true" aria-expanded="false"
+                aria-label="More actions for {{ $report->tracking_code }}">
+                <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
+              </button>
+              <div class="kebab-menu" hidden>
+                <form method="POST" action="{{ route('admin.reports.assign', $report) }}">
+                  @csrf
+                  @method('PATCH')
+                  <input type="hidden" name="assigned_to" value="{{ auth()->id() }}">
+                   <input type="text" name="assign_reason" placeholder="Reason if reassigning" style="width:100%;font-size:0.8rem;padding:.35rem;border:1px solid var(--line);border-radius:6px;margin:.35rem 0;">
+                  <button type="submit" class="kebab-item" @disabled($report->assigned_to === auth()->id())>
+                    <i class="fa-solid fa-user-plus" aria-hidden="true"></i> Assign to me
                   </button>
-                  @if(!$isEmergency && !$isClosed)
-                    <form method="POST" action="{{ route('admin.reports.emergency', $report) }}"
-                      data-confirm-submit="Flag this report as an emergency concern?">
-                      @csrf
-                      @method('PATCH')
-                      <input type="hidden" name="confirm" value="1">
-                      <button type="submit" class="kebab-item">
-                        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Mark urgent
-                      </button>
-                    </form>
+                </form>
+                <form method="POST" action="{{ route('admin.reports.status', $report) }}">
+                  @csrf
+                  @method('PATCH')
+                  <select name="status" class="kebab-status-select" aria-label="New status for {{ $report->tracking_code }}">
+                    <option value="">Change status…</option>
+                    @foreach(\App\Models\Report::MANUAL_STATUSES as $manualStatus)
+                      <option value="{{ $manualStatus }}" @disabled($manualStatus === $report->status)>{{ $statusLabels[$manualStatus] }}</option>
+                    @endforeach
+                  </select>
+                  <select name="no_action_reason" class="kebab-reason-select" style="display:none;margin-top:0.35rem;width:100%;font-size:0.8rem;padding:0.35rem;border:1px solid var(--line);border-radius:6px;" aria-label="Reason code for no action">
+                    <option value="">Reason for no action…</option>
+                    @foreach(\App\Models\Report::NO_ACTION_REASONS as $reasonCode => $reasonLabel)
+                      <option value="{{ $reasonCode }}">{{ $reasonLabel }}</option>
+                    @endforeach
+                  </select>
+                  <input type="text" name="note" maxlength="500" placeholder="Note (required for no action)">
+                  <button type="submit" class="kebab-item">
+                    <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Apply status
+                  </button>
+                </form>
+                <button type="button" class="kebab-item"
+                  data-chat-open data-report-id="{{ $report->id }}"
+                  data-chat-tracking="{{ $report->tracking_code }}"
+                  data-chat-category="{{ $report->category?->name ?? 'Category not assigned' }}"
+                  data-chat-status="{{ \App\Models\Report::STATUSES[$report->status] ?? $report->status }}"
+                  data-chat-summary="{{ \Illuminate\Support\Str::limit($report->summary ?: $report->description, 160) }}">
+                  <i class="fa-solid fa-comment-dots" aria-hidden="true"></i> Ask for info
+                  @if($unreadCount > 0)
+                    <span class="review-info-summary-unread">{{ $unreadCount }}</span>
                   @endif
-                </div>
+                </button>
+                @if(!$isEmergency && !$isClosed)
+                  <form method="POST" action="{{ route('admin.reports.emergency', $report) }}"
+                    data-confirm-submit="Flag this report as an emergency concern?">
+                    @csrf
+                    @method('PATCH')
+                    <input type="hidden" name="confirm" value="1">
+                    <button type="submit" class="kebab-item">
+                      <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Mark urgent
+                    </button>
+                  </form>
+                @endif
               </div>
             </div>
           </td>
         </tr>
       @empty
         <tr>
-          <td colspan="6" class="table-empty" data-label="">
-            <i class="fa-regular fa-folder-open" aria-hidden="true"></i>
-            <p>No reports match your filters.</p>
+          <td colspan="7" class="table-empty text-center py-8 text-slate-500" data-label="">
+            <i class="fa-regular fa-folder-open text-3xl mb-2 text-slate-400 block" aria-hidden="true"></i>
+            <p class="text-sm font-medium">No reports match your filters.</p>
           </td>
         </tr>
       @endforelse
@@ -588,6 +484,7 @@
 
   const bulkForm = document.getElementById('queue-bulk-form');
   const bulkCount = document.getElementById('bulk-count');
+  const bulkClearBtn = document.getElementById('bulk-clear-btn');
   const selectAll = document.getElementById('select-all-checkbox');
 
   const checkedBoxes = () => document.querySelectorAll('.report-checkbox:checked');
@@ -597,8 +494,9 @@
     if (bulkForm) bulkForm.style.display = count > 0 ? 'flex' : 'none';
     if (bulkCount) bulkCount.textContent = count;
     if (selectAll) {
-      selectAll.checked = count > 0;
-      selectAll.indeterminate = count > 0 && count < document.querySelectorAll('.report-checkbox').length;
+      const allBoxes = document.querySelectorAll('.report-checkbox');
+      selectAll.checked = allBoxes.length > 0 && count === allBoxes.length;
+      selectAll.indeterminate = count > 0 && count < allBoxes.length;
     }
   };
 
@@ -606,6 +504,15 @@
     selectAll.addEventListener('change', () => {
       document.querySelectorAll('.report-checkbox').forEach((box) => {
         box.checked = selectAll.checked;
+      });
+      updateBulkBar();
+    });
+  }
+
+  if (bulkClearBtn) {
+    bulkClearBtn.addEventListener('click', () => {
+      document.querySelectorAll('.report-checkbox').forEach((box) => {
+        box.checked = false;
       });
       updateBulkBar();
     });
@@ -662,7 +569,7 @@
     });
   });
 
-  // Whole-row clickability: navigate to show page on click except interactive children
+  // Whole-row clickability fallback for non-anchor clicks
   document.querySelectorAll('tr[data-href]').forEach((row) => {
     row.addEventListener('click', (event) => {
       if (event.target.closest('input, button, select, a, .kebab, label, [data-chat-open]')) {

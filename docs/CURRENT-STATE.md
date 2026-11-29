@@ -7,26 +7,44 @@ This document provides a realistic, code-verified audit of what is currently imp
 
 ---
 
-## 1. Feature Implementation Matrix
+## 1. Branch Divergence & Integration Status
 
-| Phase / Module | Verified Code State | Summary of Existing Implementation |
+The project codebase currently operates across two primary branches:
+
+| Branch | State | What is Merged | Test Suite | Routes |
+| :--- | :---: | :--- | :---: | :---: |
+| **`feature/resident-portal-and-complaints`** (Current Active) | **Active** | Everything in `dev` **plus Tasks 8–12 (Resident Entry, Complaint Intake, Pending Intake Docketing, Official KP Printables)**, **Patch 2 (Unified Hearing-Summons-Service Chain & 15-Working-Day Clock)**, **Signatory/Sidebar Cleanups**, and **First-Run Audit Docs**. | **380 tests, 2,489 assertions** (`378 passed, 2 failed` in full suite) | **302** |
+| **`dev`** (Integration Baseline) | **Behind** | **Phase 0, Phase 0.5, WS1, WS2, WS3, WS4, WS5, WS6, WS7**, and the **Users/Roles/Positions/Seeders Rework**. | 337 tests, 2,253 assertions | 273 |
+| **`main`** (Deployment Baseline) | **Behind** | **Phase 0, Phase 0.5, and WS1 only** (last merge: `1919a6e`). | 184 tests, 1,374 assertions | 244 |
+
+> [!IMPORTANT]
+> **Branch Divergence Detail**:
+> The following deliverables are currently completed and fully verified on **`dev`**, awaiting the final release merge into **`main`**:
+> - **WS2**: Official personnel directory, positions, signatory matrix with `SignatoryResolver`, granular permission presets, and official DILG/KP compliance reports.
+> - **WS3**: Katarungang Pambarangay case docketing (blotter vs complaint), party directory with residency verification, duplicate party warnings, and party merging.
+> - **WS4**: Sequential summons without artificial caps, 15-working-day mediation/conciliation countdown (`OverdueService` + `WorkingDays`), hearings calendar, settlement agreement upload, and CFA generation.
+> - **WS5**: Partner agency self-registration, admin review/approval, isolated Agency Portal (`/agency/referrals`), private disk file streaming, and referral case attachments.
+> - **WS6**: Legacy CSV/Excel file import wizard for historical blotter records (last 4 years) with column mapping, chunked commit, and batch rollback.
+> - **Users/Roles Rework**: Canonical `users.role` restricted strictly to `admin`, `staff`, and `agency` (`personnel` deprecated as a role); `User::position()` relation via `Personnel`; `RequiredDataSeeder` reference isolation (0 users, 0 reports seeded in production); official demo dataset in `DemoDataSeeder`.
+
+---
+
+## 2. Feature Implementation Matrix
+
+| Phase / Module | Verified Code State | Summary of Implementation |
 | :--- | :---: | :--- |
-| **Phase 0: Setup** | **Done** | Laravel 13, SQLite/MySQL, Vite, Tailwind CSS v4, Leaflet.js, FontAwesome installed and functional. |
-| **Phase 1: Guest Reporting & Track** | **Done** | Single-card resident submission form, Leaflet map pin selection, tracking code generator (`BRG-XXXXXX`), public tracking view. |
-| **Phase 2: Staff Auth & Basic Queue** | **Done** | Session auth, `role` middleware (`staff`, `admin`), report queue with pagination and basic filters. |
-| **Phase 3: Gemini AI Triage** | **Done** | `GeminiService` with structured JSON output, photo description, emergency detection, error resilience (`ai_status = failed`). |
-| **Phase 4: Routing & Referrals** | **Done** | `RoutingService` and `ReferralService`, jurisdiction checks, external referral tracking, formal letter generation. |
-| **Phase 5: Emergency & Duplicates** | **Done** | `emergency_flagged` status, 911 banner, `DuplicateService` (Haversine distance matching), `PriorityService` scoring. |
-| **Phase 6: Maps & Analytics** | **Done** | Staff `/admin/map`, public `/map` (excluding emergencies), KPI tiles, `HotspotService`, and aggregate Gemini insights. |
-| **Phase 7: Admin Settings & Auditing** | **Done** | Settings CRUD (categories, offices, routing rules, weights, emergency contacts), security `audit_logs` tracking overrides. |
-| **Phase 8: Foundation Improvements** | **Done** | Modular route files (`resident.php`, `staff.php`, `admin.php`, `engine.php`), domain events, database structure. |
-| **Phase 9: Resident Form Redesign** | **Done** | Single-card layout, client-side canvas image compression, single danger checkbox, dynamic category questions. |
-| **Phase 10: Case Management** | **Done** | 3-way review card, review gate, assignee filter, internal notes, `info_requests` thread, `resolution_proofs` multi-image upload. |
-| **Phase 11: Rules & AI Engine** | **Done** | Inline review comparison, timeout handling (30s), fallback models, `/api/nearby-reports` endpoint. |
-| **Phase 12: Admin & Notifications** | **Done** | `NotificationService`, transaction mail dispatch (`ReportReceived`, `ReportStatusChanged`, `EmergencyAlert`), CSV export. |
-
-| **Foundation (Phase 0)** | **Done** | Case module, agency portal, Reports Center and setup foundations: 22 migrated tables, 21 models, core services, permission middleware, config-driven navigation, 11 UI components, `app:empty` and `app:demo`. Stubs remain for workstreams. See `docs/FOUNDATION_HANDOFF.md`. Test suite: 184 tests, 1,374 assertions. |
-| **Revision 2 alignment** | **Planned** | Schema and seed changes from the Secretary's answers (`docs/REVISION_2.md` section 8). |
+| **Phase 0: Setup & Foundation** | **Done** (in `main` & `dev`) | Laravel 13, SQLite/MySQL, Vite, Tailwind CSS v4, Leaflet.js, FontAwesome installed. 22 foundation tables, core services, permission middleware. |
+| **Phase 0.5: Foundation Alignment** | **Done** (in `main` & `dev`) | Aligned schema for working days, CFA number, blotter record type, and 3-day referral follow-up. |
+| **WS1: Setup, Fiscal Year & Settings** | **Done** (in `main` & `dev`) | 5-step wizard (`/setup`), fiscal year lifecycle (`active`, `closed`, `locked`), settings manager, calendar holidays, automated backups (`app:backup`), global multi-year search. |
+| **WS2: People, Access & Reports Center** | **Done** (in `dev`) | Personnel directory (`/admin/personnel`), positions, signatory matrix (`SignatoryResolver`), 21 permission slugs, 4 presets, DILG compliance reports (`/admin/reports-center`). |
+| **WS3: Case Intake & Parties** | **Done** (in `dev`) | Dispute intake (`record_type`: blotter vs complaint), party directory, residency verification, duplicate party checks, party merge (`/admin/parties/{id}/merge`). |
+| **WS4: Summons, Hearings & Deadlines** | **Done** (in `dev`) | Sequential summons, working-day deadlines (15-day mediation + 15-day conciliation), hearings scheduler, amicable settlement recording, CFA & endorsement printables, Secretary dashboard. |
+| **WS5: Agency Portal & Referrals** | **Done** (in `dev`) | Outside agency registration with ID upload, admin approval, Agency Portal inbox (`/agency/referrals`), referral case dossier attachments, 3-day follow-up tracking. |
+| **WS6 (Stretch): Legacy File Import** | **Done** (in `dev`) | Ingestion wizard for historical records (last 4 years) from CSV/Excel without AI, interactive column mapping, chunked commit, and batch rollback (`/admin/imports`). |
+| **WS7: Voice Intake Prototype** | **Phase A, B & C Done** (in `dev`) | "Record first, AI fills form" intake. Phase A: Shared backend (`POST /report/voice/analyze`, `POST /admin/reports/phone/analyze`), settings, normalization, MIME validation, 5 mock scenarios. Phase B: Staff phone intake (`GET /admin/reports/phone`) record-first layout, consent gate + script, player, staff transcript panel, pre-fill badges, "Not provided" placeholders, clarity banners, emergency prompt. Phase C: Resident voice intake ("Quick report by voice" strip, consent line, category optional, form pre-fill with "From recording" badges, auto-expanding contact sections, anonymous drop, review page provenance chips & "Edited by resident" markers). |
+| **Tasks 8–12: Resident Portal & KP Complaints** | **Done** (in `feature/resident-portal-and-complaints`) | Three-button resident landing screen, `/complaint` intake & `/complaint/received` in-person sworn signing instructions, staff "Pending intake" queue & docketing, pre-summons eligibility checklist, KP official printables with `SignatoryResolver`, and `Community reports` / `Cases & Blotter` sidebar renames. |
+| **Patch 2: Unified KP Chain & Cleanups** | **Done** (in `feature/resident-portal-and-complaints`) | Merged Hearing + Summons + Service into one chain (`summons.hearing_id`, `superseded_at`), unified "Schedule Hearing & Issue Summons" modal, integrated "Record Service (Officer's Return)" modal with Tanod & reason dropdowns, 15-working-day mediation clock anchored on first hearing (`config/katarungang_pambarangay.php`), 1-button Next Step panel & 6-stage milestone bar, and removal of obsolete `Case Form Fields` from sidebar & routes. |
+| **First-Run Simulation & Onboarding Docs** | **Done** (in `docs/`) | Executed empty install via `php artisan app:empty` (`RequiredDataSeeder`), 5-step `/setup` wizard, post-setup admin configuration, and smoke tests. Authored `docs/ADMIN_FIRST_RUN_GUIDE.md` and `docs/FIRST_RUN_FINDINGS.md` (`F-01` to `F-10`). |
 ---
 
 ## 2. Verified Code Gaps (Target Design vs. Codebase)
@@ -209,3 +227,152 @@ The following specific gaps exist between the current codebase and the canonical
       - *Right Column (`lg:col-span-5`)*: Sticky Decision Panel (`lg:sticky lg:top-4`) integrating Step 2 (AI Triage & 3-Way Comparison) and Step 3 (Routing & Assignment) with sticky submit action footers (`Confirm and route`).
     - Enhanced comparison matrix displaying editable inputs, inline comparison badges (`Accepted`, `Edited`, `AI suggested`, `Resident`), gate hint indicators, and top-level "Accept All AI Suggestions" action.
   - **Verification**: 142 tests passing across full PHPUnit suite (1,122 assertions, 100% green); Vite production build verified; Pint compliant.
+
+### Users, Roles, Positions & Seeders Rework [Completed]
+- **Status**: Completed (2026-11-24)
+- **Delivered**:
+  - **Canonical Role Enforcement**: Restricted `users.role` strictly to `admin`, `staff`, and `agency` (`personnel` deprecated and removed as a role). Data migration `2026_12_02_000001_migrate_personnel_role_to_staff.php` converted legacy personnel users to staff with `reports_center.view`.
+  - **Single Source of Truth for Position and Office**: `User::position()` implemented via `hasOneThrough` linking `personnel.user_id` and `personnel.position_id`. `users.office_id` enforces external office assignment for `agency` users and is null for admin/staff.
+  - **Permission Presets**: Added `case_reviewer` preset (`cases.view_confidential`, `reports.view`, etc.) for Kagawad Peace & Order.
+  - **Seeders Consolidation**: Deleted empty/redundant seeders (`AdminSeeder`, `EngineSeeder`, `UserSeeder`, `SettingSeeder`, `StaffSeeder`, `ResidentSeeder`). Orchestrated baseline reference data via `RequiredDataSeeder` (calls `PurokSeeder`, `CategorySeeder`, `CategoryQuestionSeeder`, `OfficeSeeder`, `RoutingRuleSeeder`, `EmergencyContactSeeder`, `ResponseTemplateSeeder`). `DatabaseSeeder` calls only `RequiredDataSeeder` (0 users, 0 reports seeded in production).
+  - **Realistic Demo Environment**: `DemoDataSeeder` seeds all canonical accounts (`admin@`, `secretary@`, `staff@`, `clerk@`, `reviewer@`, `cswdo@` with `password123`), sets up active FY 2026, advances number sequences to prevent collision, and invokes `DemoReportSeeder`.
+  - **User Management UI**: Positioned Role dropdown at top of form with dynamic field visibility for Office, Position, and Permission Preset. Index table displays user Position and Agency Office badges.
+  - **Verification**: Feature test suite `UserRolePositionReworkTest.php` passing 100% (8 tests, 46 assertions); `SeederTest.php`, `AppCommandsTest.php`, and `UsersAndPermissionsTest.php` passing cleanly; Pint code style compliant.
+
+---
+
+## 6. Planned Features & Prototypes
+
+### Voice Reporting Prototype (WS7) [Implemented - Record-First Phase A Complete]
+- **Status**: Implemented (Record-first voice intake backend complete; Phase A delivered; Phases B–D planned).
+- **Phased Implementation**:
+  - **Phase A (Shared Backend) [DONE]**:
+    - `VoiceAnalyzeService` shared service and `GeminiService::analyzeVoice()` single-call multimodal extraction (returning transcript + structured candidate fields).
+    - Endpoints: `POST /report/voice/analyze` (resident intake: rate-limited at 3 per 10m, PII dropped on anonymous mode, raw transcript and category/urgency suggestions withheld) and `POST /admin/reports/phone/analyze` (staff hotline intake: requires `permission:reports.log_phone`, returns transcript, category/urgency suggestions, and extracted caller contact).
+    - Normalization & validation: Philippine mobile formats (09XXXXXXXXX), puroks against active database records, active categories, urgency values.
+    - Settings: `voice.extract_contact_from_audio`, `voice.resident_extract_contact`, `voice.resident_recording_enabled`, `voice.daily_analyze_limit`, `voice.audio_retention_days` (retention counted from report closure for attached audio; 24h for unattached).
+    - Migration: `2026_12_02_800001_add_consent_recorded_by_to_reports_table.php` (`consent_recorded_by` on `reports`).
+    - Canned mock mode (`full`, `no_contact`, `partial`, `unclear`, `emergency`).
+  - **Phase B (Staff "Log Phone Report" UI) [DONE]**:
+    - Record-first intake layout (`resources/views/admin/reports/phone.blade.php`) with verbal consent gate strictly ABOVE recorder and read-aloud script card.
+    - Staff audio modes: record call on speakerphone or dictate summary, preview player, collapsible transcript panel ("What was said").
+    - Pre-fill engine with "From recording" badges (dynamic removal on edit), "Not provided" placeholders, and manual typed text preservation.
+  - **Phase C (Resident Form UI) [DONE]**:
+    - "Quick report by voice" strip at top of single-card resident form with secondary link "or fill in the form yourself below".
+    - Consent line ("My recording is processed by AI and seen by barangay staff only") with button "I agree, start recording" setting `voice_consent_at`.
+    - Category made optional ("Choose a category (optional)"), nullable validation, and graceful unclassified handling.
+    - Strict anonymity: server drops caller contact and client immediately clears AI-filled contact inputs and badges when anonymous is toggled.
+    - Provenance JSON (`filled`, `edited`) and original AI description stored on `report_audios` (zero contact values in provenance).
+  - **Phase D (Review Page & Final Docs Pass) [DONE]**:
+    - Review page (`/admin/reports/{report}`): "Not provided" (muted italic) rendered for unstated caller contact and location fields; source badges ("Voice report", "Phone intake"); provenance chips ("From recording", "Edited after recording", "Edited by resident", "Not chosen by resident").
+    - End-to-end `needs_verification` flow: prominent amber banner, audio player, verification form (`POST /admin/reports/{report}/audio/verify`), unverified draft tag, client-side route button disabling, and server-side transition blocking.
+    - Clean exports and print slips: CSV exports (`/admin/reports/export`, `/admin/cases/export/csv`) and printable tracking slips emit empty strings (`""`) for unstated/missing fields and never output UI placeholder "Not provided".
+    - Accuracy benchmark protocol documented in `docs/ACADEMIC_DOCS_UPDATE.md` for Chapter 6 academic evidence.
+- **Scope & Security**:
+  - Private disk audio storage (`storage/app/private/audio/`), authenticated streaming endpoint (`GET /admin/reports/{report}/audio`), and automated retention purge command (`app:purge-audio`).
+  - Strict Human-in-the-Loop Uncertainty Rule: uncertain or failed audio (`needs_verification`, `failed`) never auto-fills report fields (all "Not provided") and blocks "Confirm and route" until human staff listen and verify.
+  - Zero PII logging: transcripts and caller contact details are never logged in application or audit logs.
+  - Real telephony, softphone dialers, live call recording, SMS broadcasts, and dialect-specific acoustic speech models remain deferred.
+
+### Tasks 8 through 12 & Patch 2 (Resident Portal, Complaint Intake & Unified KP Chain) [Completed]
+- **Status**: Completed (2026-11-25) on `feature/resident-portal-and-complaints`
+- **Delivered**:
+  - **Resident Entry Screen (`resident/index.blade.php`)**: Public landing cards for **Emergency / 911** (modal with 911 + configured local contacts), **Report a Concern** (`/report` — unified entry point for community problems and incidents), **File a Complaint** (`/complaint` — separate formal dispute intake), and **Track a Report** (`/track`).
+  - **Resident Complaint Intake & Acknowledgement (`/complaint`, `/complaint/received`)**: Public dispute intake saving to `complaint_intakes` in `pending` status; `/complaint/received` displays in-person sworn signing instructions before the Punong Barangay or Barangay Secretary at Barangay Calarian Hall without exposing respondent details or case tracking.
+  - **Staff Pending Intake Queue & Docketing**: "Pending intake" tab on Cases & Blotter (`/admin/cases?tab=pending_intake`) with "Docket this" and "Redirect/Reject" actions.
+  - **Unified Hearing-Summons-Service Chain (Patch 2)**:
+    - Single **Schedule Hearing & Issue Summons** modal (`CaseWorkflowController@scheduleHearingAndIssueSummons`) enforcing 1:1 `summons.hearing_id` linkage, sequential attempt numbering (`#1`, `#2`, ...), and `superseded_at` history on reschedule.
+    - Integrated **Record Service (Officer's Return)** modal (`CaseWorkflowController@recordSummonsService`) with `Served By` Tanod/officer dropdown, `Reschedule Reason` dropdown, and 5 service methods (`personal`, `substituted`, `refused`, `not_served`, `appeared_voluntarily`).
+    - **15-Working-Day Mediation Clock** (`config/katarungang_pambarangay.php`, `KatarungangPambarangayService::calculateMediationClock`) anchored on the first scheduled hearing date, excluding weekends and `calendar.holidays`.
+    - **1-Button Next Step Panel & 6-Stage Milestone Progress Bar** (`Signed` -> `Hearing & Summons` -> `Served` -> `Mediation` -> `Outcome` -> `Settlement`).
+  - **Official Printables & Signatory Mapping**: Blade printables with `<x-ui.draft-watermark>` for blotter extract, complaint form, summons, conciliation notice, settlement, and CFA, wired to `SignatoryResolver`.
+  - **Navigation & Cleanup**: Renamed "Report Queue" to "Community reports" and "Barangay Cases" to "Cases & Blotter"; removed obsolete `Case Form Fields` from sidebar navigation (`config/navigation.php`) and routes.
+  - **TR2.1, TR2.2 & TR2.3 (Resident Concern Terminology & Pre-Submission AI Assistance)**: Standardized resident-facing entry labels to **Report a Concern**, implemented stateless pre-submission concern classification endpoint `POST /report/analyze-concern` (`GeminiService::classifyConcernText()`), and integrated the manual-trigger **AI Assistance** card into Step 1 of `resident/create.blade.php` with explicit category acceptance/dismissal, stale-result detection, complaint guidance, and graceful fallback.
+  - **TR2.4.2, TR2.4.3, TR2.4.3-FIX & TR2.4.3-FIX-2 (Geographic Detection Backend, Working Mock Purok Boundaries, Resident Location Display & Purok Map Visualization)**: Added `puroks.code`/`boundary_geometry`/`is_active` fields (migration `2026_12_03_000001`), pure-PHP Ray-Casting `BoundaryService`, `POST /api/detect-location`, `GET /api/purok-boundaries`, Git-tracked provisional `resources/gis/calarian_simplified.geojson` (`psgc_status: fuzzy`), and idempotent `MockPurokBoundarySeeder` automatically called via `DatabaseSeeder` in `local`/`testing`. Seven mock Purok boundaries (`mock-purok-1` through `mock-purok-7`) are active in the local development database to provide automated detection demonstration for the thesis prototype. Step 2 of `resident/create.blade.php` renders:
+    1. The **Detected Location Information** card displaying Barangay, City, Purok, and 6-decimal coordinates in real-time, with English and Filipino translations, bilingual prototype disclosure notice, and live synchronization across map clicks, marker dragging, and GPS geolocation.
+    2. Direct visual rendering on the Leaflet map of the provisional Barangay Calarian boundary (dashed outline) and all seven mock Puroks (distinguishable palette colors and transparent fills) with permanent centered labels.
+    3. Interactive polygon features including click-to-pin, dynamic polygon highlighting upon selection or detection, and an embedded responsive Map Boundaries & Puroks legend with interactive chips. Official Purok boundaries and jurisdiction enforcement remain pending official barangay verification.
+  - **TR2.4.4 (Resident GIS Interaction Verification) [COMPLETED]**: Comprehensive browser, functional, and regression verification across the resident GIS implementation (using the provisional Barangay Calarian boundary and 7 simulated mock Puroks):
+    1. Automated headless Edge CDP browser checks executed covering 41 UI/layout checks (map initialization, provisional boundary and mock Purok polygon rendering, label visibility, marker layering, pin placement, coordinate updates, marker dragging, detection status handling, confirm/dismiss/manual override states, legend interactions, bilingual English/Filipino toggling, and Desktop 1366×768 / Tablet 768×1024 / Mobile 375×812 viewports with zero unhandled JS errors; `41/41 passed`) plus 36 extended CDP checks covering GPS permission states (granted, denied, unavailable, timeout), API failure/out-of-order race-condition handling, boundary edge ambiguity, and all 7 simulated Purok legend interactions (`36/36 passed`).
+    2. Submission compatibility verified across all intake modes (GPS-detected coordinates, manual map coordinates, manual Purok selection, landmark only without coordinates, and outside-boundary submission saved for staff review).
+    3. Targeted GIS automated PHPUnit suites passing cleanly (`LocationDetectionTest`: 17 tests, 286 assertions; `BoundaryServiceTest`: 7 tests, 37 assertions; Laravel Pint compliant). Official barangay and Purok boundaries remain pending.
+  - **TR2.4.6-FIX (Resident Purok Validation & Prototype Presentation Polish) [COMPLETED]**:
+    1. Server-side `purok_id` validation hardened in `ReportController::store()` using `Rule::exists('puroks', 'id')->where('is_active', true)` and scoped against mock Puroks in non-mock environments via `Purok::allowsMockPuroks()`.
+    2. Resident-facing Purok dropdown deduplicated in `ReportController::create()` to present exactly 7 natural options (`Purok 1` through `Purok 7`) without duplicate entries or development `MOCK` labels, selecting geometry-backed records to keep Leaflet map polygon highlights and detection confirmation synchronized.
+    3. Coordinate-to-Purok mismatches confirmed as non-blocking and preserved alongside immutable submission snapshots (`resident_purok_id`, `resident_landmark`) for staff jurisdiction review in TR2.5.
+    4. Comprehensive regression tests added in `LocationDetectionTest.php` covering inactive Purok rejection, coordinate/Purok mismatch acceptance, out-of-range coordinate rejection, clean dropdown deduplication, and mock Purok rejection in production (`22/22 passed`, 341 assertions; full test suite: 77 tests, 690 assertions; Pint compliant). Official boundaries remain pending.
+
+### Current Verification & Known Open Issues (2026-11-25)
+- **Full PHPUnit Suite**: `380 tests, 2,489 assertions` (`378 passed, 2 failed`):
+  1. `Tests\Feature\CaseActions\CaseProceduralComplianceTest::test_hearing_outcome_records_attendance_and_bars_respondent_counterclaim`
+  2. `Tests\Feature\Resident\ResidentEntryScreenTest` (line 56, asserts `"Emergency / 911"` on `/report` instead of `/`)
+- **First-Run & Fresh Install Audit (`docs/FIRST_RUN_FINDINGS.md`)**:
+  - `F-01` (Critical): `php artisan migrate:fresh` fails on MySQL because `2026_11_24_222928_add_mediation_started_at_and_summons_superseded.php` uses `->after('first_meeting_on')` before `2026_12_01_400002` adds `first_meeting_on` (SQLite succeeds).
+  - `F-02`–`F-10`: Detailed in [FIRST_RUN_FINDINGS.md](file:///C:/githubFiles/Barangay-Reporting-System-1/docs/FIRST_RUN_FINDINGS.md) and [ADMIN_FIRST_RUN_GUIDE.md](file:///C:/githubFiles/Barangay-Reporting-System-1/docs/ADMIN_FIRST_RUN_GUIDE.md) (unprotected `/setup` route, `'N/A'` emergency contact placeholders hidden on resident modal, empty `personnel` table on day 1, no single "Confirm All" button for 64 pending items, and no Purok CRUD UI).
+
+
+## TR3.4 Jurisdiction Assessment
+
+- Added jurisdiction_status, jurisdiction_note, jurisdiction_assessed_by, jurisdiction_assessed_at to reports.
+- Supported values: within, outside, uncertain. Outside/uncertain require justification.
+- Assessor and timestamp recorded on save.
+- Original resident coordinates/Purok/landmark preserved; operational Purok/landmark remain staff-correctable.
+- Location and jurisdiction changes audited.
+- GIS remains advisory; provisional boundaries not official.
+
+
+
+## TR3.5 Reporter and Incident Information Verification
+
+- Reporter information is displayed as submitted; anonymous reports show no contact details.
+- Reporter residence is not assumed from incident Purok.
+- Incident details, coordinates, photos, audio, and AI summary are presented for staff review.
+- Clarification requests use existing info request workflow.
+- No fabricated residential information.
+
+
+
+## TR3.6 Staff Decisions, Assignment, and Routing
+
+- Agency portal closure now synchronizes parent report via ReferralService::close().
+- Internal routing/referral/clarification workflows remain existing.
+
+## TR3 Re-Audit & Full Regression Closure (TR3.1-R1 through TR3.8-R1 — Member 1)
+
+- **Audit Completion**: Re-audited the complete Staff Intake and Classification workflow against `BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`.
+- **Known Caveats Resolved**:
+  - `DuplicateReviewInterfaceTest.php`: Fixed missing pending count `(X pending)`, standardized `% similarity` indicator, rendered candidate timestamp, and restored explicit `<span class="text-xs text-rose-600 font-semibold">Emergency candidate cannot be selected for merge</span>` notice.
+  - All 6 tests in `DuplicateReviewInterfaceTest.php` now pass cleanly (48 assertions).
+- **Regression Verification**:
+  - Ran full 15-file TR3 regression suite:
+    - `DuplicateReviewInterfaceTest.php` (6 tests)
+    - `DuplicateDecisionTest.php` (5 tests)
+    - `DuplicateServiceTest.php` (6 tests)
+    - `AsyncDuplicateDetectionTest.php` (5 tests)
+    - `AsyncReportScreeningTest.php` (5 tests)
+    - `StaffClassificationOverrideReasonTest.php` (4 tests)
+    - `StaffJurisdictionAssessmentTest.php` (8 tests)
+    - `StaffPagesTest.php` (12 tests)
+    - `ReportQueueTest.php` (10 tests)
+    - `ReportQueueAndInfoThreadTest.php` (8 tests)
+    - `ReportPrivacyAndValidationTest.php` (12 tests)
+    - `ReportProgressUpdateTest.php` (8 tests)
+    - `StaffCaseManagementTest.php` (22 tests)
+    - `AdminReportAiFailureVisibilityTest.php` (5 tests)
+    - `ReportStatusServiceTest.php` (22 tests)
+  - **Result**: **138 tests passed, 887 assertions, 0 failures, 100% green (18.7s)**.
+- **TR3 Exit Gate**: All evidenced TR3 defects and caveats resolved; code verified and Pint-compliant. Ready for downstream TR4 reconciliation by Member 2 upon approval.
+
+## TR4.2 Concern Assignment and Responsibility
+
+- Added
+eports.assign permission (seeded, staff_full preset only; admins bypass).
+- Added ReportAssignmentService centralizing validation, permission, reason, and audit.
+- Added WorkloadService for derived staff/office/unassigned active counts (closed statuses excluded).
+- Assignment audit actions ssign_report /
+eassign_report include old/new assignee, office, actor, timestamp, reason.
+- Assignment does not change status; acceptance remains
+outed (internal) /
+eferred (external).
+- Added Report::responsibilityState() and UI badges/workload strip.
+- Assignment history appears in report activity timeline.

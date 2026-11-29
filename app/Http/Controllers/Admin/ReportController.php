@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreReportUpdateRequest;
 use App\Models\AuditLog;
 use App\Models\Category;
+use App\Models\DuplicateSuggestion;
 use App\Models\FiscalYear;
 use App\Models\Office;
 use App\Models\Purok;
@@ -22,9 +23,11 @@ use App\Services\GeminiService;
 use App\Services\PriorityService;
 use App\Services\ProofPhotoService;
 use App\Services\ReferralService;
+use App\Services\ReportAssignmentService;
 use App\Services\ReportReviewService;
 use App\Services\ReportStatusService;
 use App\Services\RoutingService;
+use App\Services\WorkloadService;
 use App\Support\ReportStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -35,6 +38,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -46,9 +50,14 @@ class ReportController extends Controller
         $validated = $this->validateQueueFilters($request);
 
         $statusFilter = $validated['status'] ?? null;
-        $emergencyOnly = ($validated['emergency'] ?? null) === '1';
+        $emergencyOnly = (string) ($validated['emergency'] ?? '') === '1';
         $currentStage = $validated['stage'] ?? 'all';
         $assignedToFilter = $validated['assigned_to'] ?? null;
+        $isMyCases = (string) ($validated['my_cases'] ?? '') === '1' || $request->routeIs('admin.reports.my-cases');
+
+        if ($isMyCases) {
+            $assignedToFilter = (string) auth()->id();
+        }
 
         if ($statusFilter === 'emergency_flagged') {
             $emergencyOnly = true;
@@ -63,7 +72,12 @@ class ReportController extends Controller
 
         $reports = $query->paginate(15)->withQueryString();
 
-        $statusCounts = Report::query()
+        $baseCountQuery = Report::query();
+        if ($isMyCases) {
+            $baseCountQuery->where('assigned_to', auth()->id());
+        }
+
+        $statusCounts = (clone $baseCountQuery)
             ->selectRaw('status, count(*) as count')
             ->groupBy('status')
             ->pluck('count', 'status');
@@ -79,11 +93,11 @@ class ReportController extends Controller
             ]);
 
         $myCasesCount = Report::query()->where('assigned_to', auth()->id())->whereNotIn('status', Report::CLOSED_STATUSES)->count();
-        $overdueCount = Report::query()->whereNotNull('due_at')->where('due_at', '<', now())->whereNotIn('status', Report::CLOSED_STATUSES)->count();
+        $overdueCount = (clone $baseCountQuery)->whereNotNull('due_at')->where('due_at', '<', now())->whereNotIn('status', Report::CLOSED_STATUSES)->count();
         $stageCounts->put('my_cases', $myCasesCount);
         $stageCounts->put('overdue', $overdueCount);
 
-        $emergencyCount = Report::query()
+        $emergencyCount = (clone $baseCountQuery)
             ->where(fn ($emergencyQuery) => $emergencyQuery
                 ->where('is_emergency', true)
                 ->orWhere('status', 'emergency_flagged'))
@@ -96,7 +110,7 @@ class ReportController extends Controller
         $puroks = Purok::orderBy('name')->get();
         $categories = Category::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']);
         $staffUsers = User::query()
-            ->whereIn('role', ['admin', 'staff', 'personnel'])
+            ->whereIn('role', ['admin', 'staff'])
             ->where('is_active', true)
             ->orderBy('name')
             ->get(['id', 'name', 'role']);
@@ -104,6 +118,8 @@ class ReportController extends Controller
         $isMyCases = $request->routeIs('admin.reports.my-cases');
         $fiscalYears = FiscalYear::orderByDesc('year')->get();
         $yearFilter = $validated['year'] ?? null;
+        $aiStatusFilter = $validated['ai_status'] ?? null;
+        $workload = app(WorkloadService::class)->summary($request->user());
 
         return view('admin.reports.index', compact(
             'reports',
@@ -122,7 +138,9 @@ class ReportController extends Controller
             'emergencyOnly',
             'isMyCases',
             'fiscalYears',
-            'yearFilter'
+            'yearFilter',
+            'aiStatusFilter',
+            'workload'
         ));
     }
 
@@ -133,11 +151,13 @@ class ReportController extends Controller
             'stage' => ['nullable', Rule::in([...array_keys(Report::STATUS_GROUPS), 'my_cases', 'overdue'])],
             'status' => ['nullable', Rule::in(['all', ...array_keys(Report::STATUSES)])],
             'emergency' => ['nullable', Rule::in(['0', '1'])],
+            'my_cases' => ['nullable', Rule::in(['0', '1'])],
             'purok_id' => ['nullable', 'integer', Rule::exists('puroks', 'id')],
             'category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')],
             'assigned_to' => ['nullable', 'string'],
             'overdue' => ['nullable', Rule::in(['0', '1'])],
             'year' => ['nullable', 'string', 'max:10'],
+            'ai_status' => ['nullable', 'string', Rule::in(['all', 'failed', 'done', 'pending', 'processing'])],
             'q' => ['nullable', 'string', 'max:255'],
             // Whitelisted sorting; unknown values silently fall back to the
             // default order inside applyQueueOrder instead of erroring.
@@ -181,7 +201,7 @@ class ReportController extends Controller
             ])
             ->with(['purok:id,name', 'category:id,name', 'assignee:id,name', 'office:id,name', 'activeReferral.office:id,name', 'aiResult', 'duplicateSuggestions']);
 
-        if ($currentStage === 'my_cases') {
+        if ((string) ($validated['my_cases'] ?? '') === '1' || $currentStage === 'my_cases') {
             $query->where('assigned_to', auth()->id())->whereNotIn('status', Report::CLOSED_STATUSES);
         } elseif ($currentStage === 'overdue') {
             $query->whereNotNull('due_at')->where('due_at', '<', now())->whereNotIn('status', Report::CLOSED_STATUSES);
@@ -199,7 +219,7 @@ class ReportController extends Controller
                 ->orWhere('status', 'emergency_flagged'));
         }
 
-        if (($validated['overdue'] ?? null) === '1') {
+        if ((string) ($validated['overdue'] ?? '') === '1') {
             $query->whereNotNull('due_at')->where('due_at', '<', now())->whereNotIn('status', Report::CLOSED_STATUSES);
         }
 
@@ -232,6 +252,10 @@ class ReportController extends Controller
 
         if (isset($validated['year']) && $validated['year'] !== 'all' && $validated['year'] !== '') {
             $query->whereHas('fiscalYear', fn ($fyQuery) => $fyQuery->where('year', (int) $validated['year']));
+        }
+
+        if (filled($validated['ai_status'] ?? null) && $validated['ai_status'] !== 'all') {
+            $query->where('ai_status', $validated['ai_status']);
         }
 
         return $query;
@@ -306,11 +330,9 @@ class ReportController extends Controller
             ]);
     }
 
-    public function myCases(Request $request): View
+    public function myCases(Request $request): RedirectResponse
     {
-        $request->merge(['assigned_to' => (string) $request->user()->id]);
-
-        return $this->index($request);
+        return redirect()->route('admin.reports.index', array_merge($request->query(), ['my_cases' => '1']), 302);
     }
 
     private function stageForStatus(string $status): ?string
@@ -341,7 +363,28 @@ class ReportController extends Controller
             'proofPhotos',
             'activeReferral.office',
             'activeReferral.updates.user',
-            'duplicateSuggestions.candidate',
+            'duplicateSuggestions' => fn ($query) => $query
+                ->where('decision', 'pending')
+                ->orderByDesc('score')
+                ->orderByDesc('id'),
+            'duplicateSuggestions.candidate' => fn ($query) => $query
+                ->select([
+                    'id',
+                    'tracking_code',
+                    'status',
+                    'is_emergency',
+                    'category_id',
+                    'resident_category_id',
+                    'purok_id',
+                    'resident_purok_id',
+                    'landmark',
+                    'description',
+                    'created_at',
+                ]),
+            'duplicateSuggestions.candidate.category:id,name',
+            'duplicateSuggestions.candidate.residentCategory:id,name',
+            'duplicateSuggestions.candidate.purok:id,name',
+            'duplicateSuggestions.candidate.residentPurok:id,name',
         ]);
 
         $manualStatuses = $report->is_emergency
@@ -389,7 +432,7 @@ class ReportController extends Controller
         }
 
         $staffUsers = User::query()
-            ->whereIn('role', ['admin', 'staff', 'personnel'])
+            ->whereIn('role', ['admin', 'staff'])
             ->where('is_active', true)
             ->orderBy('name')
             ->get(['id', 'name', 'role']);
@@ -402,9 +445,22 @@ class ReportController extends Controller
         $autoCloseDays = (int) Setting::value('auto_close_days', 5);
         $aiConfidenceThreshold = (float) Setting::value('ai_confidence_threshold', 0.8);
         $aiConfidenceLowThreshold = (float) Setting::value('ai_confidence_low_threshold', 0.6);
+        $actionableDuplicateSuggestions = $report->duplicateSuggestions
+            ->filter(function (DuplicateSuggestion $suggestion): bool {
+                $candidate = $suggestion->candidate;
+
+                return $suggestion->decision === 'pending'
+                    && $candidate !== null
+                    && $candidate->status !== 'merged';
+            })
+            ->sortByDesc('score')
+            ->values();
+
         $duplicateCandidates = Report::query()
             ->where('id', '!=', $report->id)
             ->where('status', '!=', 'merged')
+            ->where('is_emergency', false)
+            ->where('status', '!=', 'emergency_flagged')
             ->latest('created_at')
             ->limit(50)
             ->get(['id', 'tracking_code', 'description', 'created_at']);
@@ -456,6 +512,40 @@ class ReportController extends Controller
             ]);
         }
 
+        foreach (AuditLog::query()
+            ->where('model', Report::class)
+            ->where('model_id', $report->id)
+            ->whereIn('action', ['assign_report', 'reassign_report'])
+            ->with('user')
+            ->orderBy('created_at')
+            ->get() as $assignmentAudit) {
+            $newValues = $assignmentAudit->new_values ?? [];
+            $oldValues = $assignmentAudit->old_values ?? [];
+            $newAssignee = $newValues['assignee_name'] ?? null;
+            $oldAssignee = $oldValues['assignee_name'] ?? null;
+            $reason = $newValues['reason'] ?? null;
+
+            $title = $assignmentAudit->action === 'reassign_report'
+                ? 'Reassigned concern'
+                : 'Assigned concern';
+            $body = $oldAssignee !== null
+                ? "From {$oldAssignee} to ".($newAssignee ?? 'Unassigned').'.'
+                : 'To '.($newAssignee ?? 'Unassigned').'.';
+            if (filled($reason)) {
+                $body .= " Reason: {$reason}.";
+            }
+            if (array_key_exists('office_name', $newValues) && $newValues['office_name'] !== ($oldValues['office_name'] ?? null)) {
+                $body .= ' Office: '.($oldValues['office_name'] ?? '—').' → '.($newValues['office_name'] ?? '—').'.';
+            }
+
+            $activityEntries->push([
+                'at' => $assignmentAudit->created_at,
+                'title' => $title,
+                'body' => $body,
+                'user' => $assignmentAudit->user?->name,
+            ]);
+        }
+
         $activityEntries = $activityEntries->sortByDesc('at')->values();
         $photoMismatchReviewed = AuditLog::query()
             ->where('model', Report::class)
@@ -489,6 +579,7 @@ class ReportController extends Controller
             'autoCloseDays',
             'aiConfidenceThreshold',
             'aiConfidenceLowThreshold',
+            'actionableDuplicateSuggestions',
             'duplicateCandidates',
             'activityEntries',
             'photoMismatchReviewed',
@@ -598,20 +689,25 @@ class ReportController extends Controller
             'purok_id' => ['nullable', 'integer', Rule::exists('puroks', 'id')],
             'landmark' => ['nullable', 'string', 'max:255'],
             'office_id' => ['nullable', 'integer', Rule::exists('offices', 'id')->where('is_active', true)],
+            'agency_office_id' => ['nullable', 'integer', Rule::exists('offices', 'id')->where('is_active', true)],
             'authority_mode' => ['nullable', Rule::in(['within', 'beyond'])],
             'referral_letter' => ['nullable', 'string', 'max:20000'],
             'resident_message' => ['nullable', 'string', 'max:1000'],
             'follow_up_owner_id' => [
                 'nullable',
                 'integer',
-                Rule::exists('users', 'id')->where(fn ($query) => $query->whereIn('role', ['admin', 'staff', 'personnel'])),
+                Rule::exists('users', 'id')->where(fn ($query) => $query->whereIn('role', ['admin', 'staff'])),
             ],
             'assigned_to' => [
                 'nullable',
                 'integer',
-                Rule::exists('users', 'id')->where(fn ($query) => $query->whereIn('role', ['admin', 'staff', 'personnel'])),
+                Rule::exists('users', 'id')->where(fn ($query) => $query->whereIn('role', ['admin', 'staff'])),
             ],
+            'assign_reason' => ['nullable', 'string', 'max:500'],
             'review_note' => ['nullable', 'string', 'max:1000'],
+            'override_reason' => ['nullable', 'string', 'max:500'],
+            'jurisdiction_status' => ['nullable', 'string', 'in:within,outside,uncertain'],
+            'jurisdiction_note' => ['nullable', 'string', 'max:1000'],
         ], [
             'category_id.required' => 'Select a category before saving the review.',
             'category_id.in' => 'The selected category is no longer available. Choose an active category.',
@@ -619,6 +715,7 @@ class ReportController extends Controller
             'staff_description.required' => 'Enter a reviewed description before saving.',
             'staff_description.max' => 'The reviewed description cannot exceed 2,000 characters.',
             'review_note.max' => 'The confirmation note cannot exceed 1,000 characters.',
+            'override_reason.max' => 'The override reason cannot exceed 500 characters.',
         ]);
 
         $reviewer = $request->user();
@@ -628,6 +725,9 @@ class ReportController extends Controller
         $officeId = $request->has('office_id')
             ? ($validated['office_id'] ?? null)
             : $report->office_id;
+        if ($officeId === null && ($intent === 'referral' || ($validated['authority_mode'] ?? null) === 'beyond') && ! empty($validated['agency_office_id'])) {
+            $officeId = (int) $validated['agency_office_id'];
+        }
         $assignedTo = $request->has('assigned_to')
             ? ($validated['assigned_to'] ?? null)
             : $report->assigned_to;
@@ -657,7 +757,11 @@ class ReportController extends Controller
                 'landmark' => $validated['landmark'] ?? null,
                 'office_id' => $officeId === null ? null : (int) $officeId,
                 'assigned_to' => $assignedTo === null ? null : (int) $assignedTo,
+                'assign_reason' => $validated['assign_reason'] ?? null,
                 'review_note' => $reviewNote,
+                'override_reason' => $validated['override_reason'] ?? null,
+                'jurisdiction_status' => $validated['jurisdiction_status'] ?? null,
+                'jurisdiction_note' => $validated['jurisdiction_note'] ?? null,
                 'authority_mode' => $validated['authority_mode'] ?? null,
                 'referral_letter' => $validated['referral_letter'] ?? null,
                 'resident_message' => $validated['resident_message'] ?? null,
@@ -829,7 +933,7 @@ class ReportController extends Controller
     public function unmerge(Request $request, Report $report, ReportStatusService $statusService): RedirectResponse
     {
         $reviewer = $request->user();
-        abort_unless($reviewer instanceof User && in_array($reviewer->role, ['admin', 'staff', 'personnel'], true), 403);
+        abort_unless($reviewer instanceof User && in_array($reviewer->role, ['admin', 'staff'], true), 403);
         abort_unless($report->status === ReportStatus::MERGED, 422, 'Only merged reports can be unmerged.');
 
         $validated = $request->validate([
@@ -874,6 +978,65 @@ class ReportController extends Controller
         return back()->with('success', 'Report unmerged and returned to review.');
     }
 
+    public function dismissDuplicate(
+        Request $request,
+        Report $report,
+        DuplicateSuggestion $suggestion
+    ): RedirectResponse {
+        $reviewer = $request->user();
+        abort_unless($reviewer instanceof User && in_array($reviewer->role, ['admin', 'staff'], true), 403);
+        abort_if($suggestion->report_id !== $report->id, 404);
+
+        $validated = $request->validate([
+            'note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $wasUpdated = DB::transaction(function () use ($report, $suggestion, $reviewer, $validated): bool {
+            $lockedSuggestion = DuplicateSuggestion::query()
+                ->whereKey($suggestion->id)
+                ->where('report_id', $report->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedSuggestion->decision !== 'pending') {
+                return false;
+            }
+
+            $lockedSuggestion->decision = 'dismissed';
+            $lockedSuggestion->decided_by = $reviewer->id;
+            $lockedSuggestion->save();
+
+            AuditLog::query()->create([
+                'user_id' => $reviewer->id,
+                'action' => 'dismiss_duplicate_suggestion',
+                'model' => Report::class,
+                'model_id' => $report->id,
+                'old_values' => [
+                    'suggestion_id' => $lockedSuggestion->id,
+                    'candidate_id' => $lockedSuggestion->candidate_id,
+                    'decision' => 'pending',
+                ],
+                'new_values' => array_filter([
+                    'suggestion_id' => $lockedSuggestion->id,
+                    'candidate_id' => $lockedSuggestion->candidate_id,
+                    'decision' => 'dismissed',
+                    'decided_by' => $reviewer->id,
+                    'note' => $validated['note'] ?? null,
+                ], static fn (mixed $value): bool => $value !== null && $value !== ''),
+            ]);
+
+            return true;
+        });
+
+        if (! $wasUpdated) {
+            return back()->withErrors([
+                'duplicate' => 'This duplicate suggestion has already been resolved.',
+            ]);
+        }
+
+        return back()->with('success', 'Duplicate suggestion dismissed.');
+    }
+
     public function retryAiAnalysis(
         Report $report,
         GeminiService $geminiService
@@ -896,12 +1059,22 @@ class ReportController extends Controller
             : 'AI remains unavailable. You can continue manual review.');
     }
 
+    public function cancelAiAnalysis(Report $report): RedirectResponse
+    {
+        if (in_array($report->ai_status, ['pending', 'processing'], true)) {
+            $report->forceFill(['ai_status' => 'failed'])->save();
+        }
+
+        return back()->with('success', 'AI analysis stopped. You can continue manual review.');
+    }
+
     public function updateStatus(
         Request $request,
         Report $report,
         RoutingService $routingService,
         PriorityService $priorityService,
-        ReportStatusService $statusService
+        ReportStatusService $statusService,
+        ReportAssignmentService $assignmentService
     ): RedirectResponse {
         $allowedStatuses = $report->is_emergency
             ? ['under_review', 'no_action', 'in_progress']
@@ -923,71 +1096,98 @@ class ReportController extends Controller
                 'nullable',
                 Rule::in(ReportStatus::noActionReasons()),
             ],
-            'office_id' => ['nullable', 'exists:offices,id'],
+            'office_id' => ['nullable', 'integer', Rule::exists('offices', 'id')->where('is_active', true)],
         ], [
             'note.required' => 'A note is required for this status change.',
             'no_action_reason.required' => 'A reason code is required when taking no action.',
         ]);
 
-        DB::transaction(function () use ($report, $validated, $request, $routingService, $priorityService, $statusService) {
-            $toStatus = $validated['status'];
-            $note = $validated['note'] ?? null;
-            $officeId = $validated['office_id'] ?? null;
+        try {
+            DB::transaction(function () use ($report, $validated, $request, $routingService, $priorityService, $statusService, $assignmentService) {
+                $toStatus = $validated['status'];
+                $note = $validated['note'] ?? null;
+                $officeId = $validated['office_id'] ?? null;
 
-            if ($report->is_emergency && $toStatus === 'in_progress') {
-                AuditLog::query()->create([
-                    'user_id' => $request->user()->id,
-                    'action' => 'emergency_handled_internally',
-                    'model' => Report::class,
-                    'model_id' => $report->id,
-                    'old_values' => ['status' => $report->status, 'is_emergency' => true],
-                    'new_values' => ['status' => 'in_progress', 'note' => $note],
-                ]);
-            }
-
-            if ($report->is_emergency) {
-                $report->office_id = null;
-                $report->priority_score = 0;
-            } else {
-                if ($officeId) {
-                    $report->office_id = $officeId;
-                } elseif ($report->category) {
-                    $recommendedOffice = $routingService->recommendedOffice($report->category);
-                    $report->office_id = $recommendedOffice?->id ?? $report->office_id;
+                if ($officeId !== null) {
+                    $assignmentService->assertOfficeEligible((int) $officeId);
                 }
 
-                $report->priority_score = $priorityService->calculate($report);
-            }
+                if ($toStatus === ReportStatus::AWAITING_CONFIRMATION && ! $report->proofPhotos()->exists()) {
+                    throw new \InvalidArgumentException('At least one proof photo is required before awaiting confirmation.');
+                }
 
-            $report->save();
+                if ($report->is_emergency && $toStatus === 'in_progress') {
+                    AuditLog::query()->create([
+                        'user_id' => $request->user()->id,
+                        'action' => 'emergency_handled_internally',
+                        'model' => Report::class,
+                        'model_id' => $report->id,
+                        'old_values' => ['status' => $report->status, 'is_emergency' => true],
+                        'new_values' => ['status' => 'in_progress', 'note' => $note],
+                    ]);
+                }
 
-            $office = Office::find($report->office_id);
-            if (! $report->is_emergency && $toStatus === 'routed' && $report->category && $office && $office->is_external) {
-                $routingService->createReferral($report, $office, $request->user());
-            }
+                if ($report->is_emergency) {
+                    $report->office_id = null;
+                    $report->priority_score = 0;
+                } else {
+                    if ($officeId) {
+                        $report->office_id = $officeId;
+                    } elseif ($report->category) {
+                        $recommendedOffice = $routingService->recommendedOffice($report->category);
+                        $report->office_id = $recommendedOffice?->id ?? $report->office_id;
+                    }
 
-            $extra = [];
-            if ($toStatus === ReportStatus::NO_ACTION) {
-                $extra['no_action_reason'] = $validated['no_action_reason'] ?? null;
-            }
+                    $report->priority_score = $priorityService->calculate($report);
+                }
 
-            $statusService->transition($report, $toStatus, $note, $request->user(), $extra);
-        });
+                $report->save();
+
+                $office = Office::find($report->office_id);
+                if (! $report->is_emergency && $toStatus === 'routed' && $report->category && $office && $office->is_external) {
+                    $routingService->createReferral($report, $office, $request->user());
+                }
+
+                $extra = [];
+                if ($toStatus === ReportStatus::NO_ACTION) {
+                    $extra['no_action_reason'] = $validated['no_action_reason'] ?? null;
+                }
+
+                $statusService->transition($report, $toStatus, $note, $request->user(), $extra);
+            });
+        } catch (\InvalidArgumentException $exception) {
+            return back()->withErrors(['status' => $exception->getMessage()])->withInput();
+        }
 
         return back()->with('success', 'Report status updated successfully.');
     }
 
-    public function assign(Request $request, Report $report): RedirectResponse
-    {
+    public function assign(
+        Request $request,
+        Report $report,
+        ReportAssignmentService $assignmentService
+    ): RedirectResponse {
         $validated = $request->validate([
             'assigned_to' => [
                 'nullable',
-                Rule::exists('users', 'id')->where(fn ($q) => $q->whereIn('role', ['admin', 'staff', 'personnel'])),
+                Rule::exists('users', 'id')->where(fn ($q) => $q->whereIn('role', ['admin', 'staff'])),
             ],
+            'assign_reason' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $report->assigned_to = $validated['assigned_to'] ? (int) $validated['assigned_to'] : null;
-        $report->save();
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+
+        try {
+            $assignmentService->update(
+                $report,
+                $actor,
+                ['assigned_to' => $validated['assigned_to'] ?? null],
+                $validated['assign_reason'] ?? null
+            );
+        } catch (\InvalidArgumentException $exception) {
+            return back()->withErrors(['assigned_to' => $exception->getMessage()])->withInput();
+        }
 
         $assigneeName = $report->fresh()->assignee?->name ?? 'Unassigned';
 
@@ -1171,32 +1371,71 @@ class ReportController extends Controller
         $reviewer = $request->user();
         abort_unless($reviewer instanceof User, 403);
 
-        $photoPath = null;
-        if ($request->hasFile('photo')) {
-            $photoPath = $request->file('photo')->store('resolution_proofs', 'local');
+        $files = array_values($validated['proof_photos'] ?? []);
+        if ($files === [] && ! $report->proofPhotos()->exists()) {
+            throw ValidationException::withMessages([
+                'proof_photos' => 'Upload at least one proof photo before proposing resolution.',
+            ]);
         }
 
-        $proof = DB::transaction(function () use ($report, $validated, $reviewer, $photoPath, $proofPhotoService): ResolutionProof {
-            $proof = $report->resolutionProofs()->create([
-                'user_id' => $reviewer->id,
-                'note' => $validated['note'],
-                'photo_path' => $photoPath,
-            ]);
+        $storedPhotoPath = null;
+        $storedProofPaths = [];
 
-            $files = array_values($validated['proof_photos'] ?? []);
-            if ($files !== []) {
-                $proofPhotoService->storeMany($report, $files, $reviewer);
+        try {
+            if ($request->hasFile('photo')) {
+                $storedPhotoPath = $request->file('photo')->store('resolution_proofs', 'local');
             }
 
-            return $proof;
-        });
+            $proof = DB::transaction(function () use (
+                $report,
+                $validated,
+                $reviewer,
+                $storedPhotoPath,
+                $proofPhotoService,
+                $statusService,
+                $files,
+                &$storedProofPaths
+            ): ResolutionProof {
+                $proof = $report->resolutionProofs()->create([
+                    'user_id' => $reviewer->id,
+                    'note' => $validated['note'],
+                    'photo_path' => $storedPhotoPath,
+                ]);
 
-        $statusService->transition(
-            $report,
-            ReportStatus::AWAITING_CONFIRMATION,
-            'Resolution proposed with proof: '.str($validated['note'])->limit(120),
-            $reviewer
-        );
+                if ($files !== []) {
+                    $result = $proofPhotoService->storeMany($report, $files, $reviewer);
+                    $storedProofPaths = $result['paths'];
+                }
+
+                if (! $report->proofPhotos()->exists()) {
+                    throw ValidationException::withMessages([
+                        'proof_photos' => 'Upload at least one valid proof photo before proposing resolution.',
+                    ]);
+                }
+
+                $statusService->transition(
+                    $report,
+                    ReportStatus::AWAITING_CONFIRMATION,
+                    'Resolution proposed with proof: '.str($validated['note'])->limit(120),
+                    $reviewer
+                );
+
+                return $proof;
+            });
+        } catch (Throwable $exception) {
+            if ($storedPhotoPath !== null) {
+                Storage::disk('local')->delete($storedPhotoPath);
+            }
+            foreach ($storedProofPaths as $path) {
+                Storage::disk('public')->delete($path);
+            }
+
+            if ($exception instanceof \InvalidArgumentException) {
+                return back()->withErrors(['status' => $exception->getMessage()])->withInput();
+            }
+
+            throw $exception;
+        }
 
         event(new ResolutionProposed($report, $proof));
 
@@ -1208,16 +1447,45 @@ class ReportController extends Controller
         Report $report,
         ReportStatusService $statusService
     ): RedirectResponse {
+        $user = $request->user();
+        abort_unless($user instanceof User && $user->role === 'admin', 403, 'Manual closure is restricted to administrators.');
+
+        abort_unless($report->status === ReportStatus::AWAITING_CONFIRMATION, 422, 'Only reports awaiting confirmation can be manually closed.');
+
+        if (! $report->proofPhotos()->exists()) {
+            throw ValidationException::withMessages([
+                'justification' => 'At least one proof photo is required before manual closure.',
+            ]);
+        }
+
         $validated = $request->validate([
-            'note' => ['nullable', 'string', 'max:500'],
+            'justification' => ['required', 'string', 'min:10', 'max:1000'],
+        ], [
+            'justification.required' => 'A justification is required to manually close this report.',
+            'justification.min' => 'The justification must be at least 10 characters.',
+            'justification.max' => 'The justification cannot exceed 1000 characters.',
         ]);
 
-        $statusService->transition(
-            $report,
-            ReportStatus::RESOLVED,
-            $validated['note'] ?: 'Case closed manually by staff after confirmation period.',
-            $request->user()
-        );
+        $previousStatus = $report->status;
+        $justification = $validated['justification'];
+
+        DB::transaction(function () use ($report, $previousStatus, $justification, $user, $statusService): void {
+            $statusService->transition(
+                $report,
+                ReportStatus::RESOLVED,
+                $justification,
+                $user
+            );
+
+            AuditLog::query()->create([
+                'user_id' => $user->id,
+                'action' => 'manual_close_report',
+                'model' => Report::class,
+                'model_id' => $report->id,
+                'old_values' => ['status' => $previousStatus],
+                'new_values' => ['status' => ReportStatus::RESOLVED, 'justification' => $justification],
+            ]);
+        });
 
         return back()->with('success', 'Case marked as resolved.');
     }
@@ -1287,7 +1555,7 @@ class ReportController extends Controller
         ReportStatusService $statusService
     ): RedirectResponse {
         $user = $request->user();
-        abort_unless($user && in_array($user->role, ['admin', 'staff', 'personnel'], true), 403);
+        abort_unless($user && in_array($user->role, ['admin', 'staff'], true), 403);
 
         $allowedReopen = [ReportStatus::RESOLVED, ReportStatus::NO_ACTION];
         abort_unless(in_array($report->status, $allowedReopen, true), 422);
@@ -1342,7 +1610,7 @@ class ReportController extends Controller
         $confirmed = 0;
 
         foreach ($validated['report_ids'] as $id) {
-            $report = Report::query()->with(['category', 'aiResult', 'duplicateSuggestions'])->find($id);
+            $report = Report::query()->with(['category', 'aiResult', 'duplicateSuggestions', 'audio'])->find($id);
             if (! $report) {
                 continue;
             }
@@ -1351,6 +1619,7 @@ class ReportController extends Controller
                 && (float) $ai->confidence >= $threshold
                 && $report->category_id && $report->urgency
                 && $report->getRecommendedOffice() && ! $report->is_emergency
+                && ! $report->hasUnverifiedAudio()
                 && $report->duplicateSuggestions->where('decision', 'pending')->isEmpty();
             if (! $ready) {
                 continue;
@@ -1380,7 +1649,8 @@ class ReportController extends Controller
         Request $request,
         RoutingService $routingService,
         PriorityService $priorityService,
-        ReportStatusService $statusService
+        ReportStatusService $statusService,
+        ReportAssignmentService $assignmentService
     ): RedirectResponse {
         $validated = $request->validate([
             'action' => ['required', Rule::in(['assign_me', 'status'])],
@@ -1388,26 +1658,47 @@ class ReportController extends Controller
             'report_ids.*' => ['integer', 'exists:reports,id'],
             'status' => ['nullable', Rule::in(Report::MANUAL_STATUSES)],
             'note' => ['nullable', 'string', 'max:500'],
+            'assign_reason' => ['nullable', 'string', 'max:500'],
         ]);
 
         $user = $request->user();
         abort_unless($user instanceof User, 403);
+
+        if ($validated['action'] === 'assign_me') {
+            $assignmentService->authorize($user);
+            $needsReason = Report::query()
+                ->whereIn('id', $validated['report_ids'])
+                ->whereNotNull('assigned_to')
+                ->where('assigned_to', '!=', $user->id)
+                ->exists();
+            if ($needsReason && blank($validated['assign_reason'] ?? null)) {
+                return back()->withErrors(['assign_reason' => 'Provide a reason for reassigning reports that already have an assignee.'])->withInput();
+            }
+        }
 
         if ($validated['action'] === 'status' && ($validated['status'] ?? null) === null) {
             return back()->withErrors(['status' => 'Choose a status for the selected reports.']);
         }
 
         $note = $validated['note'] ?? null;
+        $reason = $validated['assign_reason'] ?? null;
         $changed = 0;
         $skipped = 0;
 
         foreach (Report::query()->whereIn('id', $validated['report_ids'])->get() as $report) {
             try {
                 if ($validated['action'] === 'assign_me') {
-                    $report->assigned_to = $user->id;
-                    $report->save();
+                    $didChange = $assignmentService->update($report, $user, ['assigned_to' => $user->id], $reason);
+                    if ($didChange || $report->fresh()->assigned_to === $user->id) {
+                        $changed++;
+                    }
                 } else {
                     $toStatus = $validated['status'];
+
+                    if ($toStatus === ReportStatus::AWAITING_CONFIRMATION && ! $report->proofPhotos()->exists()) {
+                        throw new \InvalidArgumentException('At least one proof photo is required before awaiting confirmation.');
+                    }
+
                     $report->office_id = $report->office_id
                         ?? ($report->category ? $routingService->recommendedOffice($report->category)?->id : null);
                     $report->priority_score = $priorityService->calculate($report);
@@ -1425,7 +1716,9 @@ class ReportController extends Controller
 
                     $statusService->transition($report, $toStatus, $note, $user, $extra);
                 }
-                $changed++;
+                if ($validated['action'] === 'status') {
+                    $changed++;
+                }
             } catch (\InvalidArgumentException) {
                 $skipped++;
             }
@@ -1559,29 +1852,56 @@ class ReportController extends Controller
         $reviewer = $request->user();
         abort_unless($reviewer instanceof User, 403);
 
+        if ($report->hasUnverifiedAudio()) {
+            return back()->with('error', 'Voice report needs verification. Listen to the recording and confirm or enter what was said before routing.');
+        }
+
         if (! $report->category_id || ! $report->urgency) {
             return back()->withErrors(['category_id' => 'Category and urgency are required before routing.'])->withInput();
         }
 
         $validated = $request->validate([
-            'office_id' => ['nullable', 'exists:offices,id'],
-            'assigned_to' => ['nullable', Rule::exists('users', 'id')->where(fn ($q) => $q->whereIn('role', ['admin', 'staff', 'personnel']))],
+            'office_id' => ['nullable', 'integer', Rule::exists('offices', 'id')->where('is_active', true)],
+            'assigned_to' => ['nullable', 'integer', Rule::exists('users', 'id')->where(fn ($q) => $q->whereIn('role', ['admin', 'staff']))],
+            'assign_reason' => ['nullable', 'string', 'max:500'],
             'review_note' => ['nullable', 'string', 'max:1000'],
         ]);
 
         $recommended = $report->category ? app(RoutingService::class)->recommendedOffice($report->category) : null;
         $oldOfficeId = $report->office_id;
+        $oldAssignedTo = $report->assigned_to;
 
-        $report->office_id = $validated['office_id'] ?: ($recommended?->id ?? $report->office_id);
-        $report->assigned_to = array_key_exists('assigned_to', $validated) && $validated['assigned_to'] !== null
+        $newOfficeId = $validated['office_id'] ?: ($recommended?->id ?? $report->office_id);
+        $newAssignedTo = array_key_exists('assigned_to', $validated) && $validated['assigned_to'] !== null
             ? (int) $validated['assigned_to']
             : $report->assigned_to;
-        if ($report->assigned_to === null && $recommended) {
-            // default assignee: current user fallback
-            $report->assigned_to = $reviewer->id;
+
+        $canAssign = $reviewer->hasPermission(ReportAssignmentService::PERMISSION);
+        if ($newAssignedTo === null && $recommended !== null && $canAssign) {
+            $newAssignedTo = $reviewer->id;
         }
+
         $report->review_note = $validated['review_note'] ?? $report->review_note;
-        $report->save();
+
+        if ($newOfficeId !== $oldOfficeId || $newAssignedTo !== $oldAssignedTo) {
+            try {
+                $assignmentService = app(ReportAssignmentService::class);
+                $assignmentService->update(
+                    $report,
+                    $reviewer,
+                    ['office_id' => $newOfficeId, 'assigned_to' => $newAssignedTo],
+                    $validated['assign_reason'] ?? null,
+                    null,
+                    true
+                );
+            } catch (\InvalidArgumentException $exception) {
+                return back()->withErrors(['assign' => $exception->getMessage()])->withInput();
+            }
+        } else {
+            $report->office_id = $newOfficeId;
+            $report->assigned_to = $newAssignedTo;
+            $report->save();
+        }
 
         if ($oldOfficeId !== $report->office_id) {
             AuditLog::query()->create([
@@ -1595,7 +1915,7 @@ class ReportController extends Controller
         }
 
         try {
-            $statusService->transition($report, 'routed', $validated['review_note'] ?: 'Confirmed and routed by staff.', $reviewer);
+            $statusService->transition($report, 'routed', ($validated['review_note'] ?? null) ?: 'Confirmed and routed by staff.', $reviewer);
         } catch (Throwable $e) {
             return back()->with('error', $e->getMessage());
         }

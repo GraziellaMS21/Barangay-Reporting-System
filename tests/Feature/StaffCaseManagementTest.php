@@ -7,8 +7,10 @@ use App\Events\ReportStatusChanged;
 use App\Events\ResolutionProposed;
 use App\Models\Category;
 use App\Models\Office;
+use App\Models\Permission;
 use App\Models\Purok;
 use App\Models\Report;
+use App\Models\ReportProofPhoto;
 use App\Models\User;
 use App\Services\ReportStatusService;
 use App\Support\ReportStatus;
@@ -35,6 +37,11 @@ class StaffCaseManagementTest extends TestCase
         parent::setUp();
 
         $this->staff = User::factory()->staff()->create(['name' => 'Officer Staff']);
+        $this->staff->permissions()->sync([
+            Permission::firstOrCreate(['slug' => 'reports.view'], ['label' => 'View Resident Reports Queue', 'group' => 'reports'])->id,
+            Permission::firstOrCreate(['slug' => 'reports.assign'], ['label' => 'Assign & Reassign Concerns', 'group' => 'reports'])->id,
+            Permission::firstOrCreate(['slug' => 'referrals.manage'], ['label' => 'Manage External Referrals', 'group' => 'referrals'])->id,
+        ]);
         $this->admin = User::factory()->admin()->create(['name' => 'Chief Admin']);
         $this->purok = Purok::factory()->create(['name' => 'Purok 1']);
         $this->category = Category::create([
@@ -100,10 +107,16 @@ class StaffCaseManagementTest extends TestCase
 
         $this->actingAs($this->staff)
             ->get(route('admin.reports.my-cases'))
-            ->assertOk()
-            ->assertSee('My assigned cases')
+            ->assertRedirect(route('admin.reports.index', ['my_cases' => 1]));
+
+        $response = $this->actingAs($this->staff)
+            ->get(route('admin.reports.index', ['my_cases' => 1]));
+
+        $response->assertOk()
             ->assertSee($myReport->tracking_code)
-            ->assertDontSee($otherReport->tracking_code);
+            ->assertDontSee($otherReport->tracking_code)
+            ->assertSee('My cases')
+            ->assertSee('aria-pressed="true"', false);
     }
 
     public function test_queue_displays_overdue_and_reopened_badges(): void
@@ -202,7 +215,7 @@ class StaffCaseManagementTest extends TestCase
     public function test_staff_can_propose_resolution_with_proof(): void
     {
         Event::fake([ResolutionProposed::class, ReportStatusChanged::class]);
-        Storage::fake('local');
+        Storage::fake('public');
 
         $report = Report::factory()->create([
             'status' => ReportStatus::IN_PROGRESS,
@@ -213,7 +226,7 @@ class StaffCaseManagementTest extends TestCase
         $this->actingAs($this->staff)
             ->post(route('admin.reports.resolve', $report), [
                 'note' => 'Fixed streetlight fixture and replaced bulb.',
-                'photo' => $file,
+                'proof_photos' => [$file],
             ])
             ->assertRedirect()
             ->assertSessionHas('success');
@@ -233,15 +246,29 @@ class StaffCaseManagementTest extends TestCase
         Event::assertDispatched(ReportStatusChanged::class);
     }
 
-    public function test_staff_can_close_case_manually(): void
+    public function test_admin_can_close_case_manually_and_staff_is_forbidden(): void
     {
         $report = Report::factory()->create([
             'status' => ReportStatus::AWAITING_CONFIRMATION,
         ]);
+        ReportProofPhoto::create([
+            'report_id' => $report->id,
+            'path' => 'proof_photos/test.jpg',
+            'uploaded_by' => $this->staff->id,
+        ]);
 
+        // Staff is forbidden (403)
         $this->actingAs($this->staff)
             ->post(route('admin.reports.close', $report), [
-                'note' => 'Closed after auto-close period expired.',
+                'justification' => 'Attempted manual close by staff.',
+            ])
+            ->assertForbidden();
+
+        // Admin can close with valid justification (min 10 chars)
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)
+            ->post(route('admin.reports.close', $report), [
+                'justification' => 'Closed after auto-close period expired.',
             ])
             ->assertRedirect()
             ->assertSessionHas('success');

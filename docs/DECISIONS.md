@@ -65,7 +65,7 @@
 - **Consequences**: Legacy root files (`project.md`, `phases.md`, `DECISIONS.md`) are replaced with pointers to `docs/`.
 
 ### Decision 48: Voice Call Reporting Deferred
-- **Status**: Accepted
+- **Status**: Accepted (Partially Superseded)
 - **Date**: 2026-11-19
 - **Context**: Early academic project drafts referenced voice call reporting, softphone integration, call recording, and speech-to-text.
 - **Options**:
@@ -74,6 +74,9 @@
 - **Decision**: Formally defer UR-04, FR-22, proposal feature 18 ("Report by Phone"), softphone integration, audio retention, speech-to-text, and SMS broadcasting.
 - **Rationale**: The pilot deployment for Barangay Calarian focuses strictly on mobile web reporting, Leaflet geo-tagging, and Gemini text/photo triage.
 - **Consequences**: AI agents will not generate or scaffold voice/SMS features until explicitly re-opened.
+
+> [!NOTE]
+> Partially superseded by Decision 77 on 2026-11-24 for the voice reporting prototype (record-and-transcribe without telephony). Real telephony, softphone integration, live call recording, SMS gateway broadcasting, and dialect-specific speech models remain deferred.
 
 ### Decision 49: Elimination of `on_hold` Status in Favor of Progress Notes
 - **Status**: Accepted
@@ -275,3 +278,199 @@
 - **Date**: 2026-11-22
 - **Context**: Finding old records and preventing data loss were identified by the Secretary as paramount operational priorities (Q2, Q34).
 - **Decision**: Elevate automated daily backups (`app:backup`) and multi-year global search (`admin.search`) to guaranteed core deliverables in WS1.
+
+---
+
+## Users, Roles, Positions & Seeders Rework Decisions (2026-11-24)
+
+### Decision 73: Canonical User Roles Restricted to Admin, Staff, and Agency Only
+- **Status**: Accepted
+- **Date**: 2026-11-24
+- **Context**: Previously, `role` was ambiguously used for access tiers, positions, and permissions. The legacy seeders created users with `role = 'personnel'`, which was not an access tier defined in `docs/PROJECT.md`.
+- **Decision**: Restrict `users.role` strictly to `admin`, `staff`, and `agency` using `App\Support\UserRole`. Deprecate `personnel` as a role and treat it purely as an assignable directory model (`Personnel`).
+- **Rationale**: Eliminates privilege escalation ambiguities, simplifies role middleware (`role:admin`, `role:staff`, `role:agency`), and aligns code with the project specification.
+- **Consequences**: Data migration `2026_12_02_000001_migrate_personnel_role_to_staff` converts legacy personnel users to staff with `reports_center.view`.
+
+### Decision 74: Single Source of Truth for User Position and Agency Office
+- **Status**: Accepted
+- **Date**: 2026-11-24
+- **Context**: Linking positions directly to `users` via a redundant `users.position_id` column would introduce dual-source-of-truth discrepancies with the existing `personnel` table (`personnel.user_id` and `personnel.position_id`).
+- **Decision**: Implement `User::position()` as a `HasOneThrough` relationship through `Personnel`. Enforce `users.office_id` strictly for `agency` users (linking to an external office with `is_external = true`), keeping it `null` for `admin` and `staff`.
+- **Rationale**: Preserves architectural purity and ensures that user access permissions remain governed strictly by role + preset, independent of position title.
+- **Consequences**: Barangay positions do not grant permissions by themselves. Access is determined by role + permission preset (`staff_full`, `case_encoder`, `case_reviewer`, `reports_analyst`).
+
+### Decision 75: Production Reference Data Isolated from Demo Dataset
+- **Status**: Accepted
+- **Date**: 2026-11-24
+- **Context**: Running `DatabaseSeeder` previously executed demo seeders, creating dummy users and mock reports in environments intended for clean setup. Redundant seeders (`AdminSeeder`, `EngineSeeder`, `UserSeeder`, `StaffSeeder`, `ResidentSeeder`) clobbered admin modifications.
+- **Decision**: Streamline `DatabaseSeeder` to execute strictly `RequiredDataSeeder` (idempotent reference data: Puroks 1–7, Categories, Offices, Routing Rules, Emergency Contacts, Response Templates, Settings placeholders, Priority Weights, Case Types, Escalation Destinations). Move all demo activity, demo accounts, and case sequences into `DemoDataSeeder` and `DemoReportSeeder`. Use `firstOrCreate` across reference seeders to prevent overwriting admin edits.
+- **Rationale**: Guarantees that `php artisan app:empty` and production database seeds result in exactly 0 users, 0 reports, and 0 cases, while `php artisan app:demo` seeds a fully hydrated demo environment.
+
+### Decision 76: Removal of Deprecated Root `SKILL.md`
+- **Status**: Accepted
+- **Date**: 2026-11-24
+- **Context**: The root `SKILL.md` was deprecated in Decision 54 as an obsolete stub pointing to `AGENTS.md`. During the documentation cleanup, maintaining an empty/stub skill file at root introduced clutter and potential confusion with genuine project skills (such as `.agents/skills/ui-ux-pro-max`).
+- **Decision**: Remove the root `SKILL.md` completely.
+- **Rationale**: `AGENTS.md` is the sole, authoritative execution manual for AI coding agents in this repository. Removing the redundant stub eliminates ambiguity.
+- **Consequences**: Agents operating in the repository reference `AGENTS.md` and the canonical files in `docs/`.
+
+---
+
+## Voice Reporting Prototype Decisions (2026-11-24)
+
+### Decision 77: Voice Reporting Prototype Reopens Decision 48 (Record-and-Transcribe Only)
+- **Status**: Accepted (Planned Prototype)
+- **Date**: 2026-11-24
+- **Context**: Resident accessibility is limited if typing is the only intake method, and desk officers manually taking phone calls at the barangay hotline lack a structured voice-intake tool. Decision 48 previously deferred all voice and telephony features.
+- **Options**:
+  1. *Keep everything deferred*: Continue with mobile web text-only intake; leave phone calls unrecorded.
+  2. *UI-only mock*: Add visual recording controls with no transcription or backend audio pipeline.
+  3. *Working prototype with record-then-transcribe (chosen)*: Add an optional "Record instead of typing" recorder (with audio file upload fallback) in the resident form and a "Record phone report" desk officer form. Save audio on the private disk, transcribe via Gemini audio input, insert text into the description field for review before submission, and run existing text analysis on submit.
+  4. *Real telephony / softphone (rejected)*: Integrate SIP/Twilio telephony and live hotline softphones (rejected due to infrastructure costs, complexity, and network dependency).
+  5. *Live streaming transcription (rejected)*: Real-time audio streaming transcription during speech (rejected due to dialect accuracy risks, privacy constraints, and network instability).
+- **Decision**: Adopt Option 3: implement a voice reporting prototype restricted strictly to asynchronous record-and-transcribe without telephony. Reopen Decision 48 solely for this scope.
+- **Rationale**: Provides immediate spoken-language accessibility for residents and staff while keeping infrastructure zero-cost and lightweight. Telephony and SMS remain deferred.
+- **Consequences**: AI agents may build ONLY the prototype scope (resident audio record/upload, desk officer phone intake, Gemini transcription, private disk storage, audio retention purge, mock mode). Real telephony, softphone integration, live phone call recording, SMS gateway broadcasting, dialect-specific speech models, and real-time streaming transcription remain strictly deferred.
+
+### Decision 78: Uncertain or Failed Audio Goes to Staff Verification
+- **Status**: Accepted (Planned Prototype)
+- **Date**: 2026-11-24
+- **Context**: Spoken language in Barangay Calarian includes English, Filipino, Bisaya, and Chavacano. Code-switching, acoustic noise, phone artifacts, and regional place names create transcription uncertainty. Without a strict protocol, the system risks hallucinating incorrect incident details or blocking citizens.
+- **Options**:
+  1. *Reject uncertain recordings*: Require the user to re-record until confidence is high (rejected: frustrates residents and blocks reporting).
+  2. *Best-effort auto-fill*: Insert low-confidence AI guesses into the report description (rejected: violates "the AI suggests, the officials decide" and risks acting on hallucinations).
+  3. *Staff verification gate with unverified draft (chosen)*: When `transcript_status` is `needs_verification` or `failed`, never insert guessed text as the report description; accept the report into `submitted` with a system placeholder, flag it for staff review, and block "Confirm and route" until an authorized staff member listens to the audio and confirms or enters what was said.
+- **Decision**: Adopt Option 3. Mandate the core rule: **If the audio is uncertain or the AI cannot understand it, nothing is guessed and the decision goes to staff.**
+- **Rationale**: Preserves the human-in-the-loop review mandate. Extends the existing review gate without creating new statuses, complex sub-states, or automatic routing.
+- **Consequences**: Unverified voice reports are never auto-routed or priority-downgraded. Category and urgency remain human decisions in the 3-way triage. The resident's original description is preserved, and staff corrections are recorded separately with audit timestamps.
+
+### Decision 79: Voice Reports: AI Extracts Form Fields, Including Spoken Caller Contact, from Audio
+- **Status**: Accepted
+- **Date**: 2026-11-24
+- **Context**: Initially, voice reporting was implemented as a form filled manually plus an optional audio recording that only transcribed into the description box. Both residents and hotline desk officers benefit from a "record first, AI fills the form" paradigm where speaking naturally extracts incident details into the form while preserving user review and verification.
+- **Options**:
+  1. *Keep voice as description-only transcription*: Maintain the recorder below manual fields and only transcribe verbatim text into the description field.
+  2. *Full automated intake without review*: Have AI directly create and submit the report from audio (rejected: violates "The AI suggests, the rules route, the officials decide").
+  3. *Record-first with structured field extraction and human verification (chosen)*: Place the voice recorder at the top as Step 1. A single Gemini call analyzes the audio and extracts verbatim transcript plus structured candidate fields (`caller_name`, `caller_phone`, `caller_email`, `purok`, `landmark`, `category`, `urgency`, `emergency`, `not_stated`). Pre-fill the form with "From recording" badges while keeping every field editable and showing "Not provided" for unstated items.
+- **Decision**: Adopt Option 3. Rework voice reporting across resident intake and staff hotline intake to "record first, AI fills the form".
+- **Amendment to PII Isolation Rule (Voice Only)**:
+  - This decision formally AMENDS the strict PII isolation rule solely for voice intake: typed reporter fields entered into form inputs are still NEVER sent to external AI APIs. However, spoken audio recordings are sent to Google Gemini under explicit user consent to extract spoken contact information and incident details.
+  - References existing uncertain-audio decision (**Decision 78**): if audio is unclear (`clarity = 'unclear'`), empty, or invalid JSON, nothing is guessed (`status = 'needs_verification'`), all fields remain "Not provided", and forward routing remains blocked until staff listen and verify.
+  - Strict PII safeguards and operational rules for voice:
+    1. *Consent Text and Recorded Consent*: Staff recorder is locked until the mandatory caller verbal consent checkbox is ticked (shown with a short verbal script read aloud); resident recorder displays an explicit consent notice directly above the record button. Consent timestamp is saved in `consent_at` and staff user ID is saved in `consent_recorded_by`.
+    2. *Staff-Only Transcript*: Raw `transcript` is staff-only, stored in `report_audios.transcript`, and returned ONLY by the staff analyze endpoint (`/admin/reports/phone/analyze`). The resident endpoint (`/report/voice/analyze`) never returns the raw transcript.
+    3. *PII-Free Description for the Form*: The model returns both `transcript` (verbatim speech) AND `description` (the civic problem statement in speaker's language with caller name, phone number, email, and personal contact details completely REMOVED). The form description textarea receives `description`, never the raw transcript.
+    4. *No Downstream PII Reuse*: Extracted contact details and raw transcripts are never re-sent to Gemini in downstream text classification, formal executive summary prompts, or duplicate detection. Spoken PII stays out of public views and the anonymous flow.
+    5. *Server-Side Anonymous Drop*: If the resident toggles anonymous mode or the speaker explicitly requests anonymity (`wants_anonymous`), `caller_name`, `caller_phone`, and `caller_email` are dropped on the server and never stored. `wants_anonymous` is returned as a hint only.
+    6. *Zero PII Logging*: Transcripts and extracted contact details are never logged in application logs or audit logs (log IDs and statuses only).
+    7. *Settings Governance*:
+       - `voice.extract_contact_from_audio` (default `true`; applies to STAFF channel).
+       - `voice.resident_extract_contact` (default `true`, amended in Decision 80; residents may have contact extracted unless anonymous mode is on).
+       - `voice.resident_recording_enabled` (default `true`; when false, resident recorder is hidden and form is manual only).
+       - `voice.daily_analyze_limit` (integer; when reached, analyze endpoints return a friendly manual entry fallback with no Gemini call).
+       - `voice.audio_retention_days` (default `90` days, counted from report closure for attached audio; unattached audio keeps the 24-hour expiry).
+       > [!NOTE]
+       > **Honest Documentation Note**: Turning contact extraction off stops contact details from being extracted or pre-filled in the form, but the audio file is still sent to Gemini for transcription and incident analysis, so the speech model still hears anything spoken in the recording.
+    8. *Abuse Limits & Throttling*: Resident analyze endpoint enforces per-IP throttling (3 requests per 10 minutes), maximum duration of 120 seconds, maximum file size of 10 MB, and server-side real MIME type verification (rejects non-audio files with HTTP 422).
+    9. *Human Governance*: Every extracted field is labeled "From recording", fully editable, and unstated fields display "Not provided". The AI outputs remain advisory until manually submitted by the user.
+
+---
+
+### Decision 80: Resident Voice Note Fills Resident Report Form (Phase C)
+- **Status**: Accepted
+- **Date**: 2026-11-24
+- **Context**: Phase A delivered the shared multimodal voice analyze backend, and Phase B delivered the staff "Log phone report" intake UI. Phase C connects resident voice recording directly to form field pre-filling ("record first, AI fills the form") on the public reporting interface (`GET /`).
+- **Decisions & Formal Amendments**:
+  1. *Category Pre-Selection Amendment*: Formally amends the general "no pre-selected category" rule solely for voice intake: when a resident records a voice note, if the speaker explicitly and clearly describes an active problem type, the matching category chip is pre-selected as an editable suggestion marked "From recording", and can be deselected by the citizen. If unclear or unstated, no category is selected.
+  2. *Optional Category on Resident Form*: The category selection on the resident form is made explicitly optional ("Choose a category (optional)"). Database columns `reports.category_id` and `reports.resident_category_id` were already nullable; validation rules now enforce `nullable` instead of `required`. Unclassified reports trigger the downstream text classification AI pipeline on submit, and staff confirm the final category. On the admin review page, unclassified reports display "Not chosen by resident". Forward routing remains gated until staff confirm a category and urgency.
+  3. *Contact Extraction Default Amendment*: Amends `voice.resident_extract_contact` default to `true` (still `is_confirmed = false` with `<x-ui.pending-badge>`). Spoken caller name, phone number, and email populate the collapsed contact sections and auto-expand them. Strict anonymity wins: if anonymous mode is toggled, contact details are dropped on the server and cleared in the UI.
+  4. *Spoken PII Isolation Maintained*: The raw transcript is server-side only (`report_audios.transcript`, staff-only) and is never returned to the resident endpoint. The incident description textarea receives only the sanitized PII-free `description`. Downstream text analysis and duplicate detection continue receiving only the final description submitted by the citizen, never the raw transcript.
+  5. *Audio Provenance & Audit Trail*: `report_audios` stores `extracted_data` (non-contact extraction for unattached audio), `ai_description`, and `provenance` JSON (recording field flags and `edited` booleans). Contact values are never stored in provenance JSON. The admin review page displays "From recording" or "Edited after recording" chips and an "Edited by resident" marker.
+  6. *Uncertain Audio Safeguards*: Reaffirms **Decision 78**: unclear, failed, or invalid JSON recordings fill no fields, display a friendly message, and prompt manual entry. Reports submitted without a description require staff verification before routing.
+- **Consequences**: Resident report completion is accelerated; spoken details populate fields with visual provenance; unclassified cases are handled safely; privacy and human governance are preserved.
+
+---
+
+### Decision 81: Reports and Cases Retained as Separate Modules with Conversion Bridge
+- **Status**: Decided ([DECIDED, D1])
+- **Date**: 2026-11-24
+- **Context**: Community civic problems (floods, drainage, streetlights, garbage) and interpersonal dispute complaints (Katarungang Pambarangay) serve distinct statutory functions, lifecycles, and audiences.
+- **Decision**: Keep the Report Queue (12 statuses) and Cases Docket (8 statuses) completely separated. Neither queue nor management screens will merge them. The existing Report-to-Case Conversion (§ 8.8 in WORKFLOW.md) serves as the explicit bridge when a community report turns out to be an interpersonal dispute.
+
+### Decision 82: Resident Entry Screen Features Three Buttons, No Blotter Button
+- **Status**: Decided ([DECIDED, D2])
+- **Date**: 2026-11-24
+- **Context**: Resident entry screen on `resident/create.blade` must guide citizens clearly between emergency assistance, community issues, and interpersonal disputes.
+- **Decision**: The resident create view displays three prominent action buttons: (1) Emergency (reuses existing path), (2) Report a Community Problem (opens existing single-card report form), and (3) File a Complaint (opens dispute intake form). There is NO separate "File a Blotter" button because the blotter entry serves as the underlying record for a complaint.
+
+### Decision 83: Complaint Intake Creates Blotter Entry as Logbook Reference (Two Numbers, One Record)
+- **Status**: Decided ([DECIDED, D3; PROPOSED, P4, P4a])
+- **Date**: 2026-11-24
+- **Context**: Dispute filings in barangay practice generate both a blotter logbook entry and a formal conciliation complaint record.
+- **Decision**: A complaint intake creates a single case record holding both a Barangay Case Number and a Blotter Reference Number. Standalone blotter entries (walk-in, no dispute) get only a blotter number and remain at `filed`. Residents do not choose between blotter and complaint. Optional blotter series, page, and entry numbers may be recorded ([PROPOSED, P4]).
+
+### Decision 84: Resident Complaint Intake as Pending Request Only (Human-in-the-Loop Docketing)
+- **Status**: Decided ([DECIDED, D4])
+- **Date**: 2026-11-24
+- **Context**: Republic Act 7160 requires in-person appearance and sworn signatures for Katarungang Pambarangay disputes. Online submissions cannot auto-docket or bypass official intake.
+- **Decision**: The resident complaint form creates only a `pending` complaint intake, never a case. Staff review submissions in the "Pending intake" tab on the Cases Docket. Clicking "Docket this" prefills the intake form, confirms parties, and creates the case at `filed`. Residents see an acknowledgement screen only ("received, please visit the barangay hall to sign and complete filing"), revealing no case status, no respondent data, and no tracking. Respondent details are never auto-created as parties.
+
+### Decision 85: Confidential Matters (VAWC, Child Protection) Screening [REMOVED / SUPERSEDED]
+- **Status**: Superseded
+- **Date**: 2026-11-27
+- **Context**: There is a VAWC office representative in the barangay, so VAWC-related matters are handled as agency-related referrals rather than via an online emergency/abuse screening gate.
+- **Decision**: Removed the upfront 911/VAWC screening gate and VAW Desk emergency screen from the online resident complaint form.
+
+### Decision 86: Pre-Summons Classification, Proposed Eligibility Checklist, and Delivery Reminders
+- **Status**: Confirmed & Proposed ([CONFIRMED, C9, C14; PROPOSED, P1])
+- **Date**: 2026-11-24
+- **Context**: The Secretary clarified that staff classify case type and decide blotter-only vs formal complaint prior to issuing summons (Q18).
+- **Decision**: Staff complete case-type classification and an informational eligibility checklist (parties residing in same barangay, covered matter, non-confidential, residency verified) before issuing summons. The confirmed reminder is "Summons not yet delivered" ([CONFIRMED, C14]). Reminders are informational only and never block or auto-transition the case.
+
+### Decision 87: Mediation Statutory Clock Starts from First Meeting Date
+- **Status**: Proposed, Pending Confirmation ([PROPOSED, P2; CONFIRMED unit, C11])
+- **Date**: 2026-11-24
+- **Context**: The 15-day statutory mediation period under Section 410 of the Local Government Code begins from the first meeting of parties before the Lupon Chairman.
+- **Decision**: Add a `first_meeting_on` date to cases, starting the 15-working-day mediation clock from that date, with fallback to `filed_on` if unrecorded. Conciliation period is also proposed in working days (15 working days, extendable by up to 15), stored in `setting()` keys.
+
+### Decision 88: Non-Appearance Handling and Extended Soft Warning
+- **Status**: Proposed, Pending Confirmation ([PROPOSED, P3; CONFIRMED, C11])
+- **Date**: 2026-11-24
+- **Context**: Non-appearance of respondents or complainants during mediation requires procedural safeguards without automated status transitions.
+- **Decision**: Record `failed_to_appear` and service outcome in hearing minutes. Respondent non-appearance bars connected counterclaims and leads to Pangkat constitution rather than an immediate CFA. Complainant non-appearance allows staff to dismiss with a mandatory note. Summons counts are informational only; at 15 working days with no settlement, the case displays "Ready for next step: endorse to Pangkat". The soft warning on `in_mediation` to `escalated` is extended to warn when the respondent never appeared.
+
+### Decision 89: Planned Page Rename (Routes and Permissions Unchanged)
+- **Status**: Decided ([DECIDED, D1])
+- **Date**: 2026-11-24
+- **Context**: User feedback suggests "Report Queue" is better understood as "Community reports", and "Barangay Cases" as "Cases & Blotter".
+- **Decision**: Plan page and navigation label renames for UI clarity. Underlying routes, controller names, database tables, and permission slugs (`reports.view`, `cases.view`, etc.) remain strictly unchanged.
+
+### Decision 90: Wrong-Door Guidance Notice on Community Problem Form
+- **Status**: Decided ([DECIDED, D6])
+- **Date**: 2026-11-24
+- **Context**: Citizens frequently report interpersonal neighbor disputes on the community infrastructure report form.
+- **Decision**: Add an informational wrong-door banner on the Community Problem form: *"Is this a conflict with a specific person, like a neighbor, a debt, or an injury? File a Complaint instead, or visit the barangay hall."* Draft wording pending official review.
+
+### Decision 91: Community Problem Reports Permitted without Account and Anonymously
+- **Status**: Decided ([DECIDED, D7; PROPOSED, P11])
+- **Date**: 2026-11-24
+- **Context**: Resolving Secretary Q14 ("Not sure"). Community infrastructure issues (potholes, garbage, unlit poles) benefit from frictionless public reporting.
+- **Decision**: Community problem reports (Report Queue) may be submitted without logging in or creating an account, and may be submitted anonymously. Anonymous submissions store no name, contact, IP address, or device identifier. An optional single-view tracking code is displayed upon submission. Anonymity is strictly NOT offered on dispute complaints.
+
+### Decision 92: VAWC and Child-Protection Guidance Screen with Quick Exit [REMOVED / SUPERSEDED]
+- **Status**: Superseded
+- **Date**: 2026-11-27
+- **Context**: VAWC-related matters are handled as agency-related referrals through the VAWC office representative in the barangay.
+- **Decision**: Removed the VAWC/abuse emergency screening screen and its dedicated `hotline.vawc.*` / `hotline.bcpc.*` prompts from the complaint intake flow.
+
+### Decision 93: Standardized Case Reminders and 3-Day Referral Follow-Up
+- **Status**: Confirmed & Proposed ([CONFIRMED, C6, C14; PROPOSED, P10])
+- **Date**: 2026-11-24
+- **Context**: Secretary Q27 confirmed four specific reminders.
+- **Decision**: The system's canonical reminders are strictly the four confirmed by the Secretary: (1) Hearing dates, (2) Summons not yet delivered, (3) Cases close to deadline, and (4) Unsettled cases ready for the next step. The 3-day follow-up interval applies strictly to external referral letters (Mode B). Optional reminders (settlement compliance date, Pangkat convening deadline, annual KP report) remain disabled by default.
+
+### Decision 94: Standardized Katarungang Pambarangay Procedure Sequence and Signatory Matrix
+- **Status**: Proposed, Pending Confirmation ([CONFIRMED, C3, C5, C8, C9; PROPOSED, P7, P8])
+- **Date**: 2026-11-24
+- **Context**: Ensuring KP legal procedure and document signatories reflect Local Government Code provisions and Secretary confirmations.
+- **Decision**: Adopt the standard KP sequence: complaint & classification -> summons -> PB mediation -> Pangkat constitution -> conciliation -> settlement or CFA. All printable documents resolve signatories dynamically via `SignatoryResolver` (Punong Barangay for summons, notices, and referrals; Pangkat Chairman for CFA and conciliation notices; Secretary for blotter extract preparation).

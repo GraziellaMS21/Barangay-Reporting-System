@@ -110,4 +110,14 @@ class Office extends Model
     {
         return $this->hasMany(Referral::class);
     }
+
+    public function users(): HasMany
+    {
+        return $this->hasMany(User::class);
+    }
+
+    public function hasActiveAgencyAccount(): bool
+    {
+        return $this->users()->where('is_active', true)->exists();
+    }
 }

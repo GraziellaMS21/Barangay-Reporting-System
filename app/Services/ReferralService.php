@@ -45,13 +45,33 @@ class ReferralService
         ?string $residentMessage = null,
         ?int $followUpOwnerId = null
     ): Referral {
+        if (! $office->is_external) {
+            throw new \InvalidArgumentException('Referrals require an external agency.');
+        }
+
+        if (! $office->is_active) {
+            throw new \InvalidArgumentException('The selected agency is inactive.');
+        }
+
         return DB::transaction(function () use ($report, $office, $user, $letterText, $residentMessage, $followUpOwnerId): Referral {
             $lockedReport = Report::query()->whereKey($report->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedReport->is_emergency || $lockedReport->status === 'emergency_flagged') {
+                throw new \InvalidArgumentException('Emergency reports cannot be referred to external agencies.');
+            }
+
+            if (in_array($lockedReport->status, ['resolved', 'no_action', 'merged'], true)) {
+                throw new \InvalidArgumentException('Closed or resolved reports cannot be referred.');
+            }
 
             $referral = Referral::query()
                 ->where('report_id', $lockedReport->id)
                 ->where('office_id', $office->id)
                 ->first();
+
+            if ($referral !== null && in_array($referral->status, ['sent', 'acknowledged', 'action_taken'], true)) {
+                throw new \InvalidArgumentException("An active referral ({$referral->reference_no}) is already in progress with {$office->name}.");
+            }
 
             $letter = $letterText !== null && trim($letterText) !== ''
                 ? $letterText

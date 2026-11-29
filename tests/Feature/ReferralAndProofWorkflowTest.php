@@ -303,6 +303,7 @@ class ReferralAndProofWorkflowTest extends TestCase
                 'urgency' => 'Low',
                 'staff_description' => 'Second report review.',
                 'office_id' => $this->externalOffice->id,
+                'authority_mode' => 'beyond',
             ])
             ->assertRedirect();
 

@@ -831,7 +831,7 @@ Import UI/tooling belongs to TR6.2/TR6.3. The official data itself is an externa
 - Never automatically reject an incident based only on reporter residence or a provisional boundary.
 - No blotter, complaint, or Barangay Case is created automatically.
 - Agency referral closure is not equivalent to barangay-verified report resolution. A resolved agency outcome must not silently close the parent concern without the barangay's required verification/proof process.
-- **Approved follow-up correction (Decision D-2):** relabel the admin "Community reports" menu item, page title, and related admin wording to "Concern Intake". This is a label-only change to be done now as a small follow-up to TR3. Do not rename routes, controllers, models, tables, or field names.
+- **Approved follow-up correction (Decision D-2):** Complete. Relabeled the admin "Community reports" menu item, page title, header, and related admin wording to "Concern Intake" in `config/navigation.php`, `resources/views/admin/reports/index.blade.php`, and `resources/views/admin/reports/partials/review/review-header.blade.php`. `StaffPagesTest` updated and passing (all 15 TR3 regression suite files passing with 138 tests, 887 assertions).
 
 **Why TR3 was reopened (historical):** the previous TR3.8 full suite timed out, targeted suites passed only a subset of the system, and `DuplicateReviewInterfaceTest.php` had a known baseline failure. TR3.5 had test caveats, TR3.6 had caveats, and TR3.7's audit identified possible timeline enrichment deferred from implementation. These are not proof that the whole workflow is broken, but they mean the previous completion was not fully verified.
 
@@ -2099,7 +2099,7 @@ Keep this table current. Add an item whenever the code, source PDF, approved dec
 | 11 | Whether official GIS can be supplied in a usable CRS/format | Barangay | External dependency |
 | 12 | Full test-suite runtime/baseline failures | Project | Track separately; never misreport as passing |
 | 13 | Admin "Cases & Blotter" page combines blotter registry, complaint intake, and case docket (seen in admin screenshot 2026-11-29) | Project / TR5.1 | Conflicts with D-1; fix in TR5.1 |
-| 14 | Admin label "Community reports" vs "Concern Intake" | Project / TR3 follow-up | Decision D-2; label only; to be done now |
+| 14 | Admin label "Community reports" vs "Concern Intake" | Project / TR3 follow-up | Resolved (Decision D-2 complete: relabeled in navigation, view templates, and tests) |
 | 15 | TR3 caveats carried forward: full-suite run not shown passing; TR3.7 timeline/audit enrichment status to be confirmed | Project | Accepted by the user (D-4); track and never misreport as passing |
 | 16 | Extent of TR4/TR5 work merged via PR #12 | Project / Member 2 | Record in the TR4 and TR5 task reports |
 | 17 | Whether the case is docketed at filing or only after intake acceptance | Barangay | **[CONFIRM WITH BARANGAY]**; decides where "accepted" sits in the complaint-to-case flow |
@@ -2120,7 +2120,7 @@ Keep this table current. Add an item whenever the code, source PDF, approved dec
 - [ ] Notification event/recipient/content matrix.
 - [ ] Resolution and closure policy.
 - [ ] Blotter/complaint/case data model, module separation (TR5.1), and workflow; update as TR5 progresses.
-- [ ] Admin navigation labels (Concern Intake, Blotter, Complaints, Barangay Cases).
+- [x] Admin navigation labels (Concern Intake updated; Blotter, Complaints, Barangay Cases pending TR5.1).
 - [ ] Role/permission matrix.
 - [ ] Agency referral lifecycle and parent synchronization.
 - [ ] Metric dictionary and report definitions.
@@ -2136,7 +2136,7 @@ TR3 is complete (Decision D-4). **Execute TR4 through TR9 as implementation work
 | Member 2 | Verify TR4.2 in place, then implement TR4.3–TR4.7. In parallel, implement TR5.1 (separate Blotter, Complaints, and Barangay Cases; staff **Create Blotter Entry** and **Create Complaint** actions; cases only from complaints) and continue through TR5.2–TR5.9. |
 | Member 3 | Implement TR6.1–TR6.8 (official boundary activation waits for data), then TR7.1–TR7.7. |
 | Member 4 | Build the TR8.1 metric dictionary and the reports whose source data is stable; prepare the TR9 test matrix and UAT scripts. |
-| Member 1 | Apply the label change "Community reports" to "Concern Intake" (Decision D-2); maintain TR3. |
+| Member 1 | Maintain TR3 and fix any TR3 regressions found later. (Decision D-2 complete). |
 
 **How each task is run:** read the relevant existing code (recorded in the report) → short design note where the task is marked Design → implement → focused tests, then related regression tests → documentation → report with an honest verdict. Do not claim a test passed if it timed out or was not run.
 

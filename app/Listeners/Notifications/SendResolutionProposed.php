@@ -4,6 +4,7 @@ namespace App\Listeners\Notifications;
 
 use App\Events\ResolutionProposed;
 use App\Mail\ResolutionProposedMail;
+use App\Models\NotificationLog;
 use App\Services\NotificationService;
 use Illuminate\Contracts\Events\ShouldHandleEventsAfterCommit;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -36,6 +37,21 @@ class SendResolutionProposed implements ShouldHandleEventsAfterCommit, ShouldQue
 
         $recipient = trim((string) $report->reporter_email);
         if ($recipient === '' || filter_var($recipient, FILTER_VALIDATE_EMAIL) === false) {
+            return;
+        }
+
+        $alreadySent = NotificationLog::query()
+            ->where('report_id', $report->id)
+            ->where('type', 'resolution_proposed')
+            ->where('status', 'sent')
+            ->where('created_at', '>=', now()->subMinutes(10))
+            ->exists();
+
+        if ($alreadySent) {
+            Log::info('Skipping duplicate resolution proposed notification.', [
+                'report_id' => $report->id,
+            ]);
+
             return;
         }
 

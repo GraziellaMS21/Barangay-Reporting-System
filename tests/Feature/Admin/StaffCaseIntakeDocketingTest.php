@@ -56,7 +56,7 @@ class StaffCaseIntakeDocketingTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('Cases & Blotter');
-        $response->assertSee('Community reports');
+        $response->assertSee('Concern Intake');
     }
 
     public function test_staff_can_view_pending_intakes_tab_on_cases_docket(): void

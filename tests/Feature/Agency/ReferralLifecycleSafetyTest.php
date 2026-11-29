@@ -38,7 +38,7 @@ class ReferralLifecycleSafetyTest extends TestCase
         ]);
     }
 
-    public function test_notification_deduplication_prevents_duplicate_email_on_retry(): void
+    public function test_duplicate_referral_sent_within_ten_minutes_is_suppressed(): void
     {
         Mail::fake();
 
@@ -50,13 +50,65 @@ class ReferralLifecycleSafetyTest extends TestCase
 
         $referral = $this->service->prepareReferral($report, $this->agency, $this->staff);
 
-        // Mark sent once
+        // Initial markSent
         $this->service->markSent($referral, $this->staff);
         Mail::assertSent(ReferralUpdateMail::class, 1);
 
-        // Retry markSent immediately (within 2 hours) -> should dedupe and not send second mail
+        // Advance 5 minutes (within 10-minute window) -> duplicate suppressed
+        $this->travel(5)->minutes();
         $this->service->markSent($referral, $this->staff);
         Mail::assertSent(ReferralUpdateMail::class, 1);
+
+        // Advance 6 more minutes (total 11 minutes, beyond 10-minute window) -> sent
+        $this->travel(6)->minutes();
+        $this->service->markSent($referral, $this->staff);
+        Mail::assertSent(ReferralUpdateMail::class, 2);
+    }
+
+    public function test_two_agency_updates_thirty_minutes_apart_both_send(): void
+    {
+        Mail::fake();
+
+        $report = Report::factory()->create([
+            'reporter_email' => 'resident@example.test',
+            'is_anonymous' => false,
+            'status' => 'submitted',
+        ]);
+
+        $referral = $this->service->prepareReferral($report, $this->agency, $this->staff);
+        $this->service->markSent($referral, $this->staff);
+        Mail::assertSent(ReferralUpdateMail::class, 1);
+
+        // First update at T=0
+        $this->service->logUpdate(
+            $referral,
+            $this->staff,
+            'First field inspection report logged.',
+            'portal',
+            null,
+            null,
+            null,
+            null,
+            true
+        );
+        Mail::assertSent(ReferralUpdateMail::class, 2);
+
+        // Advance time by 30 minutes
+        $this->travel(30)->minutes();
+
+        // Second update at T+30 minutes: both send because referral_update is not deduped
+        $this->service->logUpdate(
+            $referral,
+            $this->staff,
+            'Second inspection: clearing operations initiated.',
+            'portal',
+            null,
+            null,
+            null,
+            null,
+            true
+        );
+        Mail::assertSent(ReferralUpdateMail::class, 3);
     }
 
     public function test_mail_failure_does_not_corrupt_referral_state(): void

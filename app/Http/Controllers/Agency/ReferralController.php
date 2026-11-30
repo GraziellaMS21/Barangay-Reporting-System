@@ -8,6 +8,7 @@ use App\Models\ReferralAttachment;
 use App\Models\ReferralUpdate;
 use App\Services\AuditLogger;
 use App\Services\ReferralService;
+use App\Support\AssignmentWorkspace;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,10 +23,9 @@ class ReferralController extends Controller
     {
         $user = $request->user();
         abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
-        $officeId = $user->office_id;
         $status = $request->query('status', 'active');
 
-        $query = Referral::where('office_id', $officeId)->with(['report.category', 'report.purok'])->latest();
+        $query = AssignmentWorkspace::visibleItems(Referral::query(), $user)->with(['report.category', 'report.purok'])->latest();
 
         if ($status === 'active') {
             $query->whereIn('status', ['sent', 'acknowledged', 'action_taken']);
@@ -36,12 +36,12 @@ class ReferralController extends Controller
         $referrals = $query->paginate(20)->withQueryString();
 
         $counts = [
-            'active' => Referral::where('office_id', $officeId)->whereIn('status', ['sent', 'acknowledged', 'action_taken'])->count(),
-            'sent' => Referral::where('office_id', $officeId)->where('status', 'sent')->count(),
-            'acknowledged' => Referral::where('office_id', $officeId)->where('status', 'acknowledged')->count(),
-            'action_taken' => Referral::where('office_id', $officeId)->where('status', 'action_taken')->count(),
-            'closed' => Referral::where('office_id', $officeId)->where('status', 'closed')->count(),
-            'all' => Referral::where('office_id', $officeId)->count(),
+            'active' => AssignmentWorkspace::visibleItems(Referral::query(), $user)->whereIn('status', ['sent', 'acknowledged', 'action_taken'])->count(),
+            'sent' => AssignmentWorkspace::visibleItems(Referral::query(), $user)->where('status', 'sent')->count(),
+            'acknowledged' => AssignmentWorkspace::visibleItems(Referral::query(), $user)->where('status', 'acknowledged')->count(),
+            'action_taken' => AssignmentWorkspace::visibleItems(Referral::query(), $user)->where('status', 'action_taken')->count(),
+            'closed' => AssignmentWorkspace::visibleItems(Referral::query(), $user)->where('status', 'closed')->count(),
+            'all' => AssignmentWorkspace::visibleItems(Referral::query(), $user)->count(),
         ];
 
         return view('agency.referrals.index', compact('referrals', 'counts', 'status'));

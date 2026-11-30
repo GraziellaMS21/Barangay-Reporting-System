@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Office;
 use App\Models\Report;
+use App\Models\ReportThreadMessage;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -170,6 +171,13 @@ class ReportAssignmentService
         }
 
         $this->auditLogger->log($actor, $action, $report, $oldValues, $newValues);
+        if ($oldAssignedTo !== null) {
+            ReportThreadMessage::create([
+                'report_id' => $report->id,
+                'sender_role' => 'system',
+                'body' => $newAssignedTo === null ? 'Assignment cleared.' : 'Concern reassigned to '.$newAssigneeName.'.',
+            ]);
+        }
     }
 
     /**

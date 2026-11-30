@@ -1,5 +1,20 @@
 # Current Implementation State & Code Gap Analysis
 
+The concern review stepper opens from persisted status and review completion. Completed panels are read only. Staff can correct reviewed information with a reason on an open concern, and routing is editable again after Return to staff. The staff timeline labels private notes separately from public updates.
+
+
+Internal assignments and external referrals use the agency portal layout and list/detail entry views. Internal concerns retain user-level access and agencies retain office-level referral access, including case referrals. Staff and the current internal assignee can use the private coordination thread with image attachments, unread markers, and a reassignment system entry.
+
+
+Resident tracking explains the private key and shows recent reports from authorized views in the current session. Older browser-stored public references no longer appear in the lookup form.
+
+
+Internal committee and Lupon assignees with report access now land in Assigned to me. The workspace scopes report access by assignee and exposes only progress, resolution proposal, and return-to-staff actions. Staff intake and agency access continue through their existing portals. Kagawad Peace and Order retains the case reviewer oversight profile.
+
+
+General Settings lets administrators select the audited `closure_mode`. The default retains resident confirmation. Staff verification mode exposes staff verification, rework, and direct resolution actions and rejects resident closure actions. Step 2 instructions and Step 3 internal notes are stored separately in the staff timeline. The staff mode reuses `awaiting_confirmation` for For Verification, so switching modes also changes how reports already waiting for confirmation are handled. The staff bell lists recent targeted activity and the Concern Intake queue shows follow-up flags. Resident closure and public updates appear in tracking history. Barangay Secretary policy confirmation remains pending.
+
+
 Concern submission no longer starts Gemini screening automatically. Staff can select Start AI Analysis in the review workspace for pending reports, or review manually; duplicate detection still runs after submission. Previously completed AI results remain available. Automatic AI emergency and photo mismatch screening now occurs only after staff initiate analysis, while resident-declared emergency handling remains in place. This change supersedes earlier descriptions of automatic AI processing and needs master-specification reconciliation.
 
 The concern review Route & Assign interface uses committee wording for internal destinations. Its assignee selector filters active staff by the selected internal committee and suggests its active default assignee; the review service checks membership and retains reassignment reason and history controls. External referral follow-up owners remain separate. The behavior has not yet been verified in a browser.

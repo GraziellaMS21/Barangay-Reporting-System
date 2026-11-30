@@ -41,6 +41,12 @@
               @if($activity['user'])
                 <div class="text-[11px] text-slate-500 mt-0.5">{{ $activity['user'] }}</div>
               @endif
+              @if(filled($activity['internal_note'] ?? null))
+                <div class="rounded-lg bg-slate-100 p-2 text-xs text-slate-700">
+                  <strong>Staff only</strong>
+                  <p class="whitespace-pre-wrap break-words">{{ $activity['internal_note'] }}</p>
+                </div>
+              @endif
               @if($activity['body'])
                 <p class="text-xs text-slate-700 mt-1 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1.5 leading-relaxed mb-0">{{ $activity['body'] }}</p>
               @endif

@@ -4,6 +4,7 @@ use App\Http\Middleware\CheckPermission;
 use App\Http\Middleware\EnsureAgencyActive;
 use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsureRole;
+use App\Http\Middleware\ScopeAssignedReports;
 use App\Http\Middleware\SetupCompleted;
 use App\Support\PortalNavigation;
 use Illuminate\Foundation\Application;
@@ -23,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             SetupCompleted::class,
+            ScopeAssignedReports::class,
         ]);
 
         $middleware->web(append: [

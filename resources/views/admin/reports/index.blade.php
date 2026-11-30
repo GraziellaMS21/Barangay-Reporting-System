@@ -135,6 +135,9 @@
     @can('reports.log_phone')<a class="btn btn-navy btn-small" href="{{ route('admin.reports.phone.create') }}"><i class="fa-solid fa-phone-volume" aria-hidden="true"></i> Record phone report</a>@endcan
   </div>
 </div>
+@if($stageCounts->has('for_verification'))
+  <span class="text-xs font-semibold text-slate-600">Awaiting verification: {{ $stageCounts->get('for_verification') }}</span>
+@endif
 <div class="queue-unified-card rounded-xl border border-slate-200 bg-white">
 <x-ui.queue-filters
   :current-stage="$currentStage"
@@ -322,6 +325,15 @@
             <x-status-badge :status="$report->status" :show-icon="false" class="text-xs" />
           </td>
           <td class="queue-col-next" data-label="Next Action">
+            @if($report->latest_thread_sender === 'assignee')
+              <div class="text-xs font-semibold text-amber-800">Waiting for staff reply</div>
+            @endif
+            @if(in_array($report->status, ['routed', 'in_progress'], true) && \Illuminate\Support\Carbon::parse($report->last_activity_at ?? $report->created_at)->lte(now()->subDays((int) config('reports.stale_update_days', 3))))
+              <div class="text-xs font-semibold text-amber-700">No recent update</div>
+            @endif
+            @if($report->expected_completion_on && !in_array($report->status, \App\Models\Report::CLOSED_STATUSES, true) && $report->expected_completion_on < today()->toDateString())
+              <div class="text-xs font-semibold text-rose-700">Overdue expected completion</div>
+            @endif
             <div class="text-xs font-semibold text-slate-800 truncate" title="{{ $next['action'] }}">{{ $next['action'] }}</div>
             <div class="text-[11px] text-slate-500 truncate mt-0.5">
               @if(!$isAssigneeActor)

@@ -2,7 +2,7 @@
       {{-- STEP 2 PANEL: ROUTE & ASSIGN                                  --}}
       {{-- ============================================================= --}}
       <div class="rw-step-panel rw-fade-in p-5 space-y-4" data-workspace-panel="2" aria-label="Route and assign" @if($defaultWorkspaceStep !== 2) hidden @endif>
-        @if(! $isAfterRoute && ! $emergencyActionOnly)
+        @if($defaultWorkspaceStep === 2 && ! $emergencyActionOnly)
           @php
             $ruleWithin = (bool) ($routingDecision['within_authority'] ?? ($jurisdiction['within_authority'] ?? true));
             $initialMode = in_array(old('authority_mode'), ['within', 'beyond'], true)
@@ -18,6 +18,8 @@
             $defaultAgencyId = $defaultAgency?->id;
             $matchedRuleName = $routingDecision['reason'] ?? ($jurisdiction['jurisdiction_note'] ?? 'Category default');
             $isSuggestedMatch = $routingDecision && (string) $officeDefault === (string) ($routingDecision['office_id'] ?? '');
+            $conflictHint = preg_match('/\b(disputes?|threats?|threatened|threatening|altercations?|harassment|interpersonal conflicts?)\b/iu', implode(' ', [$report->description, $report->staff_description, $report->category?->name]))
+                || \App\Models\Blotter::query()->where('source_report_id', $report->id)->exists();
             $residentMessageChips = [
               'within' => [
                 'The assigned committee will inspect within 3 working days.',
@@ -33,6 +35,15 @@
               ],
             ];
           @endphp
+          @if($report->status === 'returned_to_staff')
+            <p class="text-sm font-semibold text-amber-900">Returned to staff - needs rerouting. No active assignee.</p>
+          @endif
+
+          @if($conflictHint)
+            <p class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              This looks like a complaint. Consider the Barangay Cases flow instead of a committee.
+            </p>
+          @endif
 
           <input type="hidden" name="authority_mode" value="{{ $initialMode }}" data-authority-mode-input>
           <input type="hidden" name="jurisdiction_mode_override" value="0" data-jurisdiction-override-input>
@@ -115,6 +126,10 @@
               </div>
             </div>
 
+            <div>
+              <label for="assignee_instruction" class="block text-xs font-bold text-slate-700 mb-1">Instruction to assignee <span class="font-normal">(staff only)</span></label>
+              <textarea id="assignee_instruction" name="assignee_instruction" rows="2" maxlength="2000" class="w-full rounded-lg border border-slate-300 p-2.5 text-xs">{{ old('assignee_instruction') }}</textarea>
+            </div>
             <div>
               <label for="review_note" class="block text-xs font-bold text-slate-700 mb-1">Message to resident <span class="text-slate-400 font-normal">(optional)</span></label>
               <div class="flex items-center gap-1.5 flex-wrap mb-2">
@@ -235,7 +250,9 @@
           </div>
         @else
           <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700 space-y-2">
-            <div><strong>Current Routing:</strong> {{ $report->office?->name ?? 'Not assigned' }} · <strong>Assigned to:</strong> {{ $report->assignee?->name ?? 'Unassigned' }}</div>
+            <div><strong>Current Routing:</strong> {{ $report->office?->name ?? 'Not assigned' }} · <strong>Assigned to:</strong> {{ $report->status === 'returned_to_staff' ? 'No active assignee' : ($report->assignee?->name ?? 'Unassigned') }}
+            @if($report->review_note)<p><strong>Message to resident:</strong> {{ $report->review_note }}</p>@endif
+            @if($instruction = $report->statusLogs->where('to_status', 'routed')->whereNotNull('internal_note')->last()?->internal_note)<p><strong>Instruction to assignee:</strong> {{ $instruction }}</p>@endif</div>
             @if(! $emergencyActionOnly)
               <button type="button" class="rounded-lg bg-blue-600 text-white text-xs font-bold px-3 py-1.5" onclick="document.querySelector('[data-workspace-step=\'3\']').click()">
                 Go to Work &amp; Resolve &rarr;

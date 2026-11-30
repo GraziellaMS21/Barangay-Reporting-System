@@ -439,6 +439,12 @@ Exactly **22 permission slugs** exist in code (seeded via `RequiredDataSeeder.ph
 
 ---
 
+### Assignment workspace
+
+Eligible internal committee staff and Lupon members with concern access use Assigned to me. The workspace uses the existing `assigned_to` relationship. The `reports.assignee_committee_visibility` config option defaults to false. Enabling it adds read access to reports for the user's committee while writes still require direct assignment. Reporter contact fields are omitted.
+
+The agency and internal assignment surfaces share the portal layout and view entry points. External referral decisions continue through the existing agency handlers, including referrals linked only to a Barangay Case. Concern coordination messages are private to authorized staff and the current internal assignee.
+
 ## 10. Technical Architecture and Important Services
 
 ### 10.1 Technical Stack & Dependency Versions (Verified from Project Files)

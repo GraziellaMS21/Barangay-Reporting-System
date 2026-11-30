@@ -31,6 +31,8 @@ class Report extends Model
         'under_review' => 'Under Review',
         'routed' => 'Routed',
         'in_progress' => 'In Progress',
+        'on_hold' => 'On Hold',
+        'returned_to_staff' => 'Returned to Staff',
         'resolved' => 'Resolved',
         'referred' => 'Referred',
         'merged' => 'Merged',
@@ -92,11 +94,11 @@ class Report extends Model
     public const LIFECYCLE_GROUPS = [
         'needs_review' => [
             'label' => 'Needs review',
-            'statuses' => ['submitted', 'under_review', 'reopened'],
+            'statuses' => ['returned_to_staff', 'submitted', 'under_review', 'reopened'],
         ],
         'in_progress' => [
             'label' => 'In progress',
-            'statuses' => ['routed', 'in_progress'],
+            'statuses' => ['routed', 'in_progress', 'on_hold'],
         ],
         'waiting' => [
             'label' => 'Waiting on others',
@@ -111,11 +113,11 @@ class Report extends Model
     public const STATUS_GROUPS = [
         'needs_review' => [
             'label' => 'Needs review',
-            'statuses' => ['submitted', 'under_review', 'reopened'],
+            'statuses' => ['returned_to_staff', 'submitted', 'under_review', 'reopened'],
         ],
         'in_progress' => [
             'label' => 'In progress',
-            'statuses' => ['routed', 'in_progress'],
+            'statuses' => ['routed', 'in_progress', 'on_hold'],
         ],
         'waiting' => [
             'label' => 'Waiting on others',
@@ -253,6 +255,17 @@ class Report extends Model
         return $this->belongsTo(User::class, 'consent_recorded_by');
     }
 
+    public function scopeAssignedWorkspaceVisibleTo(Builder $query, User $user): Builder
+    {
+        return $query->where('status', '!=', 'returned_to_staff')->where(function (Builder $visible) use ($user): void {
+            $visible->where('assigned_to', $user->id);
+
+            if (config('reports.assignee_committee_visibility', false) && $user->office_id) {
+                $visible->orWhere('office_id', $user->office_id);
+            }
+        });
+    }
+
     public function scopeOpen(Builder $query): Builder
     {
         return $query->whereNotIn('status', self::CLOSED_STATUSES);
@@ -296,6 +309,16 @@ class Report extends Model
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function latestWorkspaceActivity(): HasOne
+    {
+        return $this->hasOne(StatusLog::class)->latestOfMany();
+    }
+
+    public function workspaceCompletionUpdate(): HasOne
+    {
+        return $this->hasOne(StatusLog::class)->ofMany(['id' => 'max'], fn (Builder $query) => $query->whereNotNull('expected_completion_date'));
     }
 
     public function statusLogs(): HasMany
@@ -415,6 +438,16 @@ class Report extends Model
      *     tone: string
      * }
      */
+    public function reviewWorkspaceStep(): int
+    {
+        return match ($this->status) {
+            'returned_to_staff' => 2,
+            'routed', 'in_progress', 'on_hold', 'for_verification', 'awaiting_confirmation',
+            'resolved', 'closed', 'referred', 'merged', 'no_action' => 3,
+            default => $this->reviewed_at ? 2 : 1,
+        };
+    }
+
     public function responsibilityState(): array
     {
         $status = $this->status;
@@ -423,6 +456,7 @@ class Report extends Model
             'routed',
             'in_progress',
             'awaiting_confirmation',
+            'on_hold',
             'resolved',
             'no_action',
         ], true);
@@ -436,7 +470,12 @@ class Report extends Model
             'emergency_flagged',
         ], true);
 
-        if ($acceptedExternally) {
+        if ($status === 'returned_to_staff') {
+            $assigned = false;
+            $label = 'Returned to staff - needs rerouting';
+            $shortLabel = 'Needs rerouting';
+            $tone = 'gray';
+        } elseif ($acceptedExternally) {
             $label = 'Accepted — external agency';
             $shortLabel = 'Accepted (external)';
             $tone = 'slate';
@@ -445,7 +484,7 @@ class Report extends Model
             $shortLabel = 'Accepted (internal)';
             $tone = 'green';
         } elseif ($assigned) {
-            $label = 'Assigned — pending acceptance';
+            $label = 'Assigned for review';
             $shortLabel = 'Assigned';
             $tone = 'blue';
         } else {

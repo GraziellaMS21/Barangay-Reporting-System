@@ -1,5 +1,11 @@
 # API Contracts & Routing Reference
 
+PATCH /admin/reports/{report}/review-info records a reasoned change to completed triage on an open report. Locked review or routing updates return 422. The existing Reassign action handles responsibility after routing.
+
+
+Private coordination uses GET photo and POST thread routes under /assignments/{report} and /admin/reports/{report}. Only current internal assignees and authorized staff can view attachments or post. Existing agency message and referral endpoints retain their office scope.
+
+
 Reference documentation for web endpoints, RESTful parameters, authentication middleware, and payload schemas in **Barangay-Reporting-System-1**.
 
 > [!NOTE]
@@ -18,6 +24,7 @@ Routing is modularized under `routes/` and registered via `routes/web.php`:
 - `routes/resident.php`: Guest resident submissions, tracking, and resolution feedback.
 - `routes/engine.php`: API utilities (e.g. nearby reports Haversine calculation).
 - `routes/staff.php`: Authenticated staff queue, review cards, assignments, and updates.
+- `routes/assignments.php`: Assigned to me at `GET /assignments` (optional `status`) and `GET /assignments/{report}`. Scoped photo requests use `/{report}/photo` and `/{report}/photos/{photo}`. The only writes are `POST /assignments/{report}/updates`, `/resolve`, and `/return-to-staff`. Each write requires the current assignee and an active work status. Out-of-scope reports return 404. Staff Concern Intake, report review, search, and referral endpoints return 403 for workspace users. The assignments workspace shares staff progress and proof validation.
 - `routes/admin.php`: Administrative settings, user management, and security audit logs.
 - `routes/setup.php`: Onboarding setup wizard (WS1).
 - `routes/settings.php`: Dynamic settings, fiscal years, templates, backups, and search (WS1).

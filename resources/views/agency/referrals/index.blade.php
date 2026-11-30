@@ -1,9 +1,12 @@
 @extends('layouts.agency')
 
-@section('title', 'Referrals Queue')
-@section('page-heading', 'Assigned Referrals')
+@section('title', isset($reports) ? 'Assigned to me' : 'Referrals Queue')
+@section('page-heading', isset($reports) ? 'Assigned to me' : 'Assigned Referrals')
 
 @section('content')
+@if(isset($reports))
+  @include('assignments.index')
+@else
 <div class="space-y-6">
   <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
     <div>
@@ -130,4 +133,5 @@
     @endif
   </x-ui.table>
 </div>
+@endif
 @endsection

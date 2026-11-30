@@ -185,23 +185,26 @@
       @csrf
       <label class="sr-only" for="tracking_code" data-i18n="lbl_sr_tracking_code">Private access key</label>
       <div class="track-input-group">
-        <input id="tracking_code" class="track-input-field" type="text" name="tracking_code" value="{{ old('tracking_code') }}"
+        <input id="tracking_code" class="track-input-field" type="text" name="tracking_code"
           placeholder="Paste your private access key" autocomplete="off" required maxlength="100">
         <button type="submit" id="btn-track-submit" class="btn btn-navy" style="min-height:52px;padding:0 1.5rem;font-weight:800;font-size:0.95rem;">
           <i class="fa-solid fa-arrow-right" aria-hidden="true"></i> <span id="track-btn-text" data-i18n="btn_check_status">Check Status</span>
         </button>
       </div>
       <p class="field-hint" style="margin-top:0.6rem;font-size:0.82rem;color:#64748b;">
-        <span data-i18n="hint_example">Example format:</span> <code style="background:#f1f5f9;padding:0.15rem 0.4rem;border-radius:4px;color:var(--blue);font-weight:600;">BRG-XXXXXX</code>
+        <span data-i18n="hint_example">Paste the 64-character key from your receipt or open the private link in your email. Use your BRG reference when contacting barangay staff.</span>
       </p>
 
-      <!-- Recent Tracking Codes on this device -->
-      <div id="recent-codes-wrap" style="display:none;margin-top:1.25rem;padding-top:0.85rem;border-top:1px dashed #e2e8f0;">
-        <span style="font-size:0.78rem;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;display:flex;align-items:center;gap:0.35rem;margin-bottom:0.5rem;" data-i18n="recent_codes_label">
-          <i class="fa-solid fa-clock-rotate-left"></i> Recently checked on this device:
-        </span>
-        <div id="recent-codes-list" style="display:flex;flex-wrap:wrap;gap:0.5rem;"></div>
-      </div>
+      @if($recentReports !== [])
+        <div class="mt-4 border-t border-slate-200 pt-3">
+          <p class="mb-2 text-xs font-bold uppercase text-slate-600" data-i18n="recent_codes_label">Recently opened in this session:</p>
+          <div class="flex flex-wrap gap-2">
+            @foreach($recentReports as $reference)
+              <a class="recent-code-chip" href="{{ route('track.show', $reference) }}">{{ $reference }}</a>
+            @endforeach
+          </div>
+        </div>
+      @endif
     </form>
   </section>
 
@@ -250,8 +253,8 @@
         placeholder_code: "Paste your private access key",
         btn_check_status: "Check Status",
         btn_checking: "Checking...",
-        hint_example: "Example format:",
-        recent_codes_label: "Recently checked on this device:",
+        hint_example: "Paste the 64-character key from your receipt or open the private link in your email. Use your BRG reference when contacting barangay staff.",
+        recent_codes_label: "Recently opened in this session:",
         help_title: "Where can I find my private access key?",
         step1_title: "Confirmation Screen",
         step1_desc: "Your private access key is shown on the protected success screen immediately after you submit.",
@@ -270,8 +273,8 @@
         placeholder_code: "Ilagay ang pribadong access key",
         btn_check_status: "Suriin ang Estado",
         btn_checking: "Sinusuri...",
-        hint_example: "Halimbawa ng format:",
-        recent_codes_label: "Kamakailang sinuri sa device na ito:",
+        hint_example: "Ilagay ang 64-character na key mula sa resibo o buksan ang pribadong link sa email. Gamitin ang BRG reference kapag nakikipag-ugnayan sa barangay.",
+        recent_codes_label: "Kamakailang binuksan sa session na ito:",
         help_title: "Saan ko mahahanap ang pribadong access key?",
         step1_title: "Screen ng Pagkumpirma",
         step1_desc: "Ipinapakita ang pribadong access key sa protektadong screen ng kumpirmasyon pagkatapos magsumite.",
@@ -309,51 +312,6 @@
       } catch (e) { }
     }
 
-    function renderRecentCodes() {
-      const wrap = document.getElementById('recent-codes-wrap');
-      const listEl = document.getElementById('recent-codes-list');
-      if (!wrap || !listEl) return;
-
-      let codes = [];
-      try {
-        codes = JSON.parse(localStorage.getItem('calarian_recent_codes') || '[]');
-      } catch (e) { }
-
-      if (!Array.isArray(codes) || codes.length === 0) {
-        wrap.style.display = 'none';
-        return;
-      }
-
-      listEl.innerHTML = '';
-      codes.slice(0, 4).forEach(code => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'recent-code-chip';
-        btn.innerHTML = `<i class="fa-solid fa-clock-rotate-left" style="color:var(--blue);font-size:0.78rem;"></i> <span>${code}</span>`;
-        btn.addEventListener('click', () => {
-          const inp = document.getElementById('tracking_code');
-          if (inp) {
-            inp.value = code;
-            document.getElementById('track-form').submit();
-          }
-        });
-        listEl.appendChild(btn);
-      });
-      wrap.style.display = 'block';
-    }
-
-    function saveRecentCode(code) {
-      if (!code) return;
-      code = code.toUpperCase().trim();
-      if (!/^BRG-[A-Z0-9]{6}$/.test(code)) return;
-      try {
-        let codes = JSON.parse(localStorage.getItem('calarian_recent_codes') || '[]');
-        if (!Array.isArray(codes)) codes = [];
-        codes = [code, ...codes.filter(c => c !== code)].slice(0, 5);
-        localStorage.setItem('calarian_recent_codes', JSON.stringify(codes));
-      } catch (e) { }
-    }
-
     document.addEventListener('DOMContentLoaded', () => {
       try {
         const savedLang = localStorage.getItem('calarian_lang');
@@ -362,7 +320,6 @@
         }
       } catch (e) { }
 
-      renderRecentCodes();
 
       const trackForm = document.getElementById('track-form');
       const accessKeyFromFragment = window.location.hash.slice(1);
@@ -382,7 +339,6 @@
           }
           const inp = document.getElementById('tracking_code');
           if (inp && inp.value) {
-            saveRecentCode(inp.value);
             isSubmitting = true;
             const submitBtn = document.getElementById('btn-track-submit');
             const dict = trackI18n[trackLang] || trackI18n.en;

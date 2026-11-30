@@ -12,6 +12,7 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->n
 
 require __DIR__.'/resident.php';
 require __DIR__.'/staff.php';
+require __DIR__.'/assignments.php';
 require __DIR__.'/engine.php';
 require __DIR__.'/admin.php';
 

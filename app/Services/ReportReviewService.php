@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\Office;
+use App\Models\Purok;
 use App\Models\Report;
 use App\Models\ReportAiResult;
+use App\Models\ReportThreadMessage;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -33,6 +35,15 @@ class ReportReviewService
                 ->whereKey($report->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+            $step = $lockedReport->reviewWorkspaceStep();
+            abort_if($step === 3 || ($step === 2 && $intent === 'save'), 422, 'This review step is locked.');
+            if ($step === 2) {
+                foreach (['category_id', 'urgency', 'staff_description', 'purok_id', 'landmark'] as $field) {
+                    $saved = $field === 'staff_description' ? ($lockedReport->staff_description ?? $lockedReport->description) : $lockedReport->{$field};
+                    abort_if((string) ($data[$field] ?? '') !== (string) $saved, 422, 'Use Edit info to update reviewed details.');
+                }
+            }
+
             $category = Category::query()
                 ->where('is_active', true)
                 ->findOrFail($data['category_id']);
@@ -183,7 +194,7 @@ class ReportReviewService
                     throw new \InvalidArgumentException('Emergency-flagged reports must be handled through the emergency banner.');
                 }
 
-                if (! in_array($lockedReport->status, ['submitted', 'under_review', 'reopened', 'needs_info', 'routed', 'referred'], true)) {
+                if (! in_array($lockedReport->status, ['submitted', 'under_review', 'reopened', 'needs_info', 'routed', 'referred', 'returned_to_staff'], true)) {
                     throw new \InvalidArgumentException('This report is no longer in a review state that can be routed.');
                 }
 
@@ -207,8 +218,9 @@ class ReportReviewService
                     $this->statusService->transition(
                         $lockedReport,
                         $targetStatus,
-                        $statusNote,
-                        $reviewer
+                        $targetStatus === 'routed' ? (($data['review_note'] ?? null) ?: 'Confirmed and routed by staff.') : $statusNote,
+                        $reviewer,
+                        ['internal_note' => $targetStatus === 'routed' ? ($data['assignee_instruction'] ?? null) : null]
                     );
                 }
 
@@ -275,6 +287,62 @@ class ReportReviewService
                     $reviewer
                 );
             }
+        });
+    }
+
+    public function editInfo(Report $report, array $data, User $editor): bool
+    {
+        return DB::transaction(function () use ($report, $data, $editor): bool {
+            $locked = Report::query()->lockForUpdate()->findOrFail($report->id);
+            abort_if($locked->reviewWorkspaceStep() === 1 || in_array($locked->status, [...Report::CLOSED_STATUSES, 'closed'], true), 422);
+            $fields = ['category_id' => 'Category', 'urgency' => 'Urgency', 'staff_description' => 'Description', 'purok_id' => 'Purok', 'landmark' => 'Landmark'];
+            $changes = [];
+            $notify = false;
+            foreach ($fields as $field => $label) {
+                $before = $locked->{$field};
+                if ($field === 'staff_description') {
+                    $before ??= $locked->description;
+                }
+                $after = $data[$field] ?? null;
+                if ((string) $before === (string) $after) {
+                    continue;
+                }
+                $display = match ($field) {
+                    'category_id' => fn ($value) => Category::find($value)?->name ?? 'None',
+                    'purok_id' => fn ($value) => Purok::find($value)?->name ?? 'None',
+                    default => fn ($value) => $value ?? 'None',
+                };
+                $changes[] = $label.': '.$display($before).' -> '.$display($after);
+                $locked->{$field} = $after;
+                $notify = $notify || $field !== 'staff_description';
+            }
+
+            if ($changes === []) {
+                return false;
+            }
+
+            $locked->unsetRelation('category');
+            $locked->priority_score = $this->priorityService->calculate($locked);
+            $locked->save();
+            $recipient = $notify && $locked->reviewWorkspaceStep() === 3 ? $locked->assigned_to : null;
+            $locked->statusLogs()->create([
+                'user_id' => $editor->id,
+                'from_status' => $locked->status,
+                'to_status' => $locked->status,
+                'update_type' => 'review_info_edited',
+                'internal_note' => "Review info edited by {$editor->name}\nReason: ".$data['reason']."\n".implode("\n", $changes),
+                'visible_to_resident' => false,
+                'notify_user_id' => $recipient,
+            ]);
+            if ($recipient !== null) {
+                ReportThreadMessage::create([
+                    'report_id' => $locked->id,
+                    'sender_role' => 'system',
+                    'body' => 'Staff updated reviewed category, urgency, or location details. Check the current concern details before continuing.',
+                ]);
+            }
+
+            return true;
         });
     }
 

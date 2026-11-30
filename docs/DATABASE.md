@@ -1,5 +1,8 @@
 # Database Architecture & Entity Specifications
 
+The additive report thread migration creates report_thread_messages and report_thread_reads. Messages are append-only through the application. Images use private local storage. The read table tracks the latest opened message per user and report.
+
+
 Complete relational schema specification for the SQLite (development) and MySQL (production target) databases of **Barangay Problem Reporting and Management System**.
 
 > [!IMPORTANT]

@@ -35,7 +35,7 @@
             </div>
           </div>
 
-          @if(in_array($report->status, ['routed', 'in_progress', 'needs_info'], true))
+          @if(in_array($report->status, ['routed', 'in_progress', 'on_hold', 'needs_info'], true))
             @php
               $updateTypes = \App\Models\Report::UPDATE_TYPES;
               $defaultUpdateType = array_key_first($updateTypes);
@@ -97,12 +97,9 @@
               </div>
 
               <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div>
-                  <input type="hidden" name="visible_to_resident" value="0">
-                  <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                    <input type="checkbox" name="visible_to_resident" value="1" @checked(old('visible_to_resident', '1') == '1')>
-                    <span>Visible to resident</span>
-                  </label>
+                <div class="w-full">
+                  <label for="update-internal-note" class="block text-xs font-semibold">Internal note (optional)</label>
+                  <textarea id="update-internal-note" name="internal_note" rows="2" maxlength="2000" class="w-full rounded-lg border border-slate-300 p-2 text-xs">{{ old('internal_note') }}</textarea>
                 </div>
                 <div class="flex items-center gap-2">
                   <button type="submit" class="rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3.5 py-2 transition" data-submit-once>Post update</button>
@@ -133,9 +130,12 @@
                 </div>
                 <div class="flex justify-end">
                   <button type="submit" class="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 transition" data-submit-once>
-                    <i class="fa-solid fa-check-circle mr-1" aria-hidden="true"></i> Submit resolution proof
+                    <i class="fa-solid fa-check-circle mr-1" aria-hidden="true"></i> {{ setting('closure_mode', 'resident_confirmation') === 'staff_verification' ? 'Mark resolved' : 'Submit resolution proof' }}
                   </button>
                 </div>
+                @if(setting('closure_mode', 'resident_confirmation') === 'staff_verification' && (auth()->user()?->isAdmin() || $report->reviewed_by === auth()->id()) && ($report->assigned_to === null || $report->assigned_to === auth()->id()))
+                  <button class="btn btn-outline" name="resolution_action" value="direct">Resolve directly</button>
+                @endif
               </form>
 
               @if($report->proofPhotos->isNotEmpty())
@@ -160,7 +160,31 @@
               @endif
             </div>
 
+            @if(in_array($report->status, ['routed', 'in_progress', 'on_hold'], true))
+              <form method="POST" action="{{ route('admin.reports.return-to-staff', $report) }}" class="space-y-2">
+                @csrf
+                <label for="return-to-staff-reason" class="block text-xs font-semibold">Reason for returning to staff</label>
+                <textarea id="return-to-staff-reason" name="reason" required maxlength="1000" class="w-full rounded-lg border border-slate-300 p-2"></textarea>
+                <button class="btn btn-outline">Return to staff</button>
+              </form>
+            @endif
           @elseif($report->status === 'awaiting_confirmation')
+            @if(setting('closure_mode', 'resident_confirmation') === 'staff_verification')
+              <h3 class="font-bold">For Verification</h3>
+              <p class="whitespace-pre-wrap text-sm">{{ $report->resolutionProofs->sortByDesc('id')->first()?->note }}</p>
+              @foreach($report->proofPhotos as $photo)
+                <a href="{{ route('admin.reports.proof-photos.show', [$report, $photo]) }}">View proof photo {{ $loop->iteration }}</a>
+              @endforeach
+              @if(auth()->user()?->isAdmin() || $report->reviewed_by === auth()->id())
+                <form method="POST" action="{{ route('admin.reports.close', $report) }}" class="space-y-2">
+                  @csrf
+                  <button class="btn btn-navy" name="verification_action" value="close">Verify and close</button>
+                  <label for="rework-reason" class="block text-xs font-semibold">Reason for rework</label>
+                  <textarea id="rework-reason" name="reason" maxlength="1000" class="w-full rounded-lg border border-slate-300 p-2"></textarea>
+                  <button class="btn btn-outline" name="verification_action" value="rework">Return for rework</button>
+                </form>
+              @endif
+            @else
             <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
               Waiting for the resident to confirm the resolution on the tracking page.
             </div>
@@ -171,6 +195,8 @@
                 <textarea id="close-justification" name="justification" rows="2" required minlength="10" maxlength="1000" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">{{ old('justification') }}</textarea>
                 <button type="submit" class="rounded-xl bg-slate-800 text-white text-xs font-bold px-3.5 py-2" data-submit-once>Finalize resolution</button>
               </form>
+            @endif
+
             @endif
 
           @elseif($report->status === 'referred')
@@ -270,4 +296,5 @@
             </div>
           @endif
         @endif
-      </div>
+          @include('assignments.thread', ['staffThread' => true])
+</div>

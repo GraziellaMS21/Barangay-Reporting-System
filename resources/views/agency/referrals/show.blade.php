@@ -1,9 +1,12 @@
 @extends('layouts.agency')
 
-@section('title', 'Referral: ' . $referral->reference_no)
-@section('page-heading', 'Referral ' . $referral->reference_no)
+@section('title', isset($report) ? $report->tracking_code : 'Referral: ' . $referral->reference_no)
+@section('page-heading', isset($report) ? 'Assigned concern' : 'Referral ' . $referral->reference_no)
 
 @section('content')
+@if(isset($report))
+  @include('assignments.show')
+@else
 <div class="space-y-6">
   <div class="flex items-center justify-between">
     <a href="{{ route('agency.referrals.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-900 inline-flex items-center">
@@ -261,4 +264,5 @@
     </div>
   </div>
 </div>
+@endif
 @endsection

@@ -2,6 +2,9 @@
 
 return [
     'require_contact' => false,
+    'assignee_committee_visibility' => false,
+    'staff_resolution_requires_proof' => true,
+    'stale_update_days' => 3,
 
     // Work/Resolve proof photos (card: Next step / resolution).
     'proof_photos' => [

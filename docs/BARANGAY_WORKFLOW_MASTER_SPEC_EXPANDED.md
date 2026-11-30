@@ -1117,6 +1117,10 @@ Concern Intake (TR3)
 - Manual closure control is hidden/disabled when policy conditions are not met; explain the missing condition.
 - Preserve links to referrals, blotters, complaints, and cases. An endorsed concern must not be presented as an ordinary resolved report.
 
+**Closure mode.** The administrator can select `closure_mode` in General Settings. `resident_confirmation` is the default and retains the resident confirmation and dispute workflow. `staff_verification` enables reviewer or administrator closure for demos and testing and rejects resident confirmation and reopening requests. Setting changes are recorded in the audit log.
+
+**Open item:** Staff/admin closure without resident confirmation, pending confirmation from the Barangay Secretary.
+
 **System/backend expectations**
 - Audit `proposeResolution`, resident confirmation/dispute, reopen, manual close, proof upload/deletion, and automatic closure scheduling.
 - Align controller/service authorization with the UI. A hidden button is not a security control.
@@ -1138,6 +1142,8 @@ Concern Intake (TR3)
 - Closed/endorsed/formal-process records remain separately represented.
 
 **Acceptance:** every closure is explainable, authorized, and supported by the required evidence; disputed matters can resume; linked records are preserved.
+
+Eligible assignees use Assigned to me for their own concern updates, resolution proposals, and returns to staff. Staff Intake retains routing and closure authority. The workspace shares existing work actions and applies assignment checks before report details, photos, or actions are available.
 
 ### TR4.7 — Concern Management Lifecycle Testing
 

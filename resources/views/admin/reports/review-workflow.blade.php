@@ -77,29 +77,15 @@
   $pendingDuplicate = $actionableDuplicates->first();
   $canMergeDuplicate = ! $report->is_emergency
       && $report->status !== 'emergency_flagged'
-      && in_array($report->status, ['submitted', 'under_review', 'reopened'], true);
+      && in_array($report->status, ['submitted', 'under_review', 'reopened', 'returned_to_staff'], true);
   $hasPhotoMismatch = ! $hasEmergencyFlag
       && ! $photoMismatchReviewed
       && ($report->photo_mismatch || ($aiReady && (bool) $aiResult->photo_mismatch));
-  $isAfterRoute = in_array($report->status, [
-      'routed',
-      'in_progress',
-      'needs_info',
-      'awaiting_confirmation',
-      'resolved',
-      'referred',
-      'merged',
-      'no_action',
-  ], true);
-  $isRouteable = in_array($report->status, ['submitted', 'under_review', 'reopened'], true)
-      && ! $emergencyActionOnly;
-  $defaultWorkspaceStep = in_array($report->status, ['routed', 'in_progress', 'referred', 'awaiting_confirmation', 'resolved', 'reopened', 'merged', 'no_action'], true)
-      && ! $errors->has('category_id')
-      && ! $errors->has('urgency')
-      && ! $errors->has('staff_description')
-      ? 3
-      : 1;
-  $isCompleted = in_array($report->status, ['resolved', 'no_action'], true);
+  $defaultWorkspaceStep = $report->reviewWorkspaceStep();
+  $isAfterRoute = $defaultWorkspaceStep === 3;
+  $isRouteable = !$isAfterRoute && in_array($report->status, ['submitted', 'under_review', 'reopened', 'returned_to_staff'], true)
+      && !$emergencyActionOnly;
+  $isCompleted = in_array($report->status, [...\App\Models\Report::CLOSED_STATUSES, 'closed'], true);
   $priorityLabel = $report->urgency ?: 'not set';
   $googleMapsUrl = $report->lat !== null && $report->lng !== null
       ? 'https://www.google.com/maps/search/?api=1&query='.$report->lat.','.$report->lng
@@ -239,7 +225,7 @@
             <div id="rw-connector-1" class="h-full bg-blue-600 transition-all duration-300" style="width:0%"></div>
           </div>
 
-          <button type="button" class="rw-stepper-btn flex items-center gap-2 focus:outline-none group" data-workspace-step="2">
+          <button type="button" class="rw-stepper-btn flex items-center gap-2 focus:outline-none group" data-workspace-step="2" @disabled($defaultWorkspaceStep < 2)>
             <span class="rw-step-dot w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all duration-200">2</span>
             <span class="text-left leading-tight">
               <span class="block text-xs sm:text-sm font-bold text-slate-600">Route &amp; Assign</span>
@@ -251,7 +237,7 @@
             <div id="rw-connector-2" class="h-full bg-blue-600 transition-all duration-300" style="width:0%"></div>
           </div>
 
-          <button type="button" class="rw-stepper-btn flex items-center gap-2 focus:outline-none group" data-workspace-step="3">
+          <button type="button" class="rw-stepper-btn flex items-center gap-2 focus:outline-none group" data-workspace-step="3" @disabled($defaultWorkspaceStep < 3)>
             <span class="rw-step-dot w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all duration-200">3</span>
             <span class="text-left leading-tight">
               <span class="block text-xs sm:text-sm font-bold text-slate-600">Work &amp; Resolve</span>
@@ -261,21 +247,31 @@
         </div>
       </div>
 
-      {{-- Main Review & Route Form (wraps Steps 1 & 2) --}}
-      @if(! $emergencyActionOnly)
+      @if($errors->reviewInfo->any())
+        <p class="px-5 pt-3 text-sm text-red-700" role="alert">Review info was not saved. Open Review &amp; Triage to correct the fields.</p>
+      @endif
+      @if($defaultWorkspaceStep === 1)
         <form id="review-form" method="POST" action="{{ route('admin.reports.review', $report) }}">
           @csrf
           @method('PATCH')
-      @endif
-
-      {{-- STEP 1 PANEL: REVIEW & TRIAGE --}}
-      @include('admin.reports.partials.review.review-triage')
-
-      {{-- STEP 2 PANEL: ROUTE & ASSIGN --}}
-      @include('admin.reports.partials.review.review-dispatch')
-
-      @if(! $emergencyActionOnly)
+          @include('admin.reports.partials.review.review-triage')
         </form>
+      @else
+        @include('admin.reports.partials.review.review-locked')
+        @if(!$isAfterRoute && !$emergencyActionOnly)
+          <form id="review-form" method="POST" action="{{ route('admin.reports.review', $report) }}">
+            @csrf
+            @method('PATCH')
+            <input type="hidden" name="category_id" value="{{ $report->category_id }}">
+            <input type="hidden" name="urgency" value="{{ $report->urgency }}">
+            <input type="hidden" name="staff_description" value="{{ $report->staff_description ?? $report->description }}">
+            <input type="hidden" name="purok_id" value="{{ $report->purok_id }}">
+            <input type="hidden" name="landmark" value="{{ $report->landmark }}">
+            @include('admin.reports.partials.review.review-dispatch')
+          </form>
+        @else
+          @include('admin.reports.partials.review.review-dispatch')
+        @endif
       @endif
 
       {{-- STEP 3 PANEL: WORK & RESOLVE --}}

@@ -15,9 +15,11 @@ use App\Models\Purok;
 use App\Models\Report;
 use App\Models\ReportPhoto;
 use App\Models\ReportProofPhoto;
+use App\Models\ReportThreadMessage;
 use App\Models\ResolutionProof;
 use App\Models\ResponseTemplate;
 use App\Models\Setting;
+use App\Models\StatusLog;
 use App\Models\User;
 use App\Services\GeminiService;
 use App\Services\PriorityService;
@@ -27,6 +29,7 @@ use App\Services\ReportAssignmentService;
 use App\Services\ReportReviewService;
 use App\Services\ReportStatusService;
 use App\Services\RoutingService;
+use App\Support\AssignmentWorkspace;
 use App\Support\ReportStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -76,6 +79,11 @@ class ReportController extends Controller
         $query = $this->queueQuery($validated, $currentStage, $statusFilter, $emergencyOnly, $assignedToFilter);
         $this->applyQueueOrder($query, $validated);
 
+        $query->withMax('statusLogs as last_activity_at', 'created_at')
+            ->addSelect(['expected_completion_on' => StatusLog::query()->select('expected_completion_date')
+                ->whereColumn('report_id', 'reports.id')->whereNotNull('expected_completion_date')->latest('id')->limit(1)]);
+        $query->addSelect(['latest_thread_sender' => ReportThreadMessage::query()
+            ->select('sender_role')->whereColumn('report_id', 'reports.id')->where('sender_role', '!=', 'system')->latest('id')->limit(1)]);
         $reports = $query->paginate(15)->withQueryString();
 
         $baseCountQuery = Report::query();
@@ -102,6 +110,13 @@ class ReportController extends Controller
         $overdueCount = (clone $baseCountQuery)->whereNotNull('due_at')->where('due_at', '<', now())->whereNotIn('status', Report::CLOSED_STATUSES)->count();
         $stageCounts->put('my_cases', $myCasesCount);
         $stageCounts->put('overdue', $overdueCount);
+        if (setting('closure_mode', 'resident_confirmation') === 'staff_verification') {
+            $verificationQueue = (clone $baseCountQuery)->where('status', ReportStatus::AWAITING_CONFIRMATION);
+            if (! $request->user()->isAdmin()) {
+                $verificationQueue->where('reviewed_by', $request->user()->id);
+            }
+            $stageCounts->put('for_verification', $verificationQueue->count());
+        }
 
         $emergencyCount = (clone $baseCountQuery)
             ->where(fn ($emergencyQuery) => $emergencyQuery
@@ -447,13 +462,14 @@ class ReportController extends Controller
         return null;
     }
 
-    public function show(Report $report, RoutingService $routingService, ReferralService $referralService): View
+    public function show(Request $request, Report $report, RoutingService $routingService, ReferralService $referralService): View
     {
         $report->load([
             'purok',
             'residentPurok',
             'residentCategory',
             'statusLogs.user',
+            'statusLogs.onBehalfOf',
             'aiResult',
             'category',
             'photos',
@@ -568,6 +584,8 @@ class ReportController extends Controller
             ->limit(50)
             ->get(['id', 'tracking_code', 'description', 'created_at']);
 
+        $thread = AssignmentWorkspace::canCoordinate($request->user())
+            ? ReportThreadMessage::openFor($report, $request->user()) : null;
         $activityEntries = collect();
         foreach ($report->statusLogs as $statusLog) {
             if (($statusLog->to_status === 'needs_info' || $statusLog->from_status === 'needs_info') && ! $statusLog->update_type) {
@@ -578,7 +596,9 @@ class ReportController extends Controller
                 'at' => $statusLog->created_at,
                 'title' => $statusLog->update_title.($statusLog->visible_to_resident === false ? ' (Internal)' : ''),
                 'body' => $statusLog->note,
-                'user' => $statusLog->user?->name,
+                'internal_note' => $statusLog->internal_note,
+                'visible_to_resident' => $statusLog->visible_to_resident !== false,
+                'user' => $statusLog->onBehalfOf ? $statusLog->user?->name.' on behalf of '.$statusLog->onBehalfOf->name : $statusLog->user?->name,
             ]);
         }
 
@@ -687,6 +707,7 @@ class ReportController extends Controller
             'aiConfidenceLowThreshold',
             'actionableDuplicateSuggestions',
             'duplicateCandidates',
+            'thread',
             'activityEntries',
             'photoMismatchReviewed',
             'emergencyFlagReviewed',
@@ -776,12 +797,32 @@ class ReportController extends Controller
         return back()->with('success', 'Proof photo deleted.');
     }
 
+    public function editReviewInfo(Request $request, Report $report, ReportReviewService $service): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && $user->isStaff(), 403);
+        abort_if($report->reviewWorkspaceStep() === 1 || in_array($report->status, [...Report::CLOSED_STATUSES, 'closed'], true), 422);
+        $data = $request->validateWithBag('reviewInfo', [
+            'category_id' => ['required', 'integer', Rule::exists('categories', 'id')->where('is_active', true)],
+            'urgency' => ['required', Rule::in(['Low', 'Medium', 'High', 'Critical'])],
+            'staff_description' => ['required', 'string', 'max:2000'],
+            'purok_id' => ['nullable', 'integer', 'exists:puroks,id'],
+            'landmark' => ['nullable', 'string', 'max:255'],
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+        $changed = $service->editInfo($report, $data, $user);
+
+        return back()->with('success', $changed ? 'Review information updated.' : 'No information changed.');
+    }
+
     public function saveReview(
         Request $request,
         Report $report,
         ReportReviewService $reportReviewService,
         RoutingService $routingService
     ): RedirectResponse {
+        abort_if($report->reviewWorkspaceStep() === 3 || ($report->reviewWorkspaceStep() === 2 && ! in_array($request->input('intent'), ['route', 'referral'], true)), 422, 'This review step is locked.');
+
         $activeCategoryIds = Category::query()
             ->where('is_active', true)
             ->pluck('id')
@@ -810,6 +851,7 @@ class ReportController extends Controller
                 Rule::exists('users', 'id')->where(fn ($query) => $query->whereIn('role', ['admin', 'staff'])),
             ],
             'assign_reason' => ['nullable', 'string', 'max:500'],
+            'assignee_instruction' => ['nullable', 'string', 'max:2000'],
             'review_note' => ['nullable', 'string', 'max:1000'],
             'override_reason' => ['nullable', 'string', 'max:500'],
             'jurisdiction_status' => ['nullable', 'string', 'in:within,outside,uncertain'],
@@ -865,6 +907,7 @@ class ReportController extends Controller
                 'assigned_to' => $assignedTo === null ? null : (int) $assignedTo,
                 'assign_reason' => $validated['assign_reason'] ?? null,
                 'review_note' => $reviewNote,
+                'assignee_instruction' => $validated['assignee_instruction'] ?? null,
                 'override_reason' => $validated['override_reason'] ?? null,
                 'jurisdiction_status' => $validated['jurisdiction_status'] ?? null,
                 'jurisdiction_note' => $validated['jurisdiction_note'] ?? null,
@@ -1494,8 +1537,21 @@ class ReportController extends Controller
         $reviewer = $request->user();
         abort_unless($reviewer instanceof User, 403);
 
+        $staffMode = setting('closure_mode', 'resident_confirmation') === 'staff_verification';
+        $assigneeResolution = $request->routeIs('assignments.resolve');
+        $direct = $staffMode && $request->input('resolution_action') === 'direct';
+        if ($staffMode) {
+            abort_unless($reviewer->is_active && in_array($reviewer->role, ['admin', 'staff'], true), 403);
+            abort_unless(in_array($report->status, ['routed', 'in_progress', 'on_hold'], true), 422);
+        }
+        if ($direct) {
+            abort_unless(($reviewer->isAdmin() || $report->reviewed_by === $reviewer->id)
+                && ($report->assigned_to === null || $report->assigned_to === $reviewer->id), 403);
+        }
+        $requireProof = ! $staffMode || config('reports.staff_resolution_requires_proof', true);
+
         $files = array_values($validated['proof_photos'] ?? []);
-        if ($files === [] && ! $report->proofPhotos()->exists()) {
+        if ($requireProof && $files === [] && ! $report->proofPhotos()->exists()) {
             throw ValidationException::withMessages([
                 'proof_photos' => 'Upload at least one proof photo before proposing resolution.',
             ]);
@@ -1517,7 +1573,11 @@ class ReportController extends Controller
                 $proofPhotoService,
                 $statusService,
                 $files,
-                &$storedProofPaths
+                &$storedProofPaths,
+                $requireProof,
+                $staffMode,
+                $assigneeResolution,
+                $direct
             ): ResolutionProof {
                 $proof = $report->resolutionProofs()->create([
                     'user_id' => $reviewer->id,
@@ -1530,7 +1590,7 @@ class ReportController extends Controller
                     $storedProofPaths = $result['paths'];
                 }
 
-                if (! $report->proofPhotos()->exists()) {
+                if ($requireProof && ! $report->proofPhotos()->exists()) {
                     throw ValidationException::withMessages([
                         'proof_photos' => 'Upload at least one valid proof photo before proposing resolution.',
                     ]);
@@ -1538,9 +1598,12 @@ class ReportController extends Controller
 
                 $statusService->transition(
                     $report,
-                    ReportStatus::AWAITING_CONFIRMATION,
-                    'Resolution proposed with proof: '.str($validated['note'])->limit(120),
-                    $reviewer
+                    $direct ? ReportStatus::RESOLVED : ReportStatus::AWAITING_CONFIRMATION,
+                    $direct ? 'Barangay staff resolved this concern.' : ($staffMode ? 'Resolution submitted for review.' : 'Resolution proposed with proof: '.str($validated['note'])->limit(120)),
+                    $reviewer,
+                    $staffMode ? ['visible_to_resident' => $direct] : [],
+                    staffResolution: $staffMode,
+                    assigneeResolution: $assigneeResolution
                 );
 
                 return $proof;
@@ -1560,6 +1623,10 @@ class ReportController extends Controller
             throw $exception;
         }
 
+        if ($staffMode) {
+            return back()->with('success', $direct ? 'Concern resolved.' : 'Resolution submitted for staff verification.');
+        }
+
         event(new ResolutionProposed($report, $proof));
 
         return back()->with('success', 'Resolution proposed. Case status updated to Awaiting Confirmation.');
@@ -1571,6 +1638,21 @@ class ReportController extends Controller
         ReportStatusService $statusService
     ): RedirectResponse {
         $user = $request->user();
+        if (setting('closure_mode', 'resident_confirmation') === 'staff_verification') {
+            abort_unless($user instanceof User && ($user->isAdmin() || ($user->role === 'staff' && $report->reviewed_by === $user->id)), 403);
+            abort_unless($report->status === ReportStatus::AWAITING_CONFIRMATION, 422);
+            $action = $request->validate(['verification_action' => ['required', 'in:close,rework']])['verification_action'];
+            if ($action === 'rework') {
+                $reason = $request->validate(['reason' => ['required', 'string', 'max:1000']])['reason'];
+                $statusService->transition($report, ReportStatus::IN_PROGRESS, $reason, $user, ['visible_to_resident' => false]);
+            } else {
+                abort_if(config('reports.staff_resolution_requires_proof', true) && ! $report->proofPhotos()->exists(), 422);
+                $statusService->transition($report, ReportStatus::RESOLVED, 'Barangay staff verified the resolution and closed this concern.', $user, ['visible_to_resident' => true]);
+            }
+
+            return back()->with('success', $action === 'rework' ? 'Concern returned for rework.' : 'Resolution verified and closed.');
+        }
+
         abort_unless($user instanceof User && $user->role === 'admin', 403, 'Manual closure is restricted to administrators.');
 
         abort_unless($report->status === ReportStatus::AWAITING_CONFIRMATION, 422, 'Only reports awaiting confirmation can be manually closed.');
@@ -1624,10 +1706,16 @@ class ReportController extends Controller
         $updateTypeConfig = Report::UPDATE_TYPES[$validated['update_type']] ?? null;
         abort_unless($updateTypeConfig !== null, 422);
 
-        $targetStatus = $updateTypeConfig['status'];
+        $targetStatus = $validated['update_type'] === 'waiting_materials' && ($request->routeIs('assignments.*') || $request->has('internal_note'))
+            ? 'on_hold'
+            : $updateTypeConfig['status'];
         $message = $validated['message'] ?: ($updateTypeConfig['template'] ?? null);
         $expectedDate = $validated['expected_completion_date'] ?? null;
-        $visibleToResident = $request->boolean('visible_to_resident', true);
+        $splitMessages = $request->routeIs('assignments.*') || $request->has('internal_note');
+        $visibleToResident = $splitMessages ? filled($validated['message'] ?? null) : $request->boolean('visible_to_resident', true);
+        if ($splitMessages) {
+            $message = $validated['message'] ?? null;
+        }
 
         DB::transaction(function () use (
             $request,
@@ -1655,6 +1743,8 @@ class ReportController extends Controller
                 'visible_to_resident' => $visibleToResident,
                 'office_id' => $report->office_id,
                 'attachments' => $storedAttachments,
+                'internal_note' => $validated['internal_note'] ?? null,
+                'on_behalf_of_id' => $report->assigned_to !== $user->id ? $report->assigned_to : null,
             ];
             if ($targetStatus === ReportStatus::NO_ACTION) {
                 $extra['no_action_reason'] = ReportStatus::REASON_CANNOT_RESOLVE;
@@ -1670,6 +1760,17 @@ class ReportController extends Controller
         });
 
         return back()->with('success', 'Progress update posted successfully.');
+    }
+
+    public function returnToStaff(Request $request, Report $report, ReportStatusService $statusService): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && $user->is_active && ($user->isAdmin() || $user->role === 'staff'), 403);
+        abort_unless($statusService->canTransition($report->status, 'returned_to_staff'), 422);
+        $reason = $request->validate(['reason' => ['required', 'string', 'max:1000']])['reason'];
+        $statusService->transition($report, 'returned_to_staff', null, $user, ['internal_note' => $reason, 'visible_to_resident' => false]);
+
+        return back()->with('success', 'Concern returned to the staff review queue.');
     }
 
     public function reopenReport(
@@ -1710,7 +1811,7 @@ class ReportController extends Controller
             'Report reopened by staff: '.$validated['reason'],
             $user,
             [
-                'visible_to_resident' => true,
+                'visible_to_resident' => setting('closure_mode', 'resident_confirmation') !== 'staff_verification',
                 'office_id' => $report->office_id,
             ]
         );
@@ -1923,6 +2024,7 @@ class ReportController extends Controller
         ReportReviewService $reportReviewService,
         ReportStatusService $statusService
     ): RedirectResponse {
+        abort_if($report->reviewWorkspaceStep() !== 1, 422, 'Triage is locked.');
         $activeCategoryIds = Category::query()->where('is_active', true)->pluck('id')->all();
 
         $validated = $request->validate([
@@ -1972,6 +2074,7 @@ class ReportController extends Controller
         Report $report,
         ReportStatusService $statusService
     ): RedirectResponse {
+        abort_if($report->reviewWorkspaceStep() === 3, 422, 'Routing is locked. Use Reassign to change responsibility.');
         $reviewer = $request->user();
         abort_unless($reviewer instanceof User, 403);
 

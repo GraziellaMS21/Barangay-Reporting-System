@@ -9,6 +9,7 @@
   @php
     $currentUser = auth()->user();
     $isAdmin = $currentUser?->isAdmin() ?? false;
+    $assignmentWorkspace = \App\Support\AssignmentWorkspace::appliesTo($currentUser);
     $roleLabel = $isAdmin ? 'Admin' : 'Staff';
     $roleClass = $isAdmin ? 'admin' : 'staff';
     $brandSubtitle = \App\Support\DashboardType::resolve($currentUser)->value;
@@ -53,9 +54,12 @@
           <p>Barangay Calarian · Operations</p>
         </div>
         <div class="staff-header-actions flex flex-wrap items-center gap-3">
-          @unless(request()->routeIs('admin.dashboard') && $brandSubtitle === \App\Support\DashboardType::Office->value)
+          @unless($assignmentWorkspace || (request()->routeIs('admin.dashboard') && $brandSubtitle === \App\Support\DashboardType::Office->value))
             <x-ui.global-search />
           @endunless
+          @if(\App\Support\AssignmentWorkspace::canCoordinate($currentUser))
+            <x-ui.concern-notifications :internal="$assignmentWorkspace" />
+          @endif
           <x-year-switcher />
           @if($unconfirmedCount > 0)
             <x-ui.pending-badge :count="$unconfirmedCount" />

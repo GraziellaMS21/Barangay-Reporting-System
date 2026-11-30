@@ -19,7 +19,8 @@
   let aiState = root.dataset.aiState;
   let pollAttempts = 0;
   let officeTouched = false;
-  let currentWorkspaceStep = Number(root.dataset.defaultStep || 1);
+  const defaultWorkspaceStep = Number(root.dataset.defaultStep || 1);
+  let currentWorkspaceStep = defaultWorkspaceStep;
 
   const normalize = (value) => String(value ?? '').trim().toLocaleLowerCase();
   const rows = [...root.querySelectorAll('[data-review-row]')];
@@ -79,7 +80,8 @@
       const s = Number(btn.dataset.workspaceStep);
       const dot = btn.querySelector('.rw-step-dot');
       const title = btn.querySelector('span > span:first-child');
-      if (s < step || (root.dataset.isAfterRoute === 'true' && s < 3 && s !== step)) {
+      btn.toggleAttribute('aria-current', s === step);
+      if (s < defaultWorkspaceStep && s !== step) {
         dot.className = 'rw-step-dot w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold bg-emerald-600 text-white transition-all duration-200';
         dot.innerHTML = '<i class="fa-solid fa-check text-[10px]" aria-hidden="true"></i>';
         if (title) title.className = 'block text-xs sm:text-sm font-bold text-slate-800';
@@ -95,8 +97,8 @@
     });
     const c1 = document.getElementById('rw-connector-1');
     const c2 = document.getElementById('rw-connector-2');
-    if (c1) c1.style.width = step >= 2 ? '100%' : '0%';
-    if (c2) c2.style.width = step >= 3 ? '100%' : '0%';
+    if (c1) c1.style.width = defaultWorkspaceStep >= 2 ? '100%' : '0%';
+    if (c2) c2.style.width = defaultWorkspaceStep >= 3 ? '100%' : '0%';
   };
 
   // Urgency 1-Tap Pill Sync
@@ -406,8 +408,8 @@
     if (countLabel) countLabel.textContent = `${reviewedCount} of ${requiredRows.length} reviewed`;
     updateAcceptAllVisibility();
 
-    const category = root.querySelector('[name="category_id"]');
-    const urgency = root.querySelector('[name="urgency"]');
+    const category = form?.querySelector('[name="category_id"]');
+    const urgency = form?.querySelector('[name="urgency"]');
     const missingCategory = !category?.value;
     const missingUrgency = !urgency?.value;
     const hasUnverifiedAudio = root.dataset.hasUnverifiedAudio === 'true';
@@ -437,29 +439,10 @@
   };
 
   // Step navigation listeners
-  const attemptStep2 = () => {
-    const category = root.querySelector('[name="category_id"]');
-    const urgency = root.querySelector('[name="urgency"]');
-    const hasUnverifiedAudio = root.dataset.hasUnverifiedAudio === 'true';
-    if (hasUnverifiedAudio || !category?.value || !urgency?.value) {
-      if (!category?.value) category?.focus();
-      else if (!urgency?.value) root.querySelector('[data-urgency-pill-btn]')?.focus();
-      return false;
-    }
-    setWorkspaceStep(2);
-    return true;
-  };
-
-  root.querySelector('#rw-btn-to-step2')?.addEventListener('click', attemptStep2);
   root.querySelector('#rw-btn-back-step1')?.addEventListener('click', () => setWorkspaceStep(1));
-  root.querySelectorAll('[data-workspace-step]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const target = Number(btn.dataset.workspaceStep);
-      if (target === 2 && root.dataset.isAfterRoute !== 'true') {
-        attemptStep2();
-        return;
-      }
-      setWorkspaceStep(target);
+  root.querySelectorAll('[data-workspace-step]').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (!button.disabled) setWorkspaceStep(Number(button.dataset.workspaceStep));
     });
   });
 
@@ -560,7 +543,7 @@
   const updateStickySummary = () => {
     const summaryTextEl = root.querySelector('[data-action-summary-text]');
     if (!summaryTextEl) return;
-    const urgency = root.querySelector('[name="urgency"]')?.value || 'not set';
+    const urgency = form?.querySelector('[name="urgency"]')?.value || 'not set';
     if (currentMode === 'within') {
       const officeName = officeSelect?.selectedOptions[0]?.text || 'selected office';
       summaryTextEl.textContent = `Route to: ${officeName} · ${urgency}`;
@@ -672,13 +655,13 @@
     });
   });
 
-  root.querySelector('[name="urgency"]')?.addEventListener('change', (e) => {
+  form?.querySelector('[name="urgency"]')?.addEventListener('change', (e) => {
     const label = root.querySelector('[data-urgency-label]');
     if (label) label.textContent = e.target.value || 'not set';
     updateStickySummary();
   });
 
-  root.querySelector('[name="category_id"]')?.addEventListener('change', (event) => {
+  form?.querySelector('[name="category_id"]')?.addEventListener('change', (event) => {
     const decision = routingMap[event.target.value];
     if (!decision) return;
     const ruleMode = decision.within_authority ? 'within' : 'beyond';

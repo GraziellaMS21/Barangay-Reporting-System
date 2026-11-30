@@ -13,18 +13,19 @@
 <body class="bg-slate-50 text-slate-900 min-h-screen" data-turbo="{{ config('features.agency_turbo', true) ? 'true' : 'false' }}">
   @php
     $agencyUser = auth()->user();
+    $internalAssignee = \App\Support\AssignmentWorkspace::appliesTo($agencyUser);
     $agencyOffice = $agencyUser?->office;
     $isOfficeAdmin = (bool) ($agencyUser?->agencyRegistration?->is_office_admin ?? false);
-    $agencyNav = config('navigation.agency', []);
+    $agencyNav = config($internalAssignee ? 'navigation.admin' : 'navigation.agency', []);
     $positionTitle = $agencyUser?->agencyRegistration?->position_title ?? 'Representative';
   @endphp
   <div class="agency-shell flex min-h-screen">
     <!-- Agency Sidebar Rail -->
     <x-layout.sidebar
       :theme="'slate'"
-      :brand-title="'Agency Portal'"
+      :brand-title="$internalAssignee ? 'Concern assignments' : 'Agency Portal'"
       :brand-subtitle="$agencyOffice?->name ?? 'External Agency'"
-      :brand-route="route('agency.referrals.index')"
+      :brand-route="route($internalAssignee ? 'assignments.index' : 'agency.referrals.index')"
       :sections="$agencyNav"
       :current-user="$agencyUser"
       :user-role-label="$positionTitle"
@@ -43,12 +44,13 @@
           </button>
           <div>
             <h1 class="text-xl font-bold text-slate-900">@yield('page-heading', 'Agency Portal')</h1>
-            <p class="text-xs text-slate-500">Barangay Calarian · External Referral Management</p>
+            <p class="text-xs text-slate-500">Barangay Calarian · {{ $internalAssignee ? 'Concern assignments' : 'External Referral Management' }}</p>
           </div>
         </div>
         <div class="flex items-center gap-3">
+          @if($internalAssignee)<x-ui.concern-notifications :internal="true" />@endif
           <span class="px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-            {{ $agencyOffice?->name ?? 'External Partner' }}
+            {{ $agencyOffice?->name ?? ($internalAssignee ? 'Barangay Calarian' : 'External Partner') }}
           </span>
         </div>
       </header>

@@ -24,6 +24,7 @@ class GeneralSettingsController extends Controller
             'hall_address' => setting('barangay.hall_address', 'Calarian, Zamboanga City, 7000'),
             'contact_number' => setting('barangay.contact_number', '0917-123-4567'),
             'email' => setting('barangay.email', 'info@calarian.gov.ph'),
+            'closure_mode' => setting('closure_mode', 'resident_confirmation'),
             'cases_enabled' => (bool) setting('cases.enabled', true),
             'agencies_registration_open' => (bool) setting('agencies.registration_open', true),
             'default_format' => (string) setting('reports.default_format', 'print'),
@@ -35,7 +36,10 @@ class GeneralSettingsController extends Controller
 
     public function update(Request $request): RedirectResponse
     {
+        abort_if($request->has('closure_mode') && ! $request->user()?->isAdmin(), 403);
+
         $validated = $request->validate([
+            'closure_mode' => ['sometimes', 'required', 'in:resident_confirmation,staff_verification'],
             'barangay_name' => ['required', 'string', 'max:255'],
             'city' => ['required', 'string', 'max:255'],
             'province' => ['nullable', 'string', 'max:255'],
@@ -60,6 +64,10 @@ class GeneralSettingsController extends Controller
         $this->settings->set('agencies.registration_open', ! empty($validated['agencies_registration_open']), $request->user());
         $this->settings->set('reports.default_format', $validated['default_format'], $request->user());
         $this->settings->set('reports.paper_size', $validated['paper_size'], $request->user());
+
+        if (isset($validated['closure_mode']) && $validated['closure_mode'] !== setting('closure_mode', 'resident_confirmation')) {
+            $this->settings->set('closure_mode', $validated['closure_mode'], $request->user());
+        }
 
         return redirect()->route('admin.settings.general.edit')->with('success', 'General settings saved successfully.');
     }

@@ -4,11 +4,21 @@ namespace App\Support;
 
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class PortalNavigation
 {
     public static function allows(?User $user, array $item): bool
     {
+        $route = $item['route'] ?? '';
+        $isAssignee = AssignmentWorkspace::appliesTo($user);
+        if ($route === 'assignments.index') {
+            return $isAssignee;
+        }
+        if ($isAssignee && Str::is(AssignmentWorkspace::STAFF_REPORT_ROUTES, $route)) {
+            return false;
+        }
+
         return $user !== null
             && (empty($item['admin_only']) || $user->isAdmin())
             && (empty($item['office_admin_only']) || $user->agencyRegistration?->is_office_admin)

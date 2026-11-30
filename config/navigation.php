@@ -2,6 +2,9 @@
 
 return [
     'admin' => [
+        ['section' => 'Work', 'items' => [
+            ['route' => 'assignments.index', 'label' => 'Assigned to me', 'icon' => 'fa-solid fa-inbox', 'active_pattern' => 'assignments.*'],
+        ]],
         [
             'section' => 'Dashboard',
             'items' => [

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Events\ReportStatusChanged;
 use App\Models\Report;
 use App\Models\User;
+use App\Support\AssignmentWorkspace;
 use App\Support\ReportStatus;
 use Illuminate\Support\Facades\DB;
 
@@ -18,8 +19,10 @@ class ReportStatusService
         'submitted' => ['under_review', 'routed', 'needs_info', 'no_action', 'referred', 'merged', 'emergency_flagged'],
         'under_review' => ['routed', 'needs_info', 'no_action', 'referred', 'merged', 'emergency_flagged'],
         'reopened' => ['under_review', 'routed', 'in_progress', 'needs_info', 'no_action', 'referred', 'merged', 'emergency_flagged'],
-        'routed' => ['in_progress', 'needs_info', 'referred', 'no_action', 'emergency_flagged'],
-        'in_progress' => ['in_progress', 'needs_info', 'referred', 'no_action', 'awaiting_confirmation', 'emergency_flagged'],
+        'on_hold' => ['on_hold', 'in_progress', 'returned_to_staff', 'awaiting_confirmation'],
+        'returned_to_staff' => ['routed', 'referred'],
+        'routed' => ['on_hold', 'returned_to_staff', 'in_progress', 'needs_info', 'referred', 'no_action', 'emergency_flagged'],
+        'in_progress' => ['on_hold', 'returned_to_staff', 'in_progress', 'needs_info', 'referred', 'no_action', 'awaiting_confirmation', 'emergency_flagged'],
         'needs_info' => ['under_review', 'routed', 'in_progress', 'needs_info', 'referred', 'no_action', 'emergency_flagged'],
         'awaiting_confirmation' => ['resolved', 'no_action', 'in_progress', 'reopened', 'emergency_flagged'],
         'emergency_flagged' => ['no_action', 'under_review', 'in_progress'],
@@ -41,9 +44,21 @@ class ReportStatusService
         string $toStatus,
         ?string $note = null,
         ?User $user = null,
-        array $extraAttributes = []
+        array $extraAttributes = [],
+        bool $staffResolution = false,
+        bool $assigneeResolution = false
     ): Report {
-        if (! $this->canTransition($report->status, $toStatus)) {
+        $isStaffResolution = $staffResolution
+            && setting('closure_mode', 'resident_confirmation') === 'staff_verification'
+            && in_array($report->status, ['routed', 'in_progress', 'on_hold'], true)
+            && in_array($toStatus, ['awaiting_confirmation', 'resolved'], true);
+
+        $isAssignedProposal = $assigneeResolution
+            && $user !== null && (int) $report->assigned_to === (int) $user->id
+            && in_array($report->status, AssignmentWorkspace::WORK_STATUSES, true)
+            && $toStatus === ReportStatus::AWAITING_CONFIRMATION;
+
+        if (! $isStaffResolution && ! $isAssignedProposal && ! $this->canTransition($report->status, $toStatus)) {
             throw new \InvalidArgumentException("Transition from {$report->status} to {$toStatus} is not allowed.");
         }
 
@@ -86,6 +101,16 @@ class ReportStatusService
                 'no_action_reason' => $toStatus === ReportStatus::NO_ACTION ? $extraAttributes['no_action_reason'] : null,
                 'note' => $note,
             ], $extraAttributes);
+
+            $recipient = match ($toStatus) {
+                'routed' => $report->assigned_to,
+                'returned_to_staff', 'awaiting_confirmation' => $report->reviewed_by,
+                'in_progress' => in_array($fromStatus, ['awaiting_confirmation', 'resolved'], true) ? $report->assigned_to : null,
+                default => null,
+            };
+            if ($recipient !== null) {
+                $logData['notify_user_id'] = $recipient;
+            }
 
             $report->statusLogs()->create($logData);
 

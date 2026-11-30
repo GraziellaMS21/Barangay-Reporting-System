@@ -368,7 +368,7 @@
                 Ask Reporter for More Info
               </button>
             @endif
-            <button type="button" id="rw-btn-to-step2"
+            <button type="submit" name="intent" value="save" @disabled($emergencyActionOnly)
                     class="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold px-4 py-2.5 shadow-xs transition">
               <span>Continue to Route &amp; Assign</span>
               <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i>

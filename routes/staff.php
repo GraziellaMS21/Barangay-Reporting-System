@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\PhoneReportController;
 use App\Http\Controllers\Admin\ReferralController;
 use App\Http\Controllers\Admin\ReportAudioController;
 use App\Http\Controllers\Admin\ReportController as AdminReportController;
+use App\Http\Controllers\ReportThreadController;
 use App\Http\Controllers\VoiceAnalyzeController;
 use Illuminate\Support\Facades\Route;
 
@@ -28,6 +29,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin,staff'])
         Route::get('/reports/{report}/review-ai', [AdminReportController::class, 'reviewAiStatus'])->name('reports.review-ai');
         // Review form also carries "Prepare referral" (POST from card 3, Mode B),
         // so accept both verbs through the same endpoint.
+        Route::patch('/reports/{report}/review-info', [AdminReportController::class, 'editReviewInfo'])->name('reports.review-info');
         Route::match(['post', 'patch'], '/reports/{report}/review', [AdminReportController::class, 'saveReview'])->name('reports.review');
         Route::post('/reports/{report}/proof-photos', [AdminReportController::class, 'storeProofPhotos'])->name('reports.proof-photos.store');
         Route::get('/reports/{report}/proof-photos/{proofPhoto}', [AdminReportController::class, 'showProofPhotoImage'])->name('reports.proof-photos.show');
@@ -55,15 +57,18 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin,staff'])
         Route::post('/reports/{report}/info-requests', [AdminReportController::class, 'storeInfoRequest'])->name('reports.info-requests.store');
         // JSON thread for the chat modal (open + light polling while it is open).
         Route::get('/reports/{report}/info-requests', [AdminReportController::class, 'infoThread'])->name('reports.info-requests.index');
+        Route::post('/reports/{report}/thread', [ReportThreadController::class, 'store'])->name('reports.thread.store');
+        Route::get('/reports/{report}/thread/{message}/photo', [ReportThreadController::class, 'photo'])->name('reports.thread.photo');
         Route::post('/reports/{report}/internal-notes', [AdminReportController::class, 'storeInternalNote'])->name('reports.internal-notes.store');
         Route::post('/reports/{report}/updates', [AdminReportController::class, 'storeUpdate'])->name('reports.updates.store');
+        Route::post('/reports/{report}/return-to-staff', [AdminReportController::class, 'returnToStaff'])->name('reports.return-to-staff');
         Route::post('/reports/{report}/reopen', [AdminReportController::class, 'reopenReport'])->name('reports.reopen');
         Route::post('/reports/{report}/resolve', [AdminReportController::class, 'proposeResolution'])->name('reports.resolve');
         Route::post('/reports/{report}/escalate', [AdminReportController::class, 'escalate'])->name('reports.escalate');
         Route::get('/map', [AdminMapController::class, 'index'])->name('map');
     });
 
-    Route::middleware(['role:admin', 'permission:reports.view'])->group(function () {
+    Route::middleware('permission:reports.view')->group(function () {
         Route::post('/reports/{report}/close', [AdminReportController::class, 'closeManually'])->name('reports.close');
     });
 

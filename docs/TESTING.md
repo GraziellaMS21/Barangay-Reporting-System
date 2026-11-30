@@ -1,5 +1,10 @@
 # Testing Strategy & Verification Guide
 
+The assignment workspace feature suite checks thread privacy, unread counters, authorized photos, and access before and after reassignment alongside the seeded intake and committee workflow.
+
+
+`AssignedReportWorkspaceTest` covers assignment visibility, guarded endpoints, private instructions, progress, proof, and return to staff. Its seeded demo scenario routes a concern as Tanod Desk and checks access after login as both committee chairs.
+
 `StaffDashboardTest` covers demo account login and landing views, permission-specific widgets, agency isolation, and office scoping even when a different office is supplied in the URL. `DashboardTypeTest` verifies resolver priority. `DashboardControllerTest` exercises the full admin metrics and the minimal staff dashboard separately.
 
 `PortalNavigationTest` exercises the demo role landing pages, exact staff preset sidebar menus, denied module and action URLs, and the landing fallback for staff without dashboard access.

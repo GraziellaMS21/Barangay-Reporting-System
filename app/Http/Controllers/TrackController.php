@@ -24,7 +24,7 @@ class TrackController extends Controller
 {
     public function index(): Response
     {
-        return response()->view('resident.track')->header('Referrer-Policy', 'no-referrer');
+        return response()->view('resident.track', ['recentReports' => session('resident_recent_reports', [])])->header('Referrer-Policy', 'no-referrer');
     }
 
     public function search(Request $request): RedirectResponse
@@ -98,6 +98,9 @@ class TrackController extends Controller
             return redirect()->route('track.index')
                 ->withErrors(['tracking_code' => 'Use the private access link or access key from your submission receipt.']);
         }
+
+        $recentReports = array_diff(session('resident_recent_reports', []), [$report->tracking_code]);
+        session()->put('resident_recent_reports', array_slice([$report->tracking_code, ...$recentReports], 0, 4));
 
         $pendingInfoRequest = $report->infoRequests->first(fn ($req) => $req->responded_at === null);
         $latestResolutionProof = $report->resolutionProofs->first();
@@ -173,6 +176,8 @@ class TrackController extends Controller
         string $trackingCode,
         ReportStatusService $statusService
     ): RedirectResponse {
+        abort_if(setting('closure_mode', 'resident_confirmation') === 'staff_verification', 403);
+
         $data = $request->validate([
             'rating' => ['nullable', 'integer', 'between:1,5'],
             'comment' => ['nullable', 'string', 'max:1000'],
@@ -222,6 +227,8 @@ class TrackController extends Controller
         string $trackingCode,
         ReportStatusService $statusService
     ): RedirectResponse {
+        abort_if(setting('closure_mode', 'resident_confirmation') === 'staff_verification', 403);
+
         $data = $request->validate([
             'reason' => ['required', 'string', 'min:10', 'max:1000'],
         ], [

@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use App\Models\Report;
+use App\Support\AssignmentWorkspace;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -17,6 +18,11 @@ class StoreReportUpdateRequest extends FormRequest
         $user = $this->user();
         if (! $user || ! $user->is_active) {
             return false;
+        }
+
+        if ($this->routeIs('assignments.*')) {
+            return AssignmentWorkspace::appliesTo($user)
+                && (int) $this->route('report')->assigned_to === (int) $user->id;
         }
 
         if ($user->isAdmin()) {
@@ -50,7 +56,7 @@ class StoreReportUpdateRequest extends FormRequest
         ]);
 
         return [
-            'update_type' => ['required', 'string', Rule::in(array_keys(Report::UPDATE_TYPES))],
+            'update_type' => ['required', 'string', Rule::in($this->routeIs('assignments.*') ? AssignmentWorkspace::UPDATE_TYPES : array_keys(Report::UPDATE_TYPES))],
             'message' => [
                 Rule::requiredIf(function () {
                     $type = $this->input('update_type');
@@ -67,6 +73,7 @@ class StoreReportUpdateRequest extends FormRequest
                 'date',
                 'after_or_equal:today',
             ],
+            'internal_note' => ['nullable', 'string', 'max:2000'],
             'visible_to_resident' => ['nullable', 'boolean'],
             'photos' => ['nullable', 'array', 'max:'.$proofConfig['max_files']],
             'photos.*' => [

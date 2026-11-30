@@ -16,6 +16,9 @@ class StatusLog extends Model
         'no_action_reason',
         'update_type',
         'note',
+        'internal_note',
+        'on_behalf_of_id',
+        'notify_user_id',
         'expected_completion_date',
         'visible_to_resident',
         'attachments',
@@ -40,6 +43,11 @@ class StatusLog extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function onBehalfOf(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'on_behalf_of_id');
+    }
+
     public function poster(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
@@ -52,6 +60,10 @@ class StatusLog extends Model
 
     public function getUpdateTitleAttribute(): string
     {
+        if ($this->update_type === 'review_info_edited') {
+            return 'Review info edited';
+        }
+
         if ($this->update_type && isset(Report::UPDATE_TYPES[$this->update_type])) {
             return Report::UPDATE_TYPES[$this->update_type]['label'];
         }

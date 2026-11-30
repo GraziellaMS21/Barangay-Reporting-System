@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Category;
 use App\Models\Purok;
 use App\Models\Report;
+use App\Services\SettingsService;
 use App\Support\ReportStatus;
 use Database\Seeders\CategoryQuestionSeeder;
 use Database\Seeders\CategorySeeder;
@@ -87,6 +88,11 @@ class ResidentTrackingAuthorizationTest extends TestCase
             ->assertSee($report->tracking_code)
             ->assertSee('Status History');
 
+        $this->get(route('track.index'))->assertOk()
+            ->assertSee('Recently opened in this session:')
+            ->assertSee(route('track.show', $report->tracking_code))
+            ->assertDontSee($report->resident_access_token);
+
         $this->post(route('track.confirm', $report->tracking_code), [
             'rating' => 5,
             'comment' => 'The repair is complete.',
@@ -104,6 +110,47 @@ class ResidentTrackingAuthorizationTest extends TestCase
             'rating' => 4,
             'comment' => 'Follow-up feedback from the authorized resident.',
         ]);
+    }
+
+    public function test_default_mode_allows_an_authorized_resident_to_dispute_resolution(): void
+    {
+        $report = $this->reportWithCredential(['status' => ReportStatus::AWAITING_CONFIRMATION]);
+        $this->post(route('track.search'), ['tracking_code' => $report->resident_access_token]);
+        $this->post(route('track.reopen', $report->tracking_code), ['reason' => 'The issue is still present.'])
+            ->assertRedirect(route('track.show', $report->tracking_code));
+        $this->assertSame(ReportStatus::REOPENED, $report->fresh()->status);
+    }
+
+    public function test_staff_verification_hides_and_rejects_resident_closure_actions(): void
+    {
+        app(SettingsService::class)->set('closure_mode', 'staff_verification');
+        $report = $this->reportWithCredential(['status' => ReportStatus::AWAITING_CONFIRMATION]);
+
+        $this->post(route('track.search'), ['tracking_code' => $report->resident_access_token]);
+        $this->get(route('track.show', $report->tracking_code))
+            ->assertOk()->assertDontSee('confirm-fixed-form')->assertDontSee('reopen-case-form');
+        $this->post(route('track.confirm', $report->tracking_code))->assertForbidden();
+        $this->post(route('track.reopen', $report->tracking_code), ['reason' => 'The issue is still present.'])->assertForbidden();
+        $this->assertSame(ReportStatus::AWAITING_CONFIRMATION, $report->fresh()->status);
+    }
+
+    public function test_staff_verification_can_return_for_rework_and_close(): void
+    {
+        app(SettingsService::class)->set('closure_mode', 'staff_verification');
+        config(['reports.staff_resolution_requires_proof' => false]);
+        $this->actingAsAdmin();
+        $report = $this->reportWithCredential(['status' => ReportStatus::AWAITING_CONFIRMATION]);
+
+        $this->post(route('admin.reports.close', $report), ['verification_action' => 'rework'])
+            ->assertSessionHasErrors('reason');
+        $this->post(route('admin.reports.close', $report), ['verification_action' => 'rework', 'reason' => 'Repair needs a second inspection.'])
+            ->assertRedirect();
+        $this->assertSame(ReportStatus::IN_PROGRESS, $report->fresh()->status);
+        $this->post(route('admin.reports.resolve', $report), ['note' => 'Repaired and inspected.'])
+            ->assertRedirect();
+        $this->assertSame(ReportStatus::AWAITING_CONFIRMATION, $report->fresh()->status);
+        $this->post(route('admin.reports.close', $report), ['verification_action' => 'close'])->assertRedirect();
+        $this->assertSame(ReportStatus::RESOLVED, $report->fresh()->status);
     }
 
     public function test_anonymous_submission_receipt_provides_private_access_without_exposing_it_publicly(): void

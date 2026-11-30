@@ -87,6 +87,17 @@
             </div>
         </x-ui.card>
 
+        @if(auth()->user()?->isAdmin())
+            <x-ui.card title="Concern closure">
+                <x-ui.form-field label="Closure mode" name="closure_mode" hint="Staff verification is for demos and testing pending Barangay Secretary confirmation.">
+                    <select id="closure_mode" name="closure_mode" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        <option value="resident_confirmation" @selected(old('closure_mode', $settings['closure_mode']) === 'resident_confirmation')>Resident confirmation</option>
+                        <option value="staff_verification" @selected(old('closure_mode', $settings['closure_mode']) === 'staff_verification')>Staff verification</option>
+                    </select>
+                </x-ui.form-field>
+            </x-ui.card>
+        @endif
+
         <!-- Module Switches & Printing Preferences -->
         <x-ui.card title="Operational Modules & Printing Defaults">
             <div class="space-y-4">

@@ -167,6 +167,7 @@ class ReportProgressUpdateTest extends TestCase
             ->post(route('admin.reports.updates.store', $report), [
                 'update_type' => 'work_started',
                 'message' => 'Sanitation crew has started clearing the area.',
+                'internal_note' => 'Private truck schedule for staff.',
                 'expected_completion_date' => $expectedDate,
                 'visible_to_resident' => '1',
             ])
@@ -181,6 +182,9 @@ class ReportProgressUpdateTest extends TestCase
             ])
             ->assertRedirect();
 
+        $token = Report::generateResidentAccessToken();
+        $report->forceFill(['resident_access_token' => $token, 'resident_access_token_hash' => hash('sha256', $token)])->save();
+        $this->post(route('track.search'), ['tracking_code' => $report->fresh()->resident_access_token]);
         $response = $this->get(route('track.show', $report->tracking_code));
 
         $response->assertOk()
@@ -188,6 +192,7 @@ class ReportProgressUpdateTest extends TestCase
             ->assertSee('Sanitation crew has started clearing the area.')
             ->assertSee('Barangay Sanitation Office')
             ->assertSee('Expected completion: '.now()->addDays(2)->format('M d, Y'))
+            ->assertDontSee('Private truck schedule for staff.')
             ->assertDontSee('Internal note: truck #2 needs tire repair before second trip.')
             ->assertDontSee('Staff Member');
     }

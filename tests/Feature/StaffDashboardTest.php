@@ -44,24 +44,19 @@ class StaffDashboardTest extends TestCase
         }
     }
 
-    public function test_office_dashboard_uses_only_the_users_office_even_with_a_different_filter(): void
+    public function test_office_workers_land_in_their_own_assignment_workspace(): void
     {
         $office = Office::create(['name' => 'Infrastructure', 'type' => 'internal', 'is_internal' => true]);
-        $other = Office::create(['name' => 'Sanitation', 'type' => 'internal', 'is_internal' => true]);
-        $user = $this->staff('office_staff', ['office_id' => $office->id, 'email' => 'infrastructure@calarian.gov.ph']);
-        $sanitation = $this->staff('office_staff', ['office_id' => $other->id, 'email' => 'sanitation@calarian.gov.ph']);
-        Report::factory()->create(['office_id' => $office->id, 'assigned_to' => $user->id, 'tracking_code' => 'OFFICE-OWN']);
-        Report::factory()->create(['office_id' => $other->id, 'assigned_to' => $user->id, 'tracking_code' => 'OFFICE-OTHER']);
+        $worker = $this->staff('office_staff', ['office_id' => $office->id]);
+        $colleague = $this->staff('office_staff', ['office_id' => $office->id]);
+        Report::factory()->create(['office_id' => $office->id, 'assigned_to' => $worker->id, 'tracking_code' => 'OFFICE-OWN']);
+        Report::factory()->create(['office_id' => $office->id, 'assigned_to' => $colleague->id, 'tracking_code' => 'OFFICE-OTHER']);
 
-        $this->post('/login', ['email' => $user->email, 'password' => 'password'])
-            ->assertRedirect(route('admin.dashboard'));
-        $this->get(route('admin.dashboard', ['office_id' => $other->id]))->assertOk()
-            ->assertSee(DashboardType::Office->value)->assertSee('OFFICE-OWN')->assertDontSee('OFFICE-OTHER');
-        $this->post(route('logout'));
-        $this->post('/login', ['email' => $sanitation->email, 'password' => 'password'])
-            ->assertRedirect(route('admin.dashboard'));
-        $this->get(route('admin.dashboard'))->assertOk()
-            ->assertSee(DashboardType::Office->value)->assertSee('OFFICE-OTHER')->assertDontSee('OFFICE-OWN');
+        $this->post('/login', ['email' => $worker->email, 'password' => 'password'])
+            ->assertRedirect(route('assignments.index'));
+        $this->get(route('admin.dashboard'))->assertRedirect(route('assignments.index'));
+        $this->get(route('assignments.index'))->assertOk()
+            ->assertSee('Assigned to me')->assertSee('OFFICE-OWN')->assertDontSee('OFFICE-OTHER');
     }
 
     public function test_captain_and_secretary_land_on_full_admin_dashboard(): void

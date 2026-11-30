@@ -641,7 +641,7 @@
               </div>
             @endif
             @php
-              $noActionLog = $report->statusLogs->where('to_status', 'no_action')->last();
+              $noActionLog = $report->statusLogs->where('to_status', 'no_action')->filter(fn ($log) => $log->visible_to_resident !== false)->last();
             @endphp
             @if($noActionLog?->note)
               <div>
@@ -757,7 +757,7 @@
           @endif
 
           <!-- Confirmation or Reopen Choice: Equal Choices -->
-          @if(!$report->resolution_confirmed_at)
+          @if(setting('closure_mode', 'resident_confirmation') !== 'staff_verification' && !$report->resolution_confirmed_at)
             <div style="margin-top:1.25rem;">
               <h4 style="margin:0 0 0.4rem;color:var(--ink);font-size:1.1rem;font-weight:800;">
                 <i class="fa-solid fa-clipboard-question" style="color:var(--blue);margin-right:0.35rem;"></i>
@@ -852,7 +852,7 @@
                 </div>
               </div>
             </div>
-          @else
+          @elseif($report->resolution_confirmed_at)
             <!-- Already Confirmed Notice -->
             <div style="background:#ffffff;border:1.5px solid #86efac;border-radius:12px;padding:1.15rem;margin-top:1rem;">
               <p style="margin:0;color:#16a34a;font-weight:800;font-size:0.98rem;display:flex;align-items:center;gap:0.45rem;">
@@ -1103,16 +1103,5 @@
     }
   })();
 
-  document.addEventListener('DOMContentLoaded', () => {
-    try {
-      const code = '{{ $report->tracking_code }}';
-      if (code) {
-        let codes = JSON.parse(localStorage.getItem('calarian_recent_codes') || '[]');
-        if (!Array.isArray(codes)) codes = [];
-        codes = [code, ...codes.filter(c => c !== code)].slice(0, 5);
-        localStorage.setItem('calarian_recent_codes', JSON.stringify(codes));
-      }
-    } catch (e) { }
-  });
   </script>
 @endsection

@@ -9,7 +9,7 @@
     $aiReady = $aiStatus === 'done' && !empty($aiSuggestions);
     $detectedLang = $intake->detected_language ?? $aiSuggestions['detected_language'] ?? 'English';
     $aiConfidence = $intake->ai_confidence ?? $aiSuggestions['confidence'] ?? null;
-    $referenceCode = $intake->complaint_number ?: ('CMP-' . str_pad($intake->id, 5, '0', STR_PAD_LEFT));
+    $referenceCode = $intake->complaint_number ?: ($intake->tracking_code ?: 'No official number yet');
 
     // Initial matched category
     $suggestedCatName = $aiSuggestions['suggested_category'] ?? $intake->case_type_suggestion ?? '';
@@ -58,6 +58,18 @@
                         <span>Submitted / Pending Intake</span>
                     </span>
                 @endif
+                @if($intake->source === 'online_portal' && $intake->status === 'pending')
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                        <i class="fa-solid fa-triangle-exclamation text-amber-600"></i>
+                        <span>Unverified Online Intake</span>
+                    </span>
+                @endif
+                @if($intake->tracking_code)
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-slate-100 text-slate-800 border border-slate-300">
+                        <i class="fa-solid fa-hashtag text-slate-500"></i>
+                        <span>Tracking: {{ $intake->tracking_code }}</span>
+                    </span>
+                @endif
                 @if($detectedLang)
                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
                         <i class="fa-solid fa-language text-slate-500"></i>
@@ -80,7 +92,7 @@
                     <i class="fa-solid fa-wand-magic-sparkles mr-1 text-purple-600"></i> Accept All AI
                 </button>
             @endif
-            @if($intake->status !== 'docketed')
+            @if(in_array($intake->status, ['pending', 'needs_clarification']))
                 <button type="button" onclick="openClarifyModal()" class="px-3 py-2 text-xs font-semibold text-purple-700 bg-purple-50 border border-purple-200 rounded-lg hover:bg-purple-100 transition-colors">
                     <i class="fa-solid fa-circle-question mr-1"></i> Clarification
                 </button>
@@ -127,6 +139,49 @@
             </div>
         </div>
     </div>
+
+    <!-- Repeat-Activity Advisory Flags (FC3.3.2) -->
+    @if(($contactRepeatCount ?? 0) > 0 || ($respondentRepeatCount ?? 0) > 0)
+        <div class="bg-amber-50 border border-amber-300 rounded-xl p-4 shadow-xs space-y-2">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-triangle-exclamation text-amber-600"></i>
+                <h3 class="text-xs font-bold text-amber-900 uppercase tracking-wider">
+                    Repeat-Activity Assessment Flags (Past 30 Days)
+                </h3>
+                <span class="text-[11px] font-medium text-amber-700 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-full">
+                    Advisory flag only — verify facts, do not auto-reject
+                </span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                @if(($contactRepeatCount ?? 0) > 0)
+                    <div class="flex items-start gap-2.5 bg-white border border-amber-200 rounded-lg p-3">
+                        <i class="fa-solid fa-phone-volume text-amber-600 mt-0.5"></i>
+                        <div>
+                            <span class="block text-xs font-bold text-slate-800">
+                                {{ $contactRepeatCount }} other complaint(s) from this contact number
+                            </span>
+                            <span class="block text-[11px] text-slate-500">
+                                Complainant contact has filed multiple complaints within the last 30 days. No daily cap applies; check for legitimate separate incidents.
+                            </span>
+                        </div>
+                    </div>
+                @endif
+                @if(($respondentRepeatCount ?? 0) > 0)
+                    <div class="flex items-start gap-2.5 bg-white border border-amber-200 rounded-lg p-3">
+                        <i class="fa-solid fa-user-tag text-amber-600 mt-0.5"></i>
+                        <div>
+                            <span class="block text-xs font-bold text-slate-800">
+                                {{ $respondentRepeatCount }} other complaint(s) naming this respondent
+                            </span>
+                            <span class="block text-[11px] text-slate-500">
+                                Normalized respondent name matches existing intake records. Check for consolidated disputes or recurring neighborhood patterns.
+                            </span>
+                        </div>
+                    </div>
+                @endif
+            </div>
+        </div>
+    @endif
 
     <!-- Clarification Modal (TR5.4) -->
     <div id="clarifyModal" class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 hidden">
@@ -639,6 +694,32 @@
                                 </a>
                             @endif
                         </div>
+                    @elseif($intake->status === 'rejected')
+                        <div class="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-xs space-y-1.5">
+                            <div class="font-bold flex items-center gap-1.5 text-rose-900">
+                                <i class="fa-solid fa-ban text-rose-600"></i>
+                                <span>Intake Rejected / Closed</span>
+                            </div>
+                            <p class="text-[11px] text-rose-700">This complaint request was rejected or closed as duplicate. It cannot be docketed into a Katarungang Pambarangay case.</p>
+                            @if($intake->outcome_reason)
+                                <div class="text-[10px] bg-white border border-rose-200 rounded p-1.5 font-mono text-rose-900">
+                                    {{ $intake->outcome_reason }}
+                                </div>
+                            @endif
+                        </div>
+                    @elseif($intake->status === 'referred')
+                        <div class="p-3 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 text-xs space-y-1.5">
+                            <div class="font-bold flex items-center gap-1.5 text-blue-900">
+                                <i class="fa-solid fa-share text-blue-600"></i>
+                                <span>Referred to Outside Agency</span>
+                            </div>
+                            <p class="text-[11px] text-blue-700">This complaint was formally referred to an outside agency. It cannot be docketed as a local barangay case.</p>
+                            @if($intake->outcome_reason)
+                                <div class="text-[10px] bg-white border border-blue-200 rounded p-1.5 font-mono text-blue-900">
+                                    {{ $intake->outcome_reason }}
+                                </div>
+                            @endif
+                        </div>
                     @else
                         <button type="submit" 
                                 id="btn-confirm-docket"
@@ -737,20 +818,23 @@
                 <form action="{{ route('admin.complaints.reject', $intake) }}" method="POST" class="space-y-4">
                     @csrf
                     <div>
-                        <label for="outcome_reason" class="block text-xs font-bold text-slate-700 mb-1">Reason for Rejection <span class="text-red-600">*</span></label>
+                        <label for="outcome_reason" class="block text-xs font-bold text-slate-700 mb-1">Reason for Rejection / Redirection <span class="text-red-600">*</span></label>
                         <select name="outcome_reason" id="outcome_reason" required class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border">
-                            <option value="Non-resident / Lack of jurisdiction">Non-resident / Lack of jurisdiction</option>
-                            <option value="Exempt matter / VAWC / Child Protection">Exempt matter / VAWC / Child Protection (Refer to PNP/DSWD)</option>
-                            <option value="Criminal offense beyond Lupon jurisdiction">Criminal offense beyond Lupon jurisdiction</option>
-                            <option value="Incomplete or unverifiable information">Incomplete or unverifiable information</option>
-                            <option value="Withdrawn by complainant">Withdrawn by complainant</option>
-                            <option value="Other">Other</option>
+                            <option value="">-- Select Decision Reason --</option>
+                            <option value="Duplicate intake of existing complaint or case">Duplicate intake of existing complaint or case</option>
+                            <option value="Not proceeding: Non-resident / Lack of territorial jurisdiction">Not proceeding: Non-resident / Lack of territorial jurisdiction</option>
+                            <option value="Not proceeding: Exempt matter / VAWC / Child Protection (Refer to PNP/DSWD)">Not proceeding: Exempt matter / VAWC / Child Protection (Refer to PNP/DSWD)</option>
+                            <option value="Not proceeding: Criminal offense beyond Lupon jurisdiction">Not proceeding: Criminal offense beyond Lupon jurisdiction</option>
+                            <option value="Not proceeding: Incomplete or unverifiable information">Not proceeding: Incomplete or unverifiable information</option>
+                            <option value="Not proceeding: Resolved informally by parties">Not proceeding: Resolved informally by parties</option>
+                            <option value="Not proceeding: Withdrawn by complainant">Not proceeding: Withdrawn by complainant</option>
+                            <option value="Other official reason">Other official reason</option>
                         </select>
                     </div>
 
                     <div>
                         <label for="explanation_note" class="block text-xs font-bold text-slate-700 mb-1">Detailed Explanation Note <span class="text-red-600">*</span></label>
-                        <textarea name="explanation_note" id="explanation_note" rows="3" required placeholder="Explain why this complaint request was rejected..." class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border font-sans"></textarea>
+                        <textarea name="explanation_note" id="explanation_note" rows="3" required minlength="5" placeholder="Explain why this complaint request was rejected or closed as duplicate..." class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border font-sans"></textarea>
                     </div>
 
                     <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">

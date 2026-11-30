@@ -27,31 +27,9 @@
         </x-slot:actions>
     </x-ui.page-header>
 
-    <!-- Docket vs Pending Intakes Tab Strip -->
-    <div class="border-b border-slate-200 flex gap-6">
-        <a href="{{ route('admin.cases.index') }}" 
-           class="pb-3 text-sm font-semibold border-b-2 flex items-center gap-2 {{ ($activeTab ?? 'docket') !== 'pending_intake' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-700' }}">
-            <i class="fa-solid fa-scale-balanced"></i>
-            <span>Cases Docket</span>
-        </a>
-        <a href="{{ route('admin.cases.index', ['tab' => 'pending_intake']) }}" 
-           class="pb-3 text-sm font-semibold border-b-2 flex items-center gap-2 {{ ($activeTab ?? 'docket') === 'pending_intake' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-700' }}">
-            <i class="fa-solid fa-inbox"></i>
-            <span>Pending Intakes</span>
-            @if(!empty($pendingIntakesCount) && $pendingIntakesCount > 0)
-                <span class="px-2 py-0.5 text-xs font-bold rounded-full bg-amber-100 text-amber-800">
-                    {{ $pendingIntakesCount }}
-                </span>
-            @endif
-        </a>
-    </div>
-
-    @if(($activeTab ?? 'docket') === 'pending_intake')
-        @include('admin.cases.partials.pending-intakes-tab')
-    @else
-
+    <!-- Filters Card -->
     <div class="directory-table-card">
-        <form method="GET" action="{{ route('admin.cases.index') }}" class="directory-filter-toolbar">
+        <form method="GET" action="{{ route('admin.cases.index') }}" class="directory-filter-toolbar grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 text-sm">
             <!-- Search -->
             <div class="sm:col-span-2 xl:col-span-2">
                 <label for="search" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Search Docket</label>
@@ -265,8 +243,5 @@
         @endif
     </x-ui.table>
     </div>
-    @endif
-
-    @include('admin.cases.partials.reject-intake-modal')
 </div>
 @endsection

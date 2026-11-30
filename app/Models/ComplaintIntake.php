@@ -12,6 +12,7 @@ class ComplaintIntake extends Model
 
     protected $fillable = [
         'complaint_number',
+        'tracking_code',
         'source',
         'source_report_id',
         'encoded_by',

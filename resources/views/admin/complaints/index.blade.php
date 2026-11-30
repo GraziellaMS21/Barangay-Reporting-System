@@ -160,7 +160,7 @@
                     'rejected' => 'red',
                 ];
                 $currentColor = $statusColors[$complaint->status] ?? 'slate';
-                $code = $complaint->complaint_number ?: 'CMP-' . str_pad($complaint->id, 5, '0', STR_PAD_LEFT);
+                $code = $complaint->complaint_number ?: ($complaint->tracking_code ?: 'No official number yet');
             @endphp
             <tr class="hover:bg-slate-50/80 transition-colors">
                 <!-- Received / Submitted -->
@@ -168,6 +168,9 @@
                     <a href="{{ route('admin.complaints.show', $complaint) }}" class="font-mono font-bold text-blue-600 hover:underline">
                         {{ $code }}
                     </a>
+                    @if($complaint->tracking_code && $complaint->complaint_number)
+                        <div class="text-[10px] font-mono text-slate-500">Ref: {{ $complaint->tracking_code }}</div>
+                    @endif
                     <div class="font-medium text-slate-800 mt-0.5">{{ $complaint->submitted_at?->diffForHumans() }}</div>
                     <div class="text-[10px] text-slate-400">{{ $complaint->submitted_at?->format('M j, Y g:i A') }}</div>
                     @if($complaint->source === 'walk_in')
@@ -179,8 +182,8 @@
                             Concern Handoff
                         </span>
                     @else
-                        <span class="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                            Citizen Portal
+                        <span class="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-300">
+                            Unverified Online Intake
                         </span>
                     @endif
                 </td>

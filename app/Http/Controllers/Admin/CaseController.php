@@ -5,11 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\BarangayCase;
 use App\Models\CaseNote;
-use App\Models\CaseParty;
-use App\Models\CaseStatusLog;
 use App\Models\CaseType;
 use App\Models\ComplaintIntake;
-use App\Models\Party;
 use App\Models\Purok;
 use App\Models\Report;
 use App\Models\User;
@@ -26,7 +23,6 @@ use App\Support\CaseStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -47,8 +43,13 @@ class CaseController extends Controller
     /**
      * Display a paginated docket list of barangay cases.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
+        // Enforce module separation: Redirect legacy pending_intake tab to dedicated Complaints module
+        if ($request->query('tab') === 'pending_intake') {
+            return redirect()->route('admin.complaints.index');
+        }
+
         $user = $request->user();
         $viewingFy = $this->fiscalYearContext->viewing();
         $selectedFy = $request->query('fiscal_year_id', $viewingFy?->id);
@@ -95,18 +96,6 @@ class CaseController extends Controller
 
         $cases = $query->paginate(20)->withQueryString();
 
-        $activeTab = $request->query('tab', 'docket');
-        $pendingIntakesCount = ComplaintIntake::query()->where('status', 'pending')->count();
-        $pendingIntakes = null;
-
-        if ($activeTab === 'pending_intake') {
-            $pendingIntakes = ComplaintIntake::query()
-                ->where('status', 'pending')
-                ->latest('submitted_at')
-                ->paginate(20)
-                ->withQueryString();
-        }
-
         $caseTypes = CaseType::query()->where('is_active', true)->orderBy('sort_order')->get();
         $puroks = Purok::query()->orderBy('name')->get();
         $staffMembers = User::query()->where('is_active', true)->orderBy('name')->get()
@@ -123,10 +112,7 @@ class CaseController extends Controller
             'purokId',
             'residency',
             'assignedTo',
-            'search',
-            'activeTab',
-            'pendingIntakesCount',
-            'pendingIntakes'
+            'search'
         ));
     }
 
@@ -184,157 +170,51 @@ class CaseController extends Controller
     }
 
     /**
-     * Show the form for docketing a new case.
+     * Show the form for docketing a new case (Gated per Decision D-6).
      */
-    public function create(Request $request): View
+    public function create(Request $request): RedirectResponse
     {
-        $sourceReportId = $request->query('source_report_id');
-        $sourceReport = $sourceReportId ? Report::find($sourceReportId) : null;
-
+        // Enforce Decision D-6: Cases cannot be created directly without an originating complaint intake
         $sourceIntakeId = $request->query('intake_id');
-        $sourceIntake = $sourceIntakeId ? ComplaintIntake::find($sourceIntakeId) : null;
+        if ($sourceIntakeId) {
+            $sourceIntake = ComplaintIntake::find($sourceIntakeId);
+            if ($sourceIntake) {
+                return redirect()->route('admin.complaints.show', $sourceIntake);
+            }
+        }
 
-        $caseTypes = CaseType::query()->where('is_active', true)->orderBy('sort_order')->get();
-        $puroks = Purok::query()->orderBy('name')->get();
+        $sourceReportId = $request->query('source_report_id');
+        if ($sourceReportId) {
+            return redirect()->route('admin.complaints.create', ['source_report_id' => $sourceReportId])
+                ->with('warning', 'Barangay Cases cannot be created directly from reports (Decision D-6). Please endorse as a Complaint Intake first.');
+        }
 
-        return view('admin.cases.create', compact('sourceReport', 'sourceIntake', 'caseTypes', 'puroks'));
+        return redirect()->route('admin.complaints.index')
+            ->with('warning', 'Barangay Cases cannot be created directly (Decision D-6). Every case must originate from an eligible Complaint Intake.');
     }
 
     /**
      * Store a newly docketed case in storage.
+     *
+     * Decision D-6: ALL case creation must go through CaseDocketingService via
+     * the Complaints module docket action (admin.complaints.docket).
+     * This route is fully closed — it redirects unconditionally to prevent
+     * bypass of eligibility checks, idempotency guards, and audit logging.
      */
     public function store(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'case_type_id' => ['required', 'exists:case_types,id'],
-            'filed_on' => ['required', 'date', 'before_or_equal:today'],
-            'incident_date' => ['nullable', 'date', 'before_or_equal:filed_on'],
-            'incident_location' => ['nullable', 'string', 'max:255'],
-            'purok_id' => ['nullable', 'exists:puroks,id'],
-            'title' => ['nullable', 'string', 'max:150'],
-            'narrative' => ['required', 'string', 'min:20', 'max:5000'],
-            'source' => ['nullable', 'string', 'in:walk_in,online_report,complaint_intake,referral,other'],
-            'source_report_id' => ['nullable', 'exists:reports,id'],
-            'source_intake_id' => ['nullable', 'exists:complaint_intakes,id'],
-            'is_confidential' => ['nullable', 'boolean'],
-            'parties' => ['required', 'array', 'min:2'],
-            'parties.*.role' => ['required', 'in:complainant,respondent,witness'],
-            'parties.*.party_id' => ['nullable', 'exists:parties,id'],
-            'parties.*.full_name' => ['required_without:parties.*.party_id', 'nullable', 'string', 'max:120'],
-            'parties.*.residency_status' => ['required_without:parties.*.party_id', 'nullable', 'in:resident,non_resident,unverified'],
-            'parties.*.purok_id' => ['nullable', 'exists:puroks,id'],
-            'parties.*.contact_number' => ['nullable', 'string', 'max:40'],
-            'parties.*.address_line' => ['nullable', 'string', 'max:255'],
-            'parties.*.home_barangay' => ['nullable', 'string', 'max:100'],
-            'parties.*.home_city' => ['nullable', 'string', 'max:100'],
-            'parties.*.residency_basis' => ['nullable', 'string', 'max:200'],
-        ]);
+        $sourceIntakeId = $request->input('source_intake_id');
 
-        // Require at least one complainant and one respondent
-        $complainantCount = collect($validated['parties'])->where('role', 'complainant')->count();
-        $respondentCount = collect($validated['parties'])->where('role', 'respondent')->count();
-
-        if ($complainantCount < 1 || $respondentCount < 1) {
-            return back()->withInput()->withErrors([
-                'parties' => 'A case must have at least one complainant and at least one respondent.',
-            ]);
+        // If a source_intake_id was supplied, redirect to the proper docket action
+        // in the Complaints module, which enforces CaseDocketingService.
+        if ($sourceIntakeId && ($intake = ComplaintIntake::find($sourceIntakeId))) {
+            return redirect()->route('admin.complaints.show', $intake)
+                ->with('warning', 'Cases must be docketed from the Complaint review screen (D-6). Use the "Docket Case" action on the complaint below.');
         }
 
-        $case = DB::transaction(function () use ($validated, $request) {
-            $fy = $this->fiscalYearService->forNewRecord();
-            $caseNumber = $this->numberingService->next('case', $fy);
-
-            $caseType = CaseType::find($validated['case_type_id']);
-
-            // Auto-generate title if omitted
-            $title = $validated['title'] ?? null;
-            if (empty($title)) {
-                $compName = collect($validated['parties'])->firstWhere('role', 'complainant')['full_name'] ?? 'Complainant';
-                $respName = collect($validated['parties'])->firstWhere('role', 'respondent')['full_name'] ?? 'Respondent';
-                $title = "{$caseType->name}: {$compName} vs. {$respName}";
-            }
-
-            $case = BarangayCase::create([
-                'case_number' => $caseNumber,
-                'fiscal_year_id' => $fy->id,
-                'case_type_id' => $caseType->id,
-                'source' => $validated['source'] ?? (! empty($validated['source_report_id']) ? 'online_report' : 'walk_in'),
-                'source_report_id' => $validated['source_report_id'] ?? null,
-                'title' => substr($title, 0, 150),
-                'narrative' => $validated['narrative'],
-                'filed_on' => $validated['filed_on'],
-                'incident_date' => $validated['incident_date'] ?? null,
-                'incident_location' => $validated['incident_location'] ?? null,
-                'purok_id' => $validated['purok_id'] ?? null,
-                'status' => CaseStatus::FILED,
-                'encoded_by' => $request->user()->id,
-                'is_confidential' => (bool) ($validated['is_confidential'] ?? false),
-            ]);
-
-            if (! empty($validated['source_intake_id'])) {
-                $intake = ComplaintIntake::find($validated['source_intake_id']);
-                if ($intake) {
-                    $intake->update([
-                        'status' => 'docketed',
-                        'case_id' => $case->id,
-                        'reviewed_by' => $request->user()->id,
-                        'reviewed_at' => now(),
-                    ]);
-                }
-            }
-
-            // Attach parties
-            foreach ($validated['parties'] as $partyInput) {
-                $party = null;
-                if (! empty($partyInput['party_id'])) {
-                    $party = Party::find($partyInput['party_id']);
-                } else {
-                    $party = Party::create([
-                        'full_name' => $partyInput['full_name'],
-                        'residency_status' => $partyInput['residency_status'] ?? 'unverified',
-                        'purok_id' => $partyInput['purok_id'] ?? null,
-                        'contact_number' => $partyInput['contact_number'] ?? null,
-                        'address_line' => $partyInput['address_line'] ?? null,
-                        'home_barangay' => $partyInput['home_barangay'] ?? null,
-                        'home_city' => $partyInput['home_city'] ?? null,
-                        'residency_basis' => $partyInput['residency_basis'] ?? null,
-                    ]);
-                }
-
-                CaseParty::create([
-                    'case_id' => $case->id,
-                    'party_id' => $party->id,
-                    'role' => $partyInput['role'],
-                    'residency_at_filing' => $party->residency_status,
-                ]);
-            }
-
-            // Create initial status log
-            CaseStatusLog::create([
-                'case_id' => $case->id,
-                'user_id' => $request->user()->id,
-                'from_status' => null,
-                'to_status' => CaseStatus::FILED,
-                'note' => 'Case docketed in system.',
-                'created_at' => now(),
-            ]);
-
-            $this->audit->log($request->user(), 'case.created', $case, [], [
-                'case_number' => $case->case_number,
-                'status' => $case->status,
-                'title' => $case->title,
-            ]);
-
-            return $case;
-        });
-
-        if ($request->input('action') === 'issue_summons') {
-            return redirect()->route('admin.cases.show', $case)
-                ->with('success', "Case {$case->case_number} docketed. Print the complaint for signing, then schedule the first hearing & issue summons.");
-        }
-
-        return redirect()->route('admin.cases.show', $case)
-            ->with('success', "Case {$case->case_number} successfully docketed.");
+        // No valid source_intake_id — block entirely.
+        return redirect()->route('admin.complaints.index')
+            ->with('error', 'Direct case creation is forbidden per Katarungang Pambarangay rule D-6. Cases must originate from an eligible Complaint Intake.');
     }
 
     /**
@@ -567,12 +447,12 @@ class CaseController extends Controller
     }
 
     /**
-     * Hook to convert a problem report into a blotter case.
+     * Hook to convert a problem report into a blotter case (Gated per Decision D-6).
      */
     public function convertFromReport(Request $request, Report $report): RedirectResponse
     {
-        return redirect()->route('admin.cases.create', [
+        return redirect()->route('admin.complaints.create', [
             'source_report_id' => $report->id,
-        ]);
+        ])->with('warning', 'Community reports cannot be converted directly into Barangay Cases (Decision D-6). Please endorse as a Complaint Intake first.');
     }
 }

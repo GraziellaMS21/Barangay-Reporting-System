@@ -87,6 +87,9 @@
       </main>
     </div>
   </div>
+  @if($isAdmin || ($currentUser && $currentUser->hasPermission('settings.manage')))
+    @include('components.ui.floating-setup-guide')
+  @endif
   <button type="button" class="staff-drawer-overlay" aria-label="Close staff navigation" tabindex="-1"></button>
   <script>document.querySelectorAll('[data-toast]').forEach(el=>{setTimeout(()=>{el.style.opacity='0';el.style.transition='opacity .3s';setTimeout(()=>el.remove(),300);},3000);});</script>
   @stack('scripts')

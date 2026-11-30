@@ -92,7 +92,7 @@
                     <i class="fa-solid fa-wand-magic-sparkles mr-1 text-purple-600"></i> Accept All AI
                 </button>
             @endif
-            @if($intake->status !== 'docketed')
+            @if(in_array($intake->status, ['pending', 'needs_clarification']))
                 <button type="button" onclick="openClarifyModal()" class="px-3 py-2 text-xs font-semibold text-purple-700 bg-purple-50 border border-purple-200 rounded-lg hover:bg-purple-100 transition-colors">
                     <i class="fa-solid fa-circle-question mr-1"></i> Clarification
                 </button>
@@ -692,6 +692,32 @@
                                     <i class="fa-solid fa-gavel"></i>
                                     <span>Open Case Docket</span>
                                 </a>
+                            @endif
+                        </div>
+                    @elseif($intake->status === 'rejected')
+                        <div class="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-xs space-y-1.5">
+                            <div class="font-bold flex items-center gap-1.5 text-rose-900">
+                                <i class="fa-solid fa-ban text-rose-600"></i>
+                                <span>Intake Rejected / Closed</span>
+                            </div>
+                            <p class="text-[11px] text-rose-700">This complaint request was rejected or closed as duplicate. It cannot be docketed into a Katarungang Pambarangay case.</p>
+                            @if($intake->outcome_reason)
+                                <div class="text-[10px] bg-white border border-rose-200 rounded p-1.5 font-mono text-rose-900">
+                                    {{ $intake->outcome_reason }}
+                                </div>
+                            @endif
+                        </div>
+                    @elseif($intake->status === 'referred')
+                        <div class="p-3 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 text-xs space-y-1.5">
+                            <div class="font-bold flex items-center gap-1.5 text-blue-900">
+                                <i class="fa-solid fa-share text-blue-600"></i>
+                                <span>Referred to Outside Agency</span>
+                            </div>
+                            <p class="text-[11px] text-blue-700">This complaint was formally referred to an outside agency. It cannot be docketed as a local barangay case.</p>
+                            @if($intake->outcome_reason)
+                                <div class="text-[10px] bg-white border border-blue-200 rounded p-1.5 font-mono text-blue-900">
+                                    {{ $intake->outcome_reason }}
+                                </div>
                             @endif
                         </div>
                     @else

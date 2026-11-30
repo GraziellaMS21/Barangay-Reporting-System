@@ -267,6 +267,11 @@ class ComplaintController extends Controller
                 ->with('status', "This complaint has already been docketed as Case {$complaint->case->case_number}.");
         }
 
+        if (! in_array($complaint->status, ['pending', 'needs_clarification'])) {
+            return redirect()->back()
+                ->with('error', "Cannot docket an intake with status '{$complaint->status}'. Only pending or clarified complaints can be docketed.");
+        }
+
         $validated = $request->validate([
             'case_type_id' => ['required', 'exists:case_types,id'],
             'purok_id' => ['nullable', 'exists:puroks,id'],
@@ -420,9 +425,9 @@ class ComplaintController extends Controller
      */
     public function reject(Request $request, ComplaintIntake $complaint): RedirectResponse
     {
-        if ($complaint->status === 'docketed') {
+        if (in_array($complaint->status, ['docketed', 'referred', 'rejected'])) {
             return redirect()->back()
-                ->with('error', 'Cannot reject an intake that has already been docketed into an official Barangay Case.');
+                ->with('error', "Cannot reject an intake that is already '{$complaint->status}'.");
         }
 
         $validated = $request->validate([
@@ -457,9 +462,9 @@ class ComplaintController extends Controller
      */
     public function requestClarification(Request $request, ComplaintIntake $complaint): RedirectResponse
     {
-        if ($complaint->status === 'docketed') {
+        if (! in_array($complaint->status, ['pending', 'needs_clarification'])) {
             return redirect()->back()
-                ->with('error', 'Cannot request clarification on an intake that has already been docketed into an official Barangay Case.');
+                ->with('error', "Cannot request clarification on an intake with status '{$complaint->status}'.");
         }
 
         $validated = $request->validate([
@@ -491,9 +496,9 @@ class ComplaintController extends Controller
      */
     public function refer(Request $request, ComplaintIntake $complaint): RedirectResponse
     {
-        if ($complaint->status === 'docketed') {
+        if (in_array($complaint->status, ['docketed', 'rejected', 'referred'])) {
             return redirect()->back()
-                ->with('error', 'Cannot refer an intake that has already been docketed into an official Barangay Case.');
+                ->with('error', "Cannot refer an intake that is already '{$complaint->status}'.");
         }
 
         $validated = $request->validate([

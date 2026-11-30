@@ -466,4 +466,65 @@ class ComplaintWorkflowTest extends TestCase
         $retryAiAttempt = $this->actingAs($this->staff)->post(route('admin.complaints.retry-ai', $docketedIntake));
         $retryAiAttempt->assertSessionHas('error');
     }
+
+    public function test_cannot_docket_rejected_complaint_and_cannot_reject_referred_complaint(): void
+    {
+        // 1. Cannot docket a rejected complaint
+        $rejectedIntake = ComplaintIntake::create([
+            'source' => 'online_portal',
+            'tracking_code' => 'TRK-REJECTED1',
+            'complainant_name' => 'Rejected Complainant',
+            'complainant_contact' => '0917-111-2222',
+            'complainant_address' => 'Purok 1',
+            'respondent_name' => 'Respondent A',
+            'respondent_address' => 'Purok 1',
+            'what_happened' => 'Out of jurisdiction dispute.',
+            'status' => 'rejected',
+            'outcome_reason' => 'Not proceeding: Non-resident: Parties live outside Calarian',
+        ]);
+
+        $docketAttempt = $this->actingAs($this->staff)->post(route('admin.complaints.docket', $rejectedIntake), [
+            'case_type_id' => $this->caseType->id,
+            'purok_id' => $this->purok->id,
+            'what_happened' => 'Out of jurisdiction dispute.',
+            'kp_eligibility' => [
+                'same_barangay' => '1',
+                'kp_matter' => '1',
+                'non_confidential' => '1',
+                'residency_verified' => '1',
+            ],
+        ]);
+        $docketAttempt->assertSessionHas('error');
+        $this->assertEquals('rejected', $rejectedIntake->fresh()->status);
+        $this->assertNull($rejectedIntake->fresh()->case_id);
+
+        // 2. Cannot reject a referred complaint
+        $referredIntake = ComplaintIntake::create([
+            'source' => 'online_portal',
+            'tracking_code' => 'TRK-REFERRED1',
+            'complainant_name' => 'Referred Complainant',
+            'complainant_contact' => '0917-333-5555',
+            'complainant_address' => 'Purok 1',
+            'respondent_name' => 'Respondent B',
+            'respondent_address' => 'Purok 1',
+            'what_happened' => 'Criminal incident referred to police.',
+            'status' => 'referred',
+            'outcome_reason' => 'Referred to PNP Calarian: Criminal offense',
+        ]);
+
+        $rejectReferredAttempt = $this->actingAs($this->staff)->post(route('admin.complaints.reject', $referredIntake), [
+            'outcome_reason' => 'Other official reason',
+            'explanation_note' => 'Trying to reject an already referred intake.',
+        ]);
+        $rejectReferredAttempt->assertSessionHas('error');
+        $this->assertEquals('referred', $referredIntake->fresh()->status);
+
+        // 3. Cannot refer a rejected complaint
+        $referRejectedAttempt = $this->actingAs($this->staff)->post(route('admin.complaints.refer', $rejectedIntake), [
+            'referral_target' => 'PNP Calarian',
+            'referral_reason' => 'Trying to refer after rejection.',
+        ]);
+        $referRejectedAttempt->assertSessionHas('error');
+        $this->assertEquals('rejected', $rejectedIntake->fresh()->status);
+    }
 }

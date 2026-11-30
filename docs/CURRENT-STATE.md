@@ -1,5 +1,7 @@
 # Current Implementation State & Code Gap Analysis
 
+The resident AI complaint hint can copy the description, Purok, landmark, and a matching category into the guest session. The complaint form shows the copied narrative and any matching type suggestion, and clears the draft after successful submission. Photos, coordinates, and AI-generated text are outside the handoff.
+
 The concern review stepper opens from persisted status and review completion. Completed panels are read only. Staff can correct reviewed information with a reason on an open concern, and routing is editable again after Return to staff. The staff timeline labels private notes separately from public updates.
 
 

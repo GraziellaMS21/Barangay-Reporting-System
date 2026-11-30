@@ -789,6 +789,8 @@ Retain the historical findings in the existing project documentation. Do not rep
 | TR2.7 | Preserve Step 3 and submission behavior | Build/Test | Existing photos, contact, anonymity, consent, validation, tracking | Complete |
 | TR2.8 | Testing and regression verification | Test | Resident/browser/backend/AI failure-mode verification | Prototype complete |
 
+The TR2.3 complaint hint offers an optional guest-session handoff to the existing complaint intake form, with a separate blank-form link. Residents review the copied description and location, complete the remaining fields, and explicitly submit the complaint.
+
 ### Remaining TR2.4 official-data work
 
 1. Obtain official Calarian barangay and Purok boundary records from an authorized source.

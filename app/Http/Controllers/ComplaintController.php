@@ -3,31 +3,88 @@
 namespace App\Http\Controllers;
 
 use App\Models\CaseType;
+use App\Models\Category;
 use App\Models\ComplaintIntake;
+use App\Models\Purok;
 use App\Services\GeminiService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class ComplaintController extends Controller
 {
+    private const FALLBACK_CASE_TYPES = [
+        'Neighborhood Dispute' => 'Neighborhood Dispute',
+        'Unpaid Debt / Financial' => 'Unpaid Debt / Financial',
+        'Property / Boundary' => 'Property / Boundary',
+        'Physical Injury / Threat' => 'Physical Injury / Threat',
+        'Other' => 'Other Concern',
+    ];
+
     /**
      * Show the resident dispute complaint intake form.
      */
     public function create(Request $request): View
     {
-        $caseTypes = CaseType::query()
+        return view('resident.complaint.create', [
+            'caseTypes' => $this->caseTypeOptions(),
+            'draft' => $request->query('from') === 'concern' ? $request->session()->get('complaint_draft', []) : [],
+        ]);
+    }
+
+    private function caseTypeOptions(): array
+    {
+        $names = CaseType::query()
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->orderBy('name')
-            ->get();
+            ->pluck('name');
 
-        return view('resident.complaint.create', [
-            'caseTypes' => $caseTypes,
+        return $names->mapWithKeys(fn (string $name): array => [$name => $name])->all() + self::FALLBACK_CASE_TYPES;
+    }
+
+    public function draft(Request $request): RedirectResponse
+    {
+        $validator = Validator::make(['draft' => $request->except('_token')], [
+            'draft' => ['required', 'array:description,purok_id,landmark,category_id'],
+            'draft.description' => ['required', 'string', 'max:5000'],
+            'draft.purok_id' => ['nullable', 'integer', 'exists:puroks,id'],
+            'draft.landmark' => ['nullable', 'string', 'max:255'],
+            'draft.category_id' => ['nullable', 'integer', 'exists:categories,id'],
+        ], [], [
+            'draft' => 'complaint draft',
+            'draft.description' => 'description',
+            'draft.purok_id' => 'Purok',
+            'draft.landmark' => 'landmark',
+            'draft.category_id' => 'category',
         ]);
+
+        if (! $request->expectsJson() && $validator->fails()) {
+            return redirect()->route('reports.create')->withErrors($validator);
+        }
+
+        $validated = $validator->validate()['draft'];
+
+        $purok = Purok::find($validated['purok_id'] ?? null);
+        $category = Category::find($validated['category_id'] ?? null);
+        $location = implode(', ', array_filter([$purok?->name, $validated['landmark'] ?? null], filled(...)));
+        $suffix = $location === '' ? '' : "\n\nLocation: ".$location;
+        $description = $validated['description'];
+        $maxDescription = 5000 - mb_strlen($suffix);
+        $suggestion = $category?->name;
+
+        $request->session()->put('complaint_draft', [
+            'source' => $validated,
+            'incident_narrative' => mb_substr($description, 0, $maxDescription).$suffix,
+            'case_type_suggestion' => array_key_exists($suggestion ?? '', $this->caseTypeOptions()) ? $suggestion : null,
+            'description_shortened' => mb_strlen($description) > $maxDescription,
+        ]);
+
+        return redirect()->route('complaint.create', ['from' => 'concern']);
     }
 
     /**
@@ -153,6 +210,8 @@ class ComplaintController extends Controller
             'recent_complaint_tracking_code' => $trackingCode,
             'recent_complaint_id' => $intake->id,
         ]);
+
+        $request->session()->forget('complaint_draft');
 
         return redirect()->route('complaint.received')->with('tracking_code', $trackingCode);
     }

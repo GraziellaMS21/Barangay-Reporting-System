@@ -380,7 +380,7 @@ Every transition to `no_action` strictly requires selecting 1 of 6 standardized 
 
 ### 8.1 Advisory Scope
 Google Gemini REST API (default `gemini-3.1-flash-lite` via `config('services.gemini.model')`) provides technical acceleration and advisory triage only:
-1. **Pre-Submission Concern Classification (`POST /report/analyze-concern`)**: Stateless advisory Step 1 analysis classifying description text into `community_problem`, `incident`, `possible_formal_complaint`, or `uncertain`, suggesting an active category, drafting a summary, and offering up to 3 non-PII clarification questions `[IMPLEMENTED]`.
+1. **Pre-Submission Concern Classification (`POST /report/analyze-concern`)**: Stateless advisory Step 1 analysis classifying description text into `community_problem`, `incident`, `possible_formal_complaint`, or `uncertain`, suggesting an active category, drafting a summary, and offering up to 3 non-PII clarification questions `[IMPLEMENTED]`. The possible complaint notice offers an optional session draft handoff to the existing complaint form.
 2. **Post-Submission Category & Urgency Suggestion (`ProcessNewReport`)**: Evaluates narrative and images asynchronously against active database categories; suggests category and urgency tier (`Low`, `Medium`, `High`, `Critical`) with confidence score `[IMPLEMENTED]`.
 3. **Executive Summarization**: Synthesizes multi-paragraph English/Filipino/Bisaya/Chavacano descriptions into concise plain-language summaries `[IMPLEMENTED]`.
 4. **Photo Inspection & Mismatch Flag**: Analyzes image contents; sets `photo_mismatch = true` if the attached photo depicts unrelated imagery `[IMPLEMENTED]`.

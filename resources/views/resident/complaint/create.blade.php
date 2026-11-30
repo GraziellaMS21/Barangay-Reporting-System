@@ -108,6 +108,16 @@
 
   <!-- Main Complaint Form Card (Direct Form) -->
   <section id="complaint-form-wrapper" class="complaint-card">
+    @if($draft)
+      <aside id="complaint-draft-notice" class="rounded-xl border border-blue-200 bg-blue-50 p-4 mb-4">
+        <p>We copied your details from your concern. Please review and complete the remaining fields.</p>
+        <p>Photos are not copied. Bring any supporting photos when you visit Barangay Hall.</p>
+        @if($draft['description_shortened'])
+          <p>We shortened the copied description to fit the location. You can find the full description in your concern form.</p>
+        @endif
+        <button type="button" class="btn btn-ghost btn-small" onclick="document.getElementById('complaint-draft-notice').hidden = true; document.getElementById('complainant_name').focus();">Dismiss</button>
+      </aside>
+    @endif
     @if($errors->any())
       <div role="alert" style="background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:1rem 1.25rem;margin-bottom:1.5rem;">
         <div style="display:flex;align-items:center;gap:0.5rem;font-weight:700;color:#b91c1c;margin-bottom:0.4rem;">
@@ -217,7 +227,7 @@
 
       <div class="field-group" style="margin-bottom:1.25rem;">
         <label for="incident_narrative">Incident Narrative (Explain who, where, what, why, when) <span class="text-red-600">*</span></label>
-        <textarea name="incident_narrative" id="incident_narrative" rows="5" required minlength="10" maxlength="5000" placeholder="Tell us what happened in your own words. Include who was involved, where and when it happened, what happened and why.">{{ old('incident_narrative') }}</textarea>
+        <textarea name="incident_narrative" id="incident_narrative" rows="5" required minlength="10" maxlength="5000" placeholder="Tell us what happened in your own words. Include who was involved, where and when it happened, what happened and why.">{{ old('incident_narrative', $draft['incident_narrative'] ?? '') }}</textarea>
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-top:0.35rem;">
           <p class="field-hint" style="margin:0;font-size:0.8rem;color:#64748b;">
             You may write in English, Filipino, Bisaya, or Chavacano (minimum 10 characters).
@@ -235,14 +245,9 @@
         <label for="case_type_suggestion">Dispute Category (Optional)</label>
         <select name="case_type_suggestion" id="case_type_suggestion">
           <option value="">-- Choose dispute type (optional) --</option>
-          @foreach($caseTypes as $ct)
-            <option value="{{ $ct->name }}" @selected(old('case_type_suggestion') === $ct->name)>{{ $ct->name }}</option>
+          @foreach($caseTypes as $name => $label)
+            <option value="{{ $name }}" @selected(old('case_type_suggestion', $draft['case_type_suggestion'] ?? '') === (string) $name)>{{ $label }}</option>
           @endforeach
-          <option value="Neighborhood Dispute" @selected(old('case_type_suggestion') === 'Neighborhood Dispute')>Neighborhood Dispute</option>
-          <option value="Unpaid Debt / Financial" @selected(old('case_type_suggestion') === 'Unpaid Debt / Financial')>Unpaid Debt / Financial</option>
-          <option value="Property / Boundary" @selected(old('case_type_suggestion') === 'Property / Boundary')>Property / Boundary</option>
-          <option value="Physical Injury / Threat" @selected(old('case_type_suggestion') === 'Physical Injury / Threat')>Physical Injury / Threat</option>
-          <option value="Other" @selected(old('case_type_suggestion') === 'Other')>Other Concern</option>
         </select>
       </div>
 

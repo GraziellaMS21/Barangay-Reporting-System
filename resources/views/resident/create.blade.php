@@ -1431,11 +1431,15 @@
       </div>
     </div>
 
+    @php
+      $concernDraft = session('complaint_draft.source', []);
+      $selectedCategory = old('category_id', $concernDraft['category_id'] ?? null);
+    @endphp
     <form id="report-form-el" method="POST" action="{{ route('reports.store') }}" enctype="multipart/form-data">
       @csrf
       <input type="hidden" name="has_consent_field" value="1">
       <input type="hidden" name="report_type" id="report_type_input" value="non_emergency">
-      <input type="hidden" name="category_id" id="category_id_input" value="{{ old('category_id') }}">
+      <input type="hidden" name="category_id" id="category_id_input" value="{{ $selectedCategory }}">
       <input type="hidden" name="lat" id="lat" value="{{ old('lat') }}">
       <input type="hidden" name="lng" id="lng" value="{{ old('lng') }}">
       <input type="hidden" name="is_ongoing" id="is_ongoing" value="{{ old('is_ongoing') !== null ? old('is_ongoing') : '' }}">
@@ -1507,7 +1511,7 @@
               </div>
             </div>
             <textarea id="description" name="description" class="wizard-textarea" rows="4" required minlength="10" maxlength="2000"
-              placeholder="Please describe the issue in detail...">{{ old('description') }}</textarea>
+              placeholder="Please describe the issue in detail...">{{ old('description', $concernDraft['description'] ?? '') }}</textarea>
             <p class="field-hint" data-i18n="hint_description" style="margin:0.35rem 0 0;font-size:0.78rem;color:var(--wiz-muted);">
               English, Filipino, Bisaya, or Chavacano
             </p>
@@ -1529,10 +1533,10 @@
 
           <div class="cat-chips-wrap">
             @foreach($sortedCategories as $category)
-              <button type="button" class="cat-chip {{ old('category_id') == $category->id ? 'selected' : '' }}"
+              <button type="button" class="cat-chip {{ $selectedCategory == $category->id ? 'selected' : '' }}"
                 data-cat-id="{{ $category->id }}" data-cat-slug="{{ $category->slug }}"
                 onclick="selectCategory({{ $category->id }})"
-                aria-pressed="{{ old('category_id') == $category->id ? 'true' : 'false' }}">
+                aria-pressed="{{ $selectedCategory == $category->id ? 'true' : 'false' }}">
                 @if($category->slug === 'drainage') <i class="fa-solid fa-water"></i>
                 @elseif($category->slug === 'garbage') <i class="fa-solid fa-trash-can"></i>
                 @elseif($category->slug === 'road-damage') <i class="fa-solid fa-road"></i>
@@ -1619,11 +1623,16 @@
               <!-- Possible Formal Complaint Guidance -->
               <div id="ai-assist-complaint-note" class="ai-assist-alert" style="display:none;background:#faf5ff;border:1px solid #e9d5ff;color:#581c87;">
                 <p style="margin:0 0 0.4rem;" data-i18n="ai_complaint_body">
-                  This concern may be more appropriate for the formal complaint process. You may review the separate File a Complaint option if you are seeking formal barangay intervention.
+                  Your concern may be suitable for the formal complaint process. You can copy your details into the complaint form and review them before submitting.
                 </p>
-                <a href="{{ route('complaint.create') }}" style="font-weight:700;color:#6b21a8;text-decoration:underline;font-size:0.82rem;" data-i18n="ai_complaint_link">
-                  Review File a Complaint &rarr;
-                </a>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem 0.75rem;">
+                  <button type="submit" form="complaint-draft-form" class="btn btn-navy btn-small" data-i18n="ai_complaint_continue">
+                    Continue as a Complaint
+                  </button>
+                  <a href="{{ route('complaint.create') }}" style="font-weight:700;color:#6b21a8;text-decoration:underline;" data-i18n="ai_complaint_link">
+                    Start with a blank form
+                  </a>
+                </div>
               </div>
 
               <!-- Summary (Separate from Resident Description) -->
@@ -1815,7 +1824,7 @@
                 <select id="purok_id" name="purok_id" class="wizard-select">
                   <option value="" data-i18n="opt_select_purok">Select purok</option>
                   @foreach($puroks as $purok)
-                    <option value="{{ $purok->id }}" @selected(old('purok_id') == $purok->id)>{{ $purok->display_name }}</option>
+                    <option value="{{ $purok->id }}" @selected(old('purok_id', $concernDraft['purok_id'] ?? null) == $purok->id)>{{ $purok->display_name }}</option>
                   @endforeach
                 </select>
               </div>
@@ -1825,7 +1834,7 @@
                   <i class="fa-solid fa-signs-post" style="color:var(--wiz-blue);margin-right:0.3rem;"></i>
                   <span data-i18n="lbl_landmark">Landmark or Street</span>
                 </label>
-                <input type="text" id="landmark" name="landmark" class="wizard-input" value="{{ old('landmark') }}"
+                <input type="text" id="landmark" name="landmark" class="wizard-input" maxlength="255" value="{{ old('landmark', $concernDraft['landmark'] ?? '') }}"
                   placeholder="e.g. Near the chapel, beside school">
               </div>
 
@@ -2112,6 +2121,19 @@
         </dialog>
       @endif
     </form>
+    <form id="complaint-draft-form" method="POST" action="{{ route('complaint.draft') }}" hidden>
+      @csrf
+      @foreach (['description' => 'description', 'purok_id' => 'purok_id', 'landmark' => 'landmark', 'category_id' => 'category_id_input'] as $field => $sourceId)
+        <input type="hidden" name="{{ $field }}" data-source="{{ $sourceId }}">
+      @endforeach
+    </form>
+    <script>
+      document.getElementById('complaint-draft-form').addEventListener('submit', (event) => {
+        event.currentTarget.querySelectorAll('[data-source]').forEach((field) => {
+          field.value = document.getElementById(field.dataset.source).value;
+        });
+      });
+    </script>
   </section>
 
   <!-- Privacy Notice Modal -->
@@ -2262,8 +2284,9 @@
         ai_cat_dismissed: "Dismissed",
         ai_emg_title: "Possible urgent safety concern",
         ai_emg_body: "If anyone is in immediate danger, please call 911 or the barangay emergency hotlines directly. AI cannot dispatch emergency services.",
-        ai_complaint_body: "This concern may be more appropriate for the formal complaint process. You may review the separate File a Complaint option if you are seeking formal barangay intervention.",
-        ai_complaint_link: "Review File a Complaint →",
+        ai_complaint_body: "Your concern may be suitable for the formal complaint process. You can copy your details into the complaint form and review them before submitting.",
+        ai_complaint_continue: "Continue as a Complaint",
+        ai_complaint_link: "Start with a blank form",
         ai_class_community_problem: "Community Concern",
         ai_class_incident: "Incident",
         ai_class_possible_formal_complaint: "May Require a Formal Complaint",
@@ -2412,8 +2435,9 @@
         ai_cat_dismissed: "Binalewala",
         ai_emg_title: "Posibleng agarang panganib sa kaligtasan",
         ai_emg_body: "Kung may nasa agarang panganib, tumawag agad sa 911 o sa mga emergency hotline ng barangay. Hindi makapagpapadala ng serbisyong pang-emergency ang AI.",
-        ai_complaint_body: "Ang concern na ito ay maaaring mas angkop sa pormal na proseso ng reklamo. Maaari mong tingnan ang hiwalay na opsyon na File a Complaint kung nais ng pormal na aksyon ng barangay.",
-        ai_complaint_link: "Tingnan ang File a Complaint →",
+        ai_complaint_body: "Maaaring mas angkop sa pormal na proseso ng reklamo ang iyong concern. Maaari mong kopyahin ang mga detalye sa form ng reklamo at suriin ang mga ito bago isumite.",
+        ai_complaint_continue: "Magpatuloy sa Paghahain ng Reklamo",
+        ai_complaint_link: "Magsimula sa blangkong form",
         ai_class_community_problem: "Suliranin sa Komunidad",
         ai_class_incident: "Insidente",
         ai_class_possible_formal_complaint: "Maaaring Nangangailangan ng Pormal na Reklamo",

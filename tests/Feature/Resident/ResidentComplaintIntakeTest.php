@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Resident;
 
+use App\Models\Category;
 use App\Models\ComplaintIntake;
 use App\Models\FiscalYear;
+use App\Models\Purok;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -34,6 +36,43 @@ class ResidentComplaintIntakeTest extends TestCase
         $response->assertSee('Submit Complaint Request');
     }
 
+    public function test_guest_can_copy_a_concern_into_a_complaint_draft(): void
+    {
+        $purok = Purok::create(['name' => 'Purok 2', 'is_active' => true]);
+        $category = Category::create(['name' => 'Neighborhood Dispute', 'slug' => 'neighborhood-dispute']);
+        $description = 'A dispute about the shared entrance.';
+        $draftUrl = route('complaint.create', ['from' => 'concern']);
+
+        $this->post(route('complaint.draft'), [
+            'description' => $description,
+            'purok_id' => $purok->id,
+            'landmark' => 'Community hall',
+            'category_id' => $category->id,
+        ])->assertRedirect($draftUrl)
+            ->assertSessionHas('complaint_draft.incident_narrative', $description."\n\nLocation: Purok 2, Community hall")
+            ->assertSessionHas('complaint_draft.case_type_suggestion', 'Neighborhood Dispute');
+
+        $this->get($draftUrl)->assertOk()
+            ->assertSee('We copied your details from your concern.')
+            ->assertSee($description)
+            ->assertSee('Location: Purok 2, Community hall');
+        $this->get(route('complaint.create'))->assertOk()->assertDontSee($description);
+        $this->get(route('reports.create'))->assertOk()->assertSee($description);
+        $this->assertDatabaseCount('complaint_intakes', 0);
+    }
+
+    public function test_complaint_draft_rejects_extra_fields_and_invalid_references(): void
+    {
+        $this->postJson(route('complaint.draft'), [
+            'description' => 'A dispute about the shared entrance.',
+            'purok_name' => 'Untrusted location',
+            'purok_id' => 999999,
+            'category_id' => 999999,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['draft', 'draft.purok_id', 'draft.category_id'])
+            ->assertSessionMissing('complaint_draft');
+    }
+
     public function test_honeypot_submission_redirects_without_creating_record(): void
     {
         $response = $this->post(route('complaint.store'), [
@@ -59,6 +98,9 @@ class ResidentComplaintIntakeTest extends TestCase
 
     public function test_valid_complaint_intake_creates_pending_record_without_creating_parties(): void
     {
+        $this->post(route('complaint.draft'), ['description' => 'A dispute about the shared entrance.'])
+            ->assertSessionHas('complaint_draft');
+
         $response = $this->post(route('complaint.store'), [
             'complainant_name' => 'Maria Clara',
             'complainant_alias' => 'Clara',
@@ -81,7 +123,7 @@ class ResidentComplaintIntakeTest extends TestCase
             'consent' => '1',
         ]);
 
-        $response->assertRedirect(route('complaint.received'));
+        $response->assertRedirect(route('complaint.received'))->assertSessionMissing('complaint_draft');
 
         // Assert record created in complaint_intakes
         $this->assertDatabaseHas('complaint_intakes', [

@@ -33,5 +33,6 @@ Route::get('/map', [MapController::class, 'index'])->name('map.index');
 
 // Resident Dispute Complaint Intake (Katarungang Pambarangay)
 Route::get('/complaint', [ComplaintController::class, 'create'])->name('complaint.create');
+Route::post('/complaint/draft', [ComplaintController::class, 'draft'])->middleware('throttle:10,1')->name('complaint.draft');
 Route::post('/complaint', [ComplaintController::class, 'store'])->middleware('throttle:3,10')->name('complaint.store');
 Route::get('/complaint/received', [ComplaintController::class, 'received'])->name('complaint.received');

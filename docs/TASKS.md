@@ -1,5 +1,7 @@
 # Implementation Roadmap & Pending Tasks
 
+TR2.3 follow-up covers the optional concern-to-complaint draft handoff and its resident intake regression checks. The existing task ownership and filing workflow apply.
+
 Active, outcome-driven roadmap governed by [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`2026-11-28`).
 
 > [!IMPORTANT]

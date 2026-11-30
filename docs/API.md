@@ -530,6 +530,12 @@ Protected by `auth`, `role:staff`, `permission:imports.manage`.
 - **Middleware**: `web` (Turbo Drive disabled, 375px mobile first)
 - **Description**: Displays the compact single-card resident dispute complaint intake form directly without an upfront 911 or VAWC screening gate.
 
+#### `POST /complaint/draft` (`complaint.draft`)
+
+- Public web route with CSRF protection and a limit of 10 requests per minute. Accepts only `description` (required, max 5,000 characters), optional existing `purok_id` and `category_id`, and optional `landmark` (max 255 characters).
+- Copies a draft into the current session and redirects to `GET /complaint?from=concern`. The server looks up the Purok name and suggests a complaint type only when an available option has the same name as the concern category.
+- Plain `GET /complaint` opens the blank form. A successful complaint submission clears the session draft.
+
 #### `POST /complaint`
 - **Controller**: `ComplaintController@store`
 - **Status**: Built baseline

@@ -6,6 +6,8 @@
 
 ## 1. Lifecycle Stages (General Concerns — `reports`)
 
+If Step 1 AI analysis flags a possible formal complaint, the resident can copy the concern description and entered location to a session draft or open a blank complaint form. The handoff creates no record. The distinct complaint intake starts when the resident submits the complaint form.
+
 > [!NOTE]
 > Resident-facing intake uses **Report a Concern** (`/report`), covering **both community problems** (drainage, garbage, streetlights, road damage, flooding) **and localized incidents** without requiring residents to classify beforehand. Internal model, route, table, and permission identifiers (`Report`, `reports`, `/report`, `reports.*`) remain unchanged. Operational staff work separates into two distinct workflows:
 > - **Concern Intake (`TR3`)**: Initial intake, verification of reporter/incident facts, advisory AI review, geographic/jurisdiction assessment (`TR3.4`), duplicate/emergency screening, and initial disposition (Steps 1–5 below).

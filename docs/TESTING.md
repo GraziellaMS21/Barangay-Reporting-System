@@ -263,6 +263,7 @@ Before submitting pull requests or concluding workstream tasks, every developer 
 - Assert no separate public "File a Blotter" button exists on the resident entry page.
 
 ### 5.2 Resident Complaint Intake
+- Run `php artisan test tests/Feature/Resident/ResidentComplaintIntakeTest.php` for guest draft prefill, blank-form isolation, restoration of the concern fields, strict payload validation, and cleanup after successful submission. For a browser check, analyze a likely complaint from the concern form, choose **Continue as a Complaint**, verify the copied fields and dismissible banner, then return to the concern and check the original typed fields.
 - Assert `POST /complaint` creates a record in `complaint_intakes` in status `pending`.
 - Assert submission does NOT create a case record, summons, or party in the canonical `parties` table.
 - Assert `GET /complaint` renders the direct single-card complaint intake form without an upfront 911/VAWC screening gate.

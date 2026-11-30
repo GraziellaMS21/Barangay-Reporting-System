@@ -795,7 +795,9 @@
     try {
       audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
-      alert('Microphone access was denied or is unavailable. Please allow microphone access or upload an audio file.');
+      if (typeof window.showToast === 'function') {
+        window.showToast('error', 'Microphone access was denied or is unavailable. Please allow microphone access or upload an audio file.');
+      }
       showState('idle');
       return;
     }
@@ -1006,7 +1008,9 @@
         showState('ready');
       }
     } catch (err) {
-      alert('Could not process audio: ' + err.message);
+      if (typeof window.showToast === 'function') {
+        window.showToast('error', 'Could not process audio: ' + err.message);
+      }
       showState('idle');
     }
   }

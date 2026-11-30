@@ -58,12 +58,7 @@
         </div>
     </div>
 
-    @if (session('success'))
-        <div class="p-4 bg-emerald-50 border-l-4 border-emerald-500 rounded-r-lg text-sm text-emerald-800 font-medium">
-            {{ session('success') }}
-        </div>
-    @endif
-
+    
     <!-- Profile Overview Grid -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 

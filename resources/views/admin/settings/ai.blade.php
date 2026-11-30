@@ -9,13 +9,7 @@
         title="AI Integration (Gemini)"
         subtitle="Configure the Gemini model and an optional encrypted API key override without editing server files." />
 
-    @if(session('success'))
-        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-2">
-            <i class="fa-solid fa-circle-check text-emerald-600"></i>
-            <span>{{ session('success') }}</span>
-        </div>
-    @endif
-
+    
     <x-ui.card>
         <form method="POST" action="{{ route('admin.settings.ai.update') }}" class="p-6 space-y-5">
             @csrf

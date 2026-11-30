@@ -20,12 +20,7 @@
         </x-slot:actions>
     </x-ui.page-header>
 
-    @if (session('success'))
-        <div class="p-4 bg-emerald-50 border-l-4 border-emerald-500 rounded-r-lg text-sm text-emerald-800 font-medium">
-            {{ session('success') }}
-        </div>
-    @endif
-
+    
     <div class="directory-table-card">
         <form method="GET" action="{{ route('admin.parties.index') }}" class="directory-filter-toolbar">
             <!-- Search -->

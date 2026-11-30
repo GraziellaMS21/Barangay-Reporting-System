@@ -175,25 +175,6 @@
         </nav>
     </div>
 
-    <!-- Toast Notification for Action Confirmation -->
-    @if (session('success'))
-        <div role="status" class="fixed bottom-6 right-6 z-50 p-4 bg-emerald-600 text-white font-medium text-xs rounded-xl shadow-xl flex items-center gap-3 transition-opacity duration-300" data-toast>
-            <i class="fa-solid fa-circle-check text-base"></i>
-            <span>{{ session('success') }}</span>
-        </div>
-    @endif
-    @if (session('error'))
-        <div role="alert" class="fixed bottom-6 right-6 z-50 p-4 bg-red-600 text-white font-medium text-xs rounded-xl shadow-xl flex items-center gap-3 transition-opacity duration-300" data-toast>
-            <i class="fa-solid fa-triangle-exclamation text-base"></i>
-            <span>{{ session('error') }}</span>
-        </div>
-    @endif
-    @if (session('warning_message'))
-        <div role="status" class="fixed bottom-6 right-6 z-50 p-4 bg-amber-600 text-white font-medium text-xs rounded-xl shadow-xl flex items-center gap-3 transition-opacity duration-300" data-toast>
-            <i class="fa-solid fa-circle-info text-base"></i>
-            <span>{{ session('warning_message') }}</span>
-        </div>
-    @endif
     @if ($errors->any())
         <div role="alert" class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs shadow-xs space-y-1">
             <div class="font-bold flex items-center gap-2 text-red-800">

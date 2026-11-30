@@ -18,12 +18,6 @@
 </div>
 
 {{-- Flash messages --}}
-@if(session('success'))
-  <div class="mb-5 rounded-xl p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-3" role="alert">
-    <i class="fa-solid fa-circle-check text-emerald-600" aria-hidden="true"></i>
-    {{ session('success') }}
-  </div>
-@endif
 @if($errors->has('office'))
   <div class="mb-5 rounded-xl p-3.5 bg-red-50 border border-red-200 text-red-800 text-sm flex items-center gap-3" role="alert">
     <i class="fa-solid fa-triangle-exclamation text-red-600" aria-hidden="true"></i>

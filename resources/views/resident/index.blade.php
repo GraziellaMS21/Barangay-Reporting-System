@@ -35,13 +35,6 @@
     </div>
   @endif
 
-  @if(session('success'))
-    <div role="alert" class="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm shadow-sm flex items-center gap-2">
-      <i class="fa-solid fa-circle-check text-emerald-600"></i>
-      <span>{{ session('success') }}</span>
-    </div>
-  @endif
-
   <!-- 2x2 Grid on Desktop, 1 Column on Mobile -->
   <div class="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
 

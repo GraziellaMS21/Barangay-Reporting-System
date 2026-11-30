@@ -98,13 +98,7 @@
         </div>
     </div>
 
-    @if (session('status'))
-        <div class="p-3.5 bg-blue-50 border border-blue-200 text-blue-800 text-xs rounded-xl flex items-center gap-2">
-            <i class="fa-solid fa-circle-info text-blue-600"></i>
-            <span>{{ session('status') }}</span>
-        </div>
-    @endif
-
+    
     @if($aiStatus === 'failed')
         <div class="p-4 bg-amber-50 border border-amber-200 text-amber-900 text-xs rounded-xl flex items-center justify-between gap-3">
             <div class="flex items-center gap-2.5">
@@ -669,7 +663,7 @@
         for (const id of checkboxes) {
             const el = document.getElementById(id);
             if (el && !el.checked) {
-                alert('All 4 Katarungang Pambarangay eligibility criteria must be checked before docketing.');
+                showToast('error', 'All 4 Katarungang Pambarangay eligibility criteria must be checked before docketing.');
                 el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 if (e) e.preventDefault();
                 return false;
@@ -677,14 +671,14 @@
         }
         const caseTypeSelect = document.getElementById('case_type_id');
         if (!caseTypeSelect || !caseTypeSelect.value) {
-            alert('Please select an official case type.');
+            showToast('error', 'Please select an official case type.');
             caseTypeSelect.focus();
             if (e) e.preventDefault();
             return false;
         }
         const factualSummary = document.getElementById('textarea_what_happened');
         if (!factualSummary || !factualSummary.value.trim()) {
-            alert('Factual Summary cannot be empty.');
+            showToast('error', 'Factual Summary cannot be empty.');
             factualSummary.focus();
             if (e) e.preventDefault();
             return false;

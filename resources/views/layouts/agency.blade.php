@@ -56,11 +56,11 @@
       </header>
 
       <main class="flex-1 p-4 md:p-6 min-w-0">
-        <x-ui.flash />
         @yield('content')
       </main>
     </div>
   </div>
+  <x-ui.toast />
   <button type="button" class="staff-drawer-overlay" aria-label="Close agency navigation" tabindex="-1"></button>
   @stack('scripts')
 </body>

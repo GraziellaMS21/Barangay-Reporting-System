@@ -14,13 +14,6 @@
     <!-- Main Content -->
     <main class="flex-1 w-full px-4 sm:px-6 pt-6 sm:pt-8 pb-16 sm:pb-20 mt-6 sm:mt-8">
         <div class="max-w-4xl mx-auto">
-            @if(session('success'))
-                <div class="mb-6 p-4 rounded-xl bg-emerald-500/15 backdrop-blur-sm border border-emerald-400/40 text-emerald-100 text-sm flex items-center gap-3 shadow-lg">
-                    <i class="fa-solid fa-circle-check text-emerald-300 text-base"></i>
-                    <span class="font-medium text-white">{{ session('success') }}</span>
-                </div>
-            @endif
-
             @if($errors->any())
                 <div class="mb-6 p-4 rounded-xl bg-rose-500/15 backdrop-blur-sm border border-rose-400/40 text-rose-100 text-sm shadow-lg">
                     <div class="flex items-center gap-2 font-semibold mb-1 text-white">
@@ -53,5 +46,6 @@
     <footer class="py-5 text-center text-xs text-slate-300 border-t border-white/10 bg-slate-900/60 backdrop-blur-md">
         Barangay Calarian Executive Management & Reporting Platform &copy; {{ date('Y') }}
     </footer>
+    <x-ui.toast />
 </x-hall-background>
 </html>

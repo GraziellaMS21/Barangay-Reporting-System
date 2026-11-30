@@ -40,9 +40,36 @@
           @endif
 
           @if($conflictHint)
-            <p class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-              This looks like a complaint. Consider the Barangay Cases flow instead of a committee.
-            </p>
+            <div class="rounded-xl border border-amber-300 bg-amber-50/90 p-4 text-xs text-amber-950 shadow-xs">
+              <div class="flex items-start gap-3">
+                <div class="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-amber-600 text-white">
+                  <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>
+                </div>
+                <div class="flex-1 space-y-2">
+                  <div>
+                    <h3 class="font-bold text-amber-950 text-xs uppercase tracking-wide">
+                      Formal Justice System Handoff (Katarungang Pambarangay)
+                    </h3>
+                    <p class="mt-0.5 text-amber-800 leading-relaxed text-[11px]">
+                      This concern indicates a dispute, altercation, or complaint. Community concerns cannot be converted directly into cases; handoff is managed through Blotter recording or Formal Complaint Intake.
+                    </p>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2 pt-1">
+                    <a href="{{ route('admin.blotter.create', ['source_report_id' => $report->id]) }}"
+                       class="inline-flex items-center gap-1.5 rounded-lg bg-amber-700 px-3 py-1.5 font-bold text-white shadow-xs hover:bg-amber-800 transition">
+                      <i class="fa-solid fa-book-open text-[11px]"></i>
+                      <span>Create Blotter Handoff</span>
+                    </a>
+                    <a href="{{ route('admin.complaints.create', ['source_report_id' => $report->id]) }}"
+                       class="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 font-bold text-white shadow-xs hover:bg-slate-900 transition">
+                      <i class="fa-solid fa-file-signature text-[11px]"></i>
+                      <span>Endorse as Formal Complaint</span>
+                    </a>
+                    <span class="text-[11px] text-amber-700 italic">Pre-fills resident details and incident statement</span>
+                  </div>
+                </div>
+              </div>
+            </div>
           @endif
 
           <input type="hidden" name="authority_mode" value="{{ $initialMode }}" data-authority-mode-input>

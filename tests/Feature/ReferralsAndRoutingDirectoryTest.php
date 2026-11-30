@@ -248,18 +248,20 @@ class ReferralsAndRoutingDirectoryTest extends TestCase
             'tracking_code' => 'BRG-NEW01',
             'purok_id' => $this->purok->id,
             'category_id' => $this->category->id,
-            'urgency' => null,
+            'urgency' => 'Medium',
+            'staff_description' => 'Reviewed drainage report.',
+            'landmark' => null,
             'status' => 'submitted',
+            'reviewed_at' => now(),
         ]);
 
         $this->actingAs($this->staff)
             ->get(route('admin.reports.show', $newReport))
             ->assertOk()
             ->assertSee('Urgency:')
-            ->assertSee('not set')
             ->assertDontSee('Priority: Unassigned')
-            ->assertSee('The department that handles this report')
-            ->assertSee('The staff member responsible for follow-through')
+            ->assertSee('The committee or office that handles this report')
+            ->assertSee('The committee member responsible for follow-through')
             ->assertSee('Barangay Infrastructure Office')
             ->assertDontSee('Barangay Sanitation Office');
 
@@ -271,6 +273,7 @@ class ReferralsAndRoutingDirectoryTest extends TestCase
                 'category_id' => $this->category->id,
                 'urgency' => 'Medium',
                 'staff_description' => 'Reviewed drainage report.',
+                'purok_id' => $this->purok->id,
                 'office_id' => $activeOffice->id,
                 'assigned_to' => '',
             ])

@@ -13,13 +13,22 @@
       <i class="fa-solid fa-arrow-left mr-1.5"></i> Back to Referrals
     </a>
 
-    <div>
+    <div class="flex items-center gap-2">
+      <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition">
+        <i class="fa-solid fa-print"></i>
+        <span>Print / Save as PDF</span>
+      </button>
+
       @if($referral->status === 'sent')
         <x-ui.badge variant="warning">Awaiting Acknowledgment</x-ui.badge>
       @elseif($referral->status === 'acknowledged')
         <x-ui.badge variant="info">Acknowledged</x-ui.badge>
-      @elseif($referral->status === 'action_taken')
+      @elseif($referral->status === 'action_taken' || $referral->status === 'in_progress')
         <x-ui.badge variant="success">Action In Progress</x-ui.badge>
+      @elseif($referral->status === 'on_hold')
+        <x-ui.badge variant="warning">On Hold</x-ui.badge>
+      @elseif($referral->status === 'returned_to_staff')
+        <x-ui.badge variant="danger">Returned to Barangay</x-ui.badge>
       @elseif($referral->status === 'closed')
         <x-ui.badge variant="neutral">Closed ({{ ucfirst($referral->outcome ?? 'Resolved') }})</x-ui.badge>
       @else
@@ -181,7 +190,7 @@
             @csrf
             <input type="hidden" name="action_type" value="acknowledge">
             <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800">Acknowledge Receipt</h4>
-            <p class="text-xs text-slate-600">Acknowledge that your department has received this referral.</p>
+            <p class="text-xs text-slate-600">Acknowledge that your department has received this referral and assign handler.</p>
             
             <x-ui.form-field name="agency_reference_no" label="Your Agency Case / Blotter No. (Optional)" :required="false">
               <input type="text" name="agency_reference_no" class="w-full rounded-lg border-slate-300 text-xs shadow-sm" placeholder="e.g. CCPO-2026-102">
@@ -192,72 +201,121 @@
             </x-ui.button>
           </form>
 
-          {{-- Option 2: Decline / Inability to Accept --}}
-          <form method="POST" action="{{ route('agency.referrals.update', $referral) }}" class="space-y-3" onsubmit="return confirm('Confirm declining or returning this referral to the barangay?');">
+          {{-- Option 2: Return to Barangay --}}
+          <form method="POST" action="{{ route('agency.referrals.update', $referral) }}" class="space-y-3" onsubmit="return confirm('Return this referral to Barangay Calarian?');">
             @csrf
-            <input type="hidden" name="action_type" value="decline">
-            <h4 class="text-xs font-bold uppercase tracking-wider text-rose-700">Inability to Accept / Decline</h4>
-            <p class="text-xs text-slate-600">If this matter is beyond agency authority or cannot be accommodated, record the formal reason.</p>
+            <input type="hidden" name="action_type" value="return_to_barangay">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-rose-700">Return to Barangay</h4>
+            <p class="text-xs text-slate-600">If this matter is beyond agency authority or requires rerouting, return with a required reason.</p>
 
-            <x-ui.form-field name="note" label="Reason for Inability to Accept" :required="true">
-              <textarea name="note" rows="2" class="w-full rounded-lg border-rose-300 text-xs shadow-sm" placeholder="Explain why your office cannot accept this referral..." required></textarea>
+            <x-ui.form-field name="note" label="Reason for Return" :required="true">
+              <textarea name="note" rows="2" class="w-full rounded-lg border-rose-300 text-xs shadow-sm" placeholder="Explain why your office is returning this referral..." required></textarea>
             </x-ui.form-field>
 
             <x-ui.button type="submit" variant="danger" class="w-full justify-center">
-              <i class="fa-solid fa-ban mr-1.5"></i> Decline / Return Referral
+              <i class="fa-solid fa-arrow-rotate-left mr-1.5"></i> Return to Barangay
             </x-ui.button>
           </form>
 
-        @elseif($referral->status === 'acknowledged' || $referral->status === 'action_taken')
-          {{-- Step 2: Post Action Taken --}}
-          <form method="POST" action="{{ route('agency.referrals.update', $referral) }}" class="space-y-3 mb-6">
+        @elseif(in_array($referral->status, ['acknowledged', 'action_taken', 'on_hold']))
+          {{-- Action 1: Log Update --}}
+          <form method="POST" action="{{ route('agency.referrals.update', $referral) }}" class="space-y-3 mb-5 pb-5 border-b border-slate-200">
             @csrf
             <input type="hidden" name="action_type" value="action_taken">
-            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700">Post Action Taken</h4>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700">Log Progress Update</h4>
 
-            <x-ui.form-field name="note" label="Action Taken Summary" :required="true">
-              <textarea name="note" rows="3" class="w-full rounded-lg border-slate-300 text-xs shadow-sm" placeholder="Details of inspection, response team dispatch, or preliminary findings..." required></textarea>
+            <x-ui.form-field name="note" label="Public Message / Update Summary" :required="true">
+              <textarea name="note" rows="2" class="w-full rounded-lg border-slate-300 text-xs shadow-sm" placeholder="Details of inspection or response..." required></textarea>
             </x-ui.form-field>
 
-            <div class="flex items-center gap-2 text-xs pt-1">
+            <div class="flex items-center gap-2 text-xs">
               <input type="hidden" name="visible_to_resident" value="0">
               <input type="checkbox" id="action_visible_to_resident" name="visible_to_resident" value="1" checked class="rounded border-slate-300 text-blue-600">
-              <label for="action_visible_to_resident" class="font-medium text-slate-700">Visible to resident tracking timeline</label>
+              <label for="action_visible_to_resident" class="font-medium text-slate-700">Visible to resident on tracking page</label>
             </div>
 
+            <x-ui.form-field name="internal_note" label="Internal Note (Staff & Agency only)" :required="false">
+              <textarea name="internal_note" rows="2" class="w-full rounded-lg border-slate-300 text-xs shadow-sm" placeholder="Confidential coordination details..."></textarea>
+            </x-ui.form-field>
+
             <x-ui.button type="submit" variant="primary" class="w-full justify-center">
-              <i class="fa-solid fa-shield-halved mr-1.5"></i> Record Action Taken
+              <i class="fa-solid fa-shield-halved mr-1.5"></i> Log Progress Update
             </x-ui.button>
           </form>
 
-          {{-- Step 3: Close or Finalize --}}
-          <div class="border-t border-slate-200 pt-4 space-y-3">
-            <form method="POST" action="{{ route('agency.referrals.update', $referral) }}" class="space-y-3">
+          {{-- Action 2: On Hold --}}
+          <details class="mb-5 pb-5 border-b border-slate-200 group">
+            <summary class="text-xs font-bold uppercase tracking-wider text-amber-700 cursor-pointer list-none flex items-center justify-between">
+              <span>Place on Hold</span>
+              <i class="fa-solid fa-chevron-down text-slate-400 group-open:rotate-180 transition-transform"></i>
+            </summary>
+            <form method="POST" action="{{ route('agency.referrals.update', $referral) }}" class="space-y-3 mt-3">
               @csrf
-              <input type="hidden" name="action_type" value="close">
-              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700">Close / Finalize Referral</h4>
-
-              <x-ui.form-field name="outcome" label="Resolution Outcome" :required="true">
-                <select name="outcome" class="w-full rounded-lg border-slate-300 text-xs shadow-sm" required>
-                  <option value="resolved">Resolved / Matter Handled</option>
-                  <option value="declined">Declined / Out of Agency Jurisdiction</option>
-                </select>
+              <input type="hidden" name="action_type" value="on_hold">
+              <x-ui.form-field name="reason" label="Reason for Delay / Hold" :required="true">
+                <textarea name="reason" rows="2" class="w-full rounded-lg border-slate-300 text-xs shadow-sm" placeholder="Why is this matter on hold..." required></textarea>
               </x-ui.form-field>
 
-              <x-ui.form-field name="note" label="Final Disposition Note" :required="true">
-                <textarea name="note" rows="2" class="w-full rounded-lg border-slate-300 text-xs shadow-sm" placeholder="Final resolution note..." required></textarea>
+              <x-ui.form-field name="expected_completion_date" label="Expected Completion Date" :required="true">
+                <input type="date" name="expected_completion_date" min="{{ date('Y-m-d') }}" class="w-full rounded-lg border-slate-300 text-xs shadow-sm" required>
               </x-ui.form-field>
 
-              <x-ui.button type="submit" variant="secondary" class="w-full justify-center" onclick="return confirm('Close this referral?')">
-                <i class="fa-solid fa-lock mr-1.5"></i> Close Referral
+              <x-ui.button type="submit" variant="warning" class="w-full justify-center">
+                <i class="fa-solid fa-pause mr-1.5"></i> Place on Hold
               </x-ui.button>
             </form>
+          </details>
+
+          {{-- Action 3: Mark Resolved --}}
+          <form method="POST" action="{{ route('agency.referrals.update', $referral) }}" enctype="multipart/form-data" class="space-y-3 mb-5 pb-5 border-b border-slate-200">
+            @csrf
+            <input type="hidden" name="action_type" value="mark_resolved">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-700">Mark Resolved</h4>
+
+            <x-ui.form-field name="note" label="Resolution Note *" :required="true">
+              <textarea name="note" rows="2" class="w-full rounded-lg border-emerald-300 text-xs shadow-sm" placeholder="Detail the actions taken to fix or resolve this concern..." required></textarea>
+            </x-ui.form-field>
+
+            <x-ui.form-field name="proof_photo" label="Proof of Completion (Optional Photo)" :required="false">
+              <input type="file" name="proof_photo" accept="image/*" class="w-full rounded-lg border-slate-300 text-xs bg-slate-50 p-1">
+            </x-ui.form-field>
+
+            <x-ui.button type="submit" variant="success" class="w-full justify-center" onclick="return confirm('Submit this concern as resolved?')">
+              <i class="fa-solid fa-circle-check mr-1.5"></i> Mark Resolved
+            </x-ui.button>
+          </form>
+
+          {{-- Action 4: Return to Barangay (If needed during in-progress) --}}
+          <details class="group">
+            <summary class="text-xs font-semibold text-rose-600 hover:text-rose-800 cursor-pointer list-none flex items-center justify-between">
+              <span>Return to Barangay</span>
+              <i class="fa-solid fa-chevron-down text-slate-400 group-open:rotate-180 transition-transform"></i>
+            </summary>
+            <form method="POST" action="{{ route('agency.referrals.update', $referral) }}" class="space-y-3 mt-3" onsubmit="return confirm('Return this referral to Barangay Calarian?');">
+              @csrf
+              <input type="hidden" name="action_type" value="return_to_barangay">
+              <x-ui.form-field name="note" label="Reason for Return" :required="true">
+                <textarea name="note" rows="2" class="w-full rounded-lg border-rose-300 text-xs shadow-sm" placeholder="Reason for returning this referral..." required></textarea>
+              </x-ui.form-field>
+
+              <x-ui.button type="submit" variant="danger" size="sm" class="w-full justify-center">
+                <i class="fa-solid fa-arrow-rotate-left mr-1"></i> Return to Barangay
+              </x-ui.button>
+            </form>
+          </details>
+
+        @elseif($referral->status === 'returned_to_staff')
+          <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl text-center text-xs text-amber-900">
+            <i class="fa-solid fa-arrow-rotate-left text-amber-600 text-2xl mb-2 block"></i>
+            <span class="font-bold">Returned to Barangay</span>
+            <p class="text-[11px] text-amber-800 mt-1 mb-0">{{ $referral->returned_reason }}</p>
+            <p class="text-[10px] text-slate-400 mt-2 mb-0 italic">This referral is read-only.</p>
           </div>
 
         @else
           <div class="p-4 bg-slate-50 rounded-xl text-center text-xs text-slate-500">
             <i class="fa-solid fa-circle-check text-emerald-500 text-2xl mb-2 block"></i>
-            This referral is marked as <strong>Closed ({{ ucfirst($referral->outcome) }})</strong>.
+            This referral is marked as <strong>Closed ({{ ucfirst($referral->outcome ?? 'Resolved') }})</strong>.
           </div>
         @endif
       </x-ui.card>

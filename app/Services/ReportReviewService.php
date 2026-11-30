@@ -66,6 +66,17 @@ class ReportReviewService
                 ? $data['authority_mode']
                 : $ruleMode;
 
+            if ($selectedOffice === null && ! empty($data['agency_name'])) {
+                if (! empty($data['save_to_agency_list'])) {
+                    $selectedOffice = Office::create([
+                        'name' => trim($data['agency_name']),
+                        'is_external' => true,
+                        'type' => 'external',
+                        'is_active' => true,
+                    ]);
+                }
+            }
+
             if ($selectedOffice !== null) {
                 if ($chosenMode === 'within' && $selectedOffice->is_external) {
                     throw new \InvalidArgumentException('Within-authority routing requires an internal barangay office.');
@@ -79,6 +90,8 @@ class ReportReviewService
                 if ($intent === 'referral' && ! $selectedOffice->is_active) {
                     throw new \InvalidArgumentException('The selected agency is inactive.');
                 }
+            } elseif ($intent === 'referral' && empty($data['agency_name'])) {
+                throw new \InvalidArgumentException('Choose an external agency before preparing the referral.');
             }
 
             if ($lockedReport->reviewed_at === null) {
@@ -236,11 +249,15 @@ class ReportReviewService
                     throw new \InvalidArgumentException('Closed or resolved reports cannot be referred.');
                 }
 
-                if (! $selectedOffice || ! $selectedOffice->is_external) {
+                if (! $selectedOffice && empty($data['agency_name'])) {
                     throw new \InvalidArgumentException('Choose an external agency before preparing the referral.');
                 }
 
-                if (! $selectedOffice->is_active) {
+                if ($selectedOffice && ! $selectedOffice->is_external) {
+                    throw new \InvalidArgumentException('Choose an external agency before preparing the referral.');
+                }
+
+                if ($selectedOffice && ! $selectedOffice->is_active) {
                     throw new \InvalidArgumentException('The selected agency is inactive.');
                 }
 
@@ -255,17 +272,18 @@ class ReportReviewService
                     );
                 }
 
-                $lockedReport->office_id = $selectedOffice->id;
+                $lockedReport->office_id = $selectedOffice?->id;
                 $lockedReport->assigned_to = null;
                 $lockedReport->save();
 
                 if ($oldAssignedTo !== null) {
+                    $displayName = $selectedOffice ? $selectedOffice->name : $data['agency_name'];
                     $this->assignmentService->record(
                         $lockedReport,
                         $oldAssignedTo,
                         $oldOfficeId,
                         $reviewer,
-                        'Referral prepared to '.$selectedOffice->name.'.',
+                        'Referral prepared to '.$displayName.'.',
                         $oldAssigneeName,
                         $oldOfficeName
                     );
@@ -277,7 +295,9 @@ class ReportReviewService
                     $reviewer,
                     $data['referral_letter'] ?? null,
                     $data['resident_message'] ?? null,
-                    isset($data['follow_up_owner_id']) ? (int) $data['follow_up_owner_id'] : $reviewer->id
+                    isset($data['follow_up_owner_id']) ? (int) $data['follow_up_owner_id'] : $reviewer->id,
+                    $data['agency_name'] ?? null,
+                    ! empty($data['save_to_agency_list'])
                 );
             } elseif (in_array($lockedReport->status, ['submitted', 'reopened', 'needs_info'], true)) {
                 $this->statusService->transition(

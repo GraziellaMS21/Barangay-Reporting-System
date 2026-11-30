@@ -86,7 +86,7 @@ class AgencyLifecycleEndToEndTest extends TestCase
         ]);
 
         // 1. Staff prepares referral
-        $referral = $this->service->prepareReferral($report, $this->agencyA, $this->staff, 'Endorsement letter');
+        $referral = $this->service->prepareReferral($report, $this->agencyA, $this->staff, 'Endorsement letter', mode: 'manual');
         $this->assertSame('prepared', $referral->status);
         $this->assertSame('referred', $report->fresh()->status);
 

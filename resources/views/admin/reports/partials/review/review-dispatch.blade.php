@@ -173,18 +173,97 @@
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
+              <div class="relative" data-agency-combobox-wrapper>
                 <div class="flex items-center justify-between mb-1">
-                  <label for="agency_id" class="text-xs font-bold text-slate-700">External Agency</label>
+                  <label for="agency_combobox_input" class="text-xs font-bold text-slate-700">External Agency</label>
                   <span class="rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold">3-day follow-up</span>
                 </div>
-                <select id="agency_id" name="office_id" class="w-full h-11 text-xs rounded-lg border border-slate-300 bg-white px-2.5" data-agency-select @disabled($isInitiallyWithin)>
-                  <option value="">Select an agency</option>
+
+                {{-- Hidden select kept for form submission & existing JS bindings --}}
+                <select id="agency_id" name="office_id" class="hidden" data-agency-select @disabled($isInitiallyWithin)>
+                  <option value="" data-has-account="0">Select an agency</option>
                   @foreach($externalOffices as $externalOffice)
-                    <option value="{{ $externalOffice->id }}" @selected((string) $defaultAgencyId === (string) $externalOffice->id)>{{ $externalOffice->name }}</option>
+                    <option value="{{ $externalOffice->id }}"
+                            data-has-account="{{ $externalOffice->has_account ? '1' : '0' }}"
+                            @selected((string) $defaultAgencyId === (string) $externalOffice->id)>
+                      {{ $externalOffice->name }}
+                    </option>
                   @endforeach
                 </select>
+
+                <input type="hidden" name="agency_name" id="custom_agency_name" value="">
+
+                {{-- Combobox Input --}}
+                <div class="relative">
+                  <input type="text"
+                         id="agency_combobox_input"
+                         autocomplete="off"
+                         class="w-full h-11 text-xs rounded-lg border border-slate-300 bg-white pl-3 pr-8 focus:ring-blue-500 focus:border-blue-500"
+                         placeholder="Type to search or enter unlisted agency..."
+                         value="{{ $defaultAgency?->name ?? '' }}"
+                         @disabled($isInitiallyWithin)>
+                  <div class="absolute inset-y-0 right-0 flex items-center pr-2.5 pointer-events-none text-slate-400">
+                    <i class="fa-solid fa-chevron-down text-[10px]"></i>
+                  </div>
+                </div>
+
+                {{-- Dropdown Menu --}}
+                <div id="agency_combobox_menu"
+                     class="absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg text-xs hidden">
+                  <div class="p-1 space-y-0.5" id="agency_combobox_list">
+                    @foreach($externalOffices as $externalOffice)
+                      <div class="agency-option flex items-center justify-between px-3 py-2 rounded-md hover:bg-slate-50 cursor-pointer transition-colors"
+                           data-id="{{ $externalOffice->id }}"
+                           data-name="{{ $externalOffice->name }}"
+                           data-has-account="{{ $externalOffice->has_account ? '1' : '0' }}">
+                        <span class="font-medium text-slate-800">{{ $externalOffice->name }}</span>
+                        @if($externalOffice->has_account)
+                          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <i class="fa-solid fa-circle-check text-[9px]"></i> Has account
+                          </span>
+                        @else
+                          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                            Manual
+                          </span>
+                        @endif
+                      </div>
+                    @endforeach
+                  </div>
+                  {{-- Unlisted option row template --}}
+                  <div id="unlisted_agency_option" class="border-t border-slate-100 p-2 bg-slate-50 hover:bg-blue-50 cursor-pointer hidden">
+                    <div class="flex items-center justify-between">
+                      <div class="text-xs text-slate-700">
+                        Use <strong id="unlisted_agency_name_display" class="font-bold text-blue-700"></strong> as unlisted agency
+                      </div>
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                        Manual
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {{-- Save to agency list checkbox (shown only when unlisted) --}}
+                <div id="save_agency_container" class="mt-2 flex items-center gap-2 hidden">
+                  <input type="checkbox" id="save_to_agency_list" name="save_to_agency_list" value="1" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                  <label for="save_to_agency_list" class="text-xs text-slate-600 cursor-pointer">Save to agency list</label>
+                </div>
+
+                {{-- Dynamic Info Banner --}}
+                @php
+                  $defaultHasAccount = (bool) ($defaultAgency?->has_account ?? false);
+                @endphp
+                <div id="agency_mode_banner" class="mt-2.5 p-2.5 rounded-lg border text-xs flex items-center gap-2 {{ $defaultHasAccount ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-slate-100 border-slate-200 text-slate-700' }}">
+                  <i id="agency_mode_banner_icon" class="fa-solid {{ $defaultHasAccount ? 'fa-circle-check text-emerald-600' : 'fa-paper-plane text-slate-500' }}"></i>
+                  <span id="agency_mode_banner_text">
+                    @if($defaultHasAccount)
+                      This agency has an account. The referral will be sent in-system and they will be notified.
+                    @else
+                      This agency has no account. You'll send the letter yourself and log their responses manually.
+                    @endif
+                  </span>
+                </div>
               </div>
+
               <div>
                 <label for="follow_up_owner_id" class="block text-xs font-bold text-slate-700 mb-1">Follow-up owner</label>
                 <select id="follow_up_owner_id" name="follow_up_owner_id" class="w-full h-11 text-xs rounded-lg border border-slate-300 bg-white px-2.5" @disabled($isInitiallyWithin)>
@@ -244,7 +323,7 @@
                       class="btn btn-gold text-xs font-extrabold py-2.5 px-4 rounded-xl inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                       data-referral-submit @if($isInitiallyWithin) style="display:none;" @endif>
                 <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
-                <span>Prepare referral</span>
+                <span data-referral-submit-label>{{ ($defaultAgency && $defaultAgency->has_account) ? 'Send referral' : 'Create referral' }}</span>
               </button>
             </div>
           </div>

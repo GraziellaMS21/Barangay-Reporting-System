@@ -53,7 +53,7 @@ class ReferralController extends Controller
         abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
 
         // Enforce agency scoping
-        if ($referral->office_id !== $user->office_id) {
+        if ($referral->office_id !== $user->office_id && $referral->agency_id !== $user->office_id) {
             abort(403, 'Unauthorized access to this referral.');
         }
 
@@ -75,8 +75,12 @@ class ReferralController extends Controller
         $user = $request->user();
         abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
 
-        if ($referral->office_id !== $user->office_id) {
+        if ($referral->office_id !== $user->office_id && $referral->agency_id !== $user->office_id) {
             abort(403, 'Unauthorized access to this referral.');
+        }
+
+        if ($referral->status === 'returned_to_staff' || $referral->status === 'closed') {
+            return redirect()->route('agency.referrals.show', $referral)->with('error', 'This referral is closed or returned to the barangay and is currently read-only.');
         }
 
         $actionType = $request->input('action_type');
@@ -86,32 +90,43 @@ class ReferralController extends Controller
                 'agency_reference_no' => ['nullable', 'string', 'max:100'],
             ]);
 
-            DB::transaction(function () use ($referral, $validated, $request, $auditLogger) {
-                $oldStatus = $referral->status;
-                $referral->update([
-                    'status' => 'acknowledged',
-                    'agency_reference_no' => $validated['agency_reference_no'] ?? $referral->agency_reference_no,
-                ]);
+            $referralService->acknowledge($referral, $request->user(), $validated['agency_reference_no'] ?? null);
 
-                ReferralUpdate::create([
-                    'referral_id' => $referral->id,
-                    'user_id' => $request->user()->id,
-                    'note' => 'Receipt acknowledged by '.$request->user()->name.($validated['agency_reference_no'] ? " (Agency Ref: {$validated['agency_reference_no']})" : ''),
-                    'channel' => 'portal',
-                    'occurred_at' => now(),
-                    'visible_to_resident' => true,
-                ]);
-
-                $auditLogger->log(
-                    $request->user(),
-                    'agency.acknowledged_referral',
-                    $referral,
-                    ['status' => $oldStatus],
-                    ['status' => 'acknowledged']
-                );
-            });
+            $auditLogger->log(
+                $request->user(),
+                'agency.acknowledged_referral',
+                $referral->fresh(),
+                ['status' => 'sent'],
+                ['status' => 'acknowledged']
+            );
 
             return redirect()->route('agency.referrals.show', $referral)->with('success', 'Referral receipt successfully acknowledged.');
+        }
+
+        if ($actionType === 'return_to_barangay') {
+            $reasonInput = $request->input('reason') ?? $request->input('note');
+            $request->merge(['reason' => $reasonInput, 'note' => $reasonInput]);
+
+            $validated = $request->validate([
+                'reason' => ['required', 'string', 'min:5', 'max:1000'],
+                'note' => ['nullable', 'string', 'max:1000'],
+            ], [
+                'reason.required' => 'Provide a specific reason for returning this referral to the barangay.',
+                'reason.min' => 'The reason must be at least 5 characters.',
+            ]);
+
+            $returnReason = $validated['reason'] ?? $validated['note'];
+            $referralService->returnToBarangay($referral, $request->user(), $returnReason);
+
+            $auditLogger->log(
+                $request->user(),
+                'agency.returned_referral',
+                $referral->fresh(),
+                [],
+                ['status' => 'returned_to_staff', 'reason' => $returnReason]
+            );
+
+            return redirect()->route('agency.referrals.show', $referral)->with('success', 'Referral returned to barangay.');
         }
 
         if ($actionType === 'decline') {
@@ -132,18 +147,19 @@ class ReferralController extends Controller
                 ['status' => 'closed', 'outcome' => 'declined', 'reason' => $validated['note']]
             );
 
-            return redirect()->route('agency.referrals.show', $referral)->with('success', 'Referral marked as declined / unable to accept.');
+            return redirect()->route('agency.referrals.show', $referral)->with('success', 'Referral declined.');
         }
 
-        if ($actionType === 'action_taken') {
+        if ($actionType === 'action_taken' || $actionType === 'log_update') {
             $validated = $request->validate([
-                'note' => ['required', 'string', 'min:5', 'max:1000'],
+                'note' => ['required', 'string', 'min:5', 'max:2000'],
                 'visible_to_resident' => ['nullable', 'boolean'],
+                'internal_note' => ['nullable', 'string', 'max:2000'],
             ]);
 
             $visibleToResident = $request->boolean('visible_to_resident', true);
 
-            DB::transaction(function () use ($referral, $validated, $request, $auditLogger, $visibleToResident) {
+            DB::transaction(function () use ($referral, $validated, $request, $auditLogger, $visibleToResident, $referralService) {
                 $oldStatus = $referral->status;
                 $referral->update([
                     'status' => 'action_taken',
@@ -158,17 +174,38 @@ class ReferralController extends Controller
                     'visible_to_resident' => $visibleToResident,
                 ]);
 
-                if ($referral->report) {
-                    $timelineNote = $visibleToResident
-                        ? 'Agency update from '.$referral->office->name.': '.Str::limit($validated['note'], 120)
-                        : 'Internal agency update logged by '.$referral->office->name.'. (Hidden from resident)';
-
-                    $referral->report->statusLogs()->create([
+                if (! empty($validated['internal_note'])) {
+                    ReferralUpdate::create([
+                        'referral_id' => $referral->id,
                         'user_id' => $request->user()->id,
-                        'from_status' => $referral->report->status,
-                        'to_status' => $referral->report->status,
-                        'note' => $timelineNote,
+                        'note' => 'Internal note: '.$validated['internal_note'],
+                        'channel' => 'portal',
+                        'occurred_at' => now(),
+                        'visible_to_resident' => false,
                     ]);
+                }
+
+                if ($referral->report) {
+                    $report = $referral->report;
+                    if (in_array($report->status, ['referred', 'on_hold'], true)) {
+                        app(\App\Services\ReportStatusService::class)->transition(
+                            $report,
+                            'in_progress',
+                            'Agency inspection / response action in progress: '.Str::limit($validated['note'], 120),
+                            $request->user()
+                        );
+                    } else {
+                        $timelineNote = $visibleToResident
+                            ? 'Agency update from '.$referral->agencyDisplayName().': '.Str::limit($validated['note'], 120)
+                            : 'Internal agency update logged by '.$referral->agencyDisplayName().'. (Hidden from resident)';
+
+                        $report->statusLogs()->create([
+                            'user_id' => $request->user()->id,
+                            'from_status' => $report->status,
+                            'to_status' => $report->status,
+                            'note' => $timelineNote,
+                        ]);
+                    }
                 }
 
                 $auditLogger->log(
@@ -187,23 +224,151 @@ class ReferralController extends Controller
             return redirect()->route('agency.referrals.show', $referral)->with('success', 'Action taken successfully recorded.');
         }
 
-        if ($actionType === 'close') {
+        if ($actionType === 'on_hold') {
             $validated = $request->validate([
-                'outcome' => ['required', 'in:resolved,declined'],
-                'note' => ['required', 'string', 'min:5', 'max:1000'],
+                'reason' => ['required', 'string', 'min:5', 'max:1000'],
+                'expected_completion_date' => ['required', 'date', 'after_or_equal:today'],
             ]);
 
-            $referralService->close($referral, $request->user(), $validated['outcome'], $validated['note']);
+            DB::transaction(function () use ($referral, $validated, $request, $auditLogger) {
+                $referral->update([
+                    'status' => 'on_hold',
+                    'on_hold_reason' => $validated['reason'],
+                    'expected_completion_date' => $validated['expected_completion_date'],
+                ]);
 
-            $auditLogger->log(
-                $request->user(),
-                'agency.closed_referral',
-                $referral->fresh(),
-                [],
-                ['status' => 'closed', 'outcome' => $validated['outcome']]
-            );
+                ReferralUpdate::create([
+                    'referral_id' => $referral->id,
+                    'user_id' => $request->user()->id,
+                    'note' => "Placed on hold: {$validated['reason']}. Target completion: {$validated['expected_completion_date']}",
+                    'channel' => 'portal',
+                    'occurred_at' => now(),
+                    'visible_to_resident' => false,
+                ]);
 
-            return redirect()->route('agency.referrals.show', $referral)->with('success', 'Referral closed.');
+                if ($referral->report) {
+                    app(\App\Services\ReportStatusService::class)->transition(
+                        $referral->report,
+                        'on_hold',
+                        "Placed on hold by {$referral->agencyDisplayName()}: {$validated['reason']}",
+                        $request->user()
+                    );
+                }
+
+                $auditLogger->log(
+                    $request->user(),
+                    'agency.on_hold',
+                    $referral,
+                    ['status' => 'on_hold'],
+                    ['reason' => $validated['reason'], 'expected_date' => $validated['expected_completion_date']]
+                );
+            });
+
+            return redirect()->route('agency.referrals.show', $referral)->with('success', 'Referral marked as on hold.');
+        }
+
+        if ($actionType === 'resolve' || $actionType === 'mark_resolved' || $actionType === 'close') {
+            $validated = $request->validate([
+                'note' => ['required', 'string', 'min:5', 'max:1000'],
+                'outcome' => ['nullable', 'in:resolved,declined'],
+                'proof_photo' => ['nullable', 'image', 'max:10240'],
+            ]);
+
+            $outcome = $validated['outcome'] ?? 'resolved';
+
+            DB::transaction(function () use ($referral, $validated, $outcome, $request, $auditLogger) {
+                $closureMode = setting('closure_mode', 'staff_verification');
+
+                // Handle proof photo if uploaded
+                if ($request->hasFile('proof_photo') && $referral->report) {
+                    $photoPath = $request->file('proof_photo')->store('proof_photos', 'public');
+                    $referral->report->proofPhotos()->create([
+                        'photo_path' => $photoPath,
+                        'caption' => 'Resolution proof from agency: '.$request->user()->name,
+                    ]);
+                }
+
+                $referral->updates()->create([
+                    'user_id' => $request->user()->id,
+                    'note' => 'Agency resolution: '.$validated['note'],
+                    'channel' => 'portal',
+                    'occurred_at' => now(),
+                    'visible_to_resident' => true,
+                ]);
+
+                if ($outcome === 'declined') {
+                    $referral->update([
+                        'status' => 'closed',
+                        'outcome' => 'declined',
+                        'closed_at' => now(),
+                    ]);
+                    // Parent report stays referred
+                } else {
+                    if ($referral->report) {
+                        $report = $referral->report;
+                        if ($closureMode === 'staff_verification') {
+                            $referral->update([
+                                'status' => 'closed',
+                                'outcome' => 'resolved',
+                                'closed_at' => now(),
+                            ]);
+
+                            if ($report->status !== 'in_progress') {
+                                app(\App\Services\ReportStatusService::class)->transition(
+                                    $report,
+                                    'in_progress',
+                                    "Agency marked as resolved: {$validated['note']} (awaiting barangay verification)",
+                                    $request->user()
+                                );
+                            }
+
+                            // Notify staff follow up owner
+                            $recipientId = $referral->follow_up_owner_id ?? $referral->prepared_by;
+                            if ($recipientId) {
+                                $report->statusLogs()->create([
+                                    'user_id' => $request->user()->id,
+                                    'notify_user_id' => $recipientId,
+                                    'from_status' => 'in_progress',
+                                    'to_status' => 'in_progress',
+                                    'update_type' => 'agency_resolution_submitted',
+                                    'note' => "Agency {$referral->agencyDisplayName()} marked as resolved: {$validated['note']} (awaiting barangay verification)",
+                                    'internal_note' => "Agency {$referral->agencyDisplayName()} resolved referral {$referral->reference_no}. Verification required.",
+                                    'visible_to_resident' => false,
+                                ]);
+                            }
+                        } else {
+                            $referral->update([
+                                'status' => 'closed',
+                                'outcome' => 'resolved',
+                                'closed_at' => now(),
+                            ]);
+
+                            app(\App\Services\ReportStatusService::class)->transition(
+                                $report,
+                                'awaiting_confirmation',
+                                "Agency resolved: {$validated['note']}",
+                                $request->user()
+                            );
+                        }
+                    } else {
+                        $referral->update([
+                            'status' => 'closed',
+                            'outcome' => $outcome,
+                            'closed_at' => now(),
+                        ]);
+                    }
+                }
+
+                $auditLogger->log(
+                    $request->user(),
+                    'agency.closed_referral',
+                    $referral->fresh(),
+                    [],
+                    ['status' => $referral->status, 'outcome' => $outcome]
+                );
+            });
+
+            return redirect()->route('agency.referrals.show', $referral)->with('success', 'Referral resolution recorded.');
         }
 
         return redirect()->route('agency.referrals.show', $referral);
@@ -214,12 +379,12 @@ class ReferralController extends Controller
         $user = $request->user();
         abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
 
-        if ($referral->office_id !== $user->office_id) {
+        if ($referral->office_id !== $user->office_id && $referral->agency_id !== $user->office_id) {
             abort(403, 'Unauthorized access to this referral.');
         }
 
         $validated = $request->validate([
-            'body' => ['required', 'string', 'max:1000'],
+            'body' => ['required', 'string', 'max:2000'],
         ]);
 
         DB::transaction(function () use ($referral, $validated, $request, $auditLogger) {
@@ -231,6 +396,28 @@ class ReferralController extends Controller
                 'occurred_at' => now(),
                 'visible_to_resident' => false,
             ]);
+
+            if ($referral->report) {
+                \App\Models\ReportThreadMessage::create([
+                    'report_id' => $referral->report->id,
+                    'sender_id' => $request->user()->id,
+                    'sender_role' => 'agency',
+                    'body' => $validated['body'],
+                ]);
+
+                $recipientId = $referral->follow_up_owner_id ?? $referral->prepared_by;
+                if ($recipientId) {
+                    $referral->report->statusLogs()->create([
+                        'user_id' => $request->user()->id,
+                        'notify_user_id' => $recipientId,
+                        'from_status' => $referral->report->status,
+                        'to_status' => $referral->report->status,
+                        'update_type' => 'agency_coordination_message',
+                        'internal_note' => "Coordination message from {$referral->agencyDisplayName()}: ".Str::limit($validated['body'], 100),
+                        'visible_to_resident' => false,
+                    ]);
+                }
+            }
 
             $auditLogger->log(
                 $request->user(),
@@ -249,7 +436,7 @@ class ReferralController extends Controller
         $user = $request->user();
         abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
 
-        if ($referral->office_id !== $user->office_id || $attachment->referral_id !== $referral->id) {
+        if (($referral->office_id !== $user->office_id && $referral->agency_id !== $user->office_id) || $attachment->referral_id !== $referral->id) {
             abort(403, 'Unauthorized access to this attachment.');
         }
 
@@ -265,7 +452,7 @@ class ReferralController extends Controller
         $user = $request->user();
         abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
 
-        if ($referral->office_id !== $user->office_id) {
+        if ($referral->office_id !== $user->office_id && $referral->agency_id !== $user->office_id) {
             abort(403, 'Unauthorized access to this referral.');
         }
 

@@ -47,17 +47,26 @@ class Referral extends Model
         'report_id',
         'case_id',
         'office_id',
+        'agency_id',
+        'agency_name',
         'reference_no',
         'referral_text',
+        'letter_versions',
+        'mode',
         'status',
         'sent_at',
         'sent_via',
         'agency_reference_no',
         'follow_up_at',
+        'acknowledged_at',
+        'expected_completion_date',
         'closed_at',
         'outcome',
         'prepared_by',
         'follow_up_owner_id',
+        'handler_user_id',
+        'returned_reason',
+        'on_hold_reason',
     ];
 
     protected static function booted(): void
@@ -65,6 +74,15 @@ class Referral extends Model
         static::creating(function (Referral $referral): void {
             if ($referral->follow_up_owner_id === null && $referral->prepared_by !== null) {
                 $referral->follow_up_owner_id = $referral->prepared_by;
+            }
+            if ($referral->agency_id === null && $referral->office_id !== null) {
+                $referral->agency_id = $referral->office_id;
+            }
+            if ($referral->office_id === null && $referral->agency_id !== null) {
+                $referral->office_id = $referral->agency_id;
+            }
+            if (empty($referral->mode)) {
+                $referral->mode = 'manual';
             }
         });
     }
@@ -74,7 +92,10 @@ class Referral extends Model
         return [
             'sent_at' => 'datetime',
             'follow_up_at' => 'datetime',
+            'acknowledged_at' => 'datetime',
+            'expected_completion_date' => 'date',
             'closed_at' => 'datetime',
+            'letter_versions' => 'array',
         ];
     }
 
@@ -90,7 +111,38 @@ class Referral extends Model
 
     public function office(): BelongsTo
     {
-        return $this->belongsTo(Office::class);
+        return $this->belongsTo(Office::class, 'office_id');
+    }
+
+    public function agency(): BelongsTo
+    {
+        return $this->belongsTo(Office::class, 'agency_id');
+    }
+
+    public function handler(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'handler_user_id');
+    }
+
+    public function isInSystem(): bool
+    {
+        return $this->mode === 'in_system';
+    }
+
+    public function isManual(): bool
+    {
+        return ! $this->isInSystem();
+    }
+
+    public function agencyDisplayName(): string
+    {
+        return $this->agency?->name ?? $this->agency_name ?? $this->office?->name ?? 'External Agency';
+    }
+
+    public function hasActiveLinkedAccount(): bool
+    {
+        return ($this->agency && $this->agency->hasActiveAgencyAccount())
+            || ($this->office && $this->office->hasActiveAgencyAccount());
     }
 
     public function attachments(): HasMany
@@ -126,11 +178,26 @@ class Referral extends Model
         return $this->status !== 'closed';
     }
 
-    public function isOverdue(): bool
+    public function isUnacknowledgedDue(): bool
     {
         return $this->isOpen()
-            && $this->follow_up_at !== null
-            && $this->follow_up_at->isPast();
+            && $this->isInSystem()
+            && $this->acknowledged_at === null
+            && $this->sent_at !== null
+            && $this->sent_at->copy()->addDays(3)->isPast();
+    }
+
+    public function isOverdue(): bool
+    {
+        if (! $this->isOpen()) {
+            return false;
+        }
+
+        if ($this->expected_completion_date !== null) {
+            return $this->expected_completion_date->isPast();
+        }
+
+        return $this->follow_up_at !== null && $this->follow_up_at->isPast();
     }
 
     public function scopeNeedsAttention($query)

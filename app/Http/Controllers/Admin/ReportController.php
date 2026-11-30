@@ -890,7 +890,7 @@ class ReportController extends Controller
                 ]);
             }
         }
-        if ($intent === 'referral' && $officeId === null) {
+        if ($intent === 'referral' && $officeId === null && ! $request->filled('agency_name')) {
             return back()->withInput()->withErrors([
                 'office_id' => 'Choose an agency before preparing the referral.',
             ]);
@@ -904,6 +904,8 @@ class ReportController extends Controller
                 'purok_id' => isset($validated['purok_id']) ? (int) $validated['purok_id'] : null,
                 'landmark' => $validated['landmark'] ?? null,
                 'office_id' => $officeId === null ? null : (int) $officeId,
+                'agency_name' => $request->input('agency_name'),
+                'save_to_agency_list' => $request->boolean('save_to_agency_list'),
                 'assigned_to' => $assignedTo === null ? null : (int) $assignedTo,
                 'assign_reason' => $validated['assign_reason'] ?? null,
                 'review_note' => $reviewNote,
@@ -922,9 +924,12 @@ class ReportController extends Controller
 
         $report->refresh();
         $refNo = $report->activeReferral?->reference_no ?? 'REF-NEW';
-        $agencyName = $report->office?->name ?? 'selected agency';
+        $agencyName = $report->activeReferral?->agencyDisplayName() ?? ($report->office?->name ?? 'selected agency');
+        $isInSystem = $report->activeReferral?->isInSystem();
         $message = match ([$report->status, $intent]) {
-            ['referred', 'referral'] => "Referral {$refNo} prepared for {$agencyName}. Next action: Transmit endorsement letter to agency.",
+            ['referred', 'referral'] => $isInSystem
+                ? "Referral {$refNo} sent in-system to {$agencyName}."
+                : "Referral {$refNo} prepared for {$agencyName}. Next action: Transmit endorsement letter to agency.",
             ['referred', 'route'] => "Review saved and report referred to {$agencyName}.",
             'referred' => "Review saved and report referred to {$agencyName}.",
             ['routed', 'route'] => 'Review saved and report routed.',
@@ -1032,10 +1037,17 @@ class ReportController extends Controller
 
         $validated = $request->validate([
             'office_id' => [
-                'required',
+                'nullable',
                 'integer',
                 Rule::exists('offices', 'id')->where('is_external', true)->where('is_active', true),
             ],
+            'agency_name' => [
+                'nullable',
+                'string',
+                'max:255',
+                Rule::requiredIf(! $request->filled('office_id')),
+            ],
+            'save_to_agency_list' => ['nullable', 'boolean'],
             'note' => ['required', 'string', 'max:500'],
             'referral_letter' => ['nullable', 'string', 'max:20000'],
             'follow_up_owner_id' => [
@@ -1045,23 +1057,36 @@ class ReportController extends Controller
             ],
         ], [
             'office_id.exists' => 'The selected agency is invalid, inactive, or not an external agency.',
+            'agency_name.required' => 'Choose an external agency or specify an agency name before preparing the referral.',
         ]);
 
         try {
-            $office = Office::query()->where('is_external', true)->where('is_active', true)->findOrFail((int) $validated['office_id']);
+            $office = ! empty($validated['office_id'])
+                ? Office::query()->where('is_external', true)->where('is_active', true)->findOrFail((int) $validated['office_id'])
+                : null;
+            $agencyName = $validated['agency_name'] ?? null;
+            $saveToList = ! empty($validated['save_to_agency_list']);
+
             $referral = $referralService->prepareReferral(
                 $report,
                 $office,
                 $request->user(),
                 $validated['referral_letter'] ?? null,
                 $validated['note'] ?? null,
-                isset($validated['follow_up_owner_id']) ? (int) $validated['follow_up_owner_id'] : null
+                isset($validated['follow_up_owner_id']) ? (int) $validated['follow_up_owner_id'] : null,
+                $agencyName,
+                $saveToList
             );
         } catch (\InvalidArgumentException $e) {
             return back()->withInput()->withErrors(['office_id' => $e->getMessage()]);
         }
 
-        return back()->with('success', "Report referred to {$office->name} (Reference: {$referral->reference_no}). Next action: transmit endorsement.");
+        $agencyDisplayName = $office?->name ?? $agencyName ?? $referral->agency_name ?? 'Agency';
+        $msg = $referral->isInSystem()
+            ? "Report referred to {$agencyDisplayName} (Reference: {$referral->reference_no}). In-system referral sent."
+            : "Report referred to {$agencyDisplayName} (Reference: {$referral->reference_no}). Next action: transmit endorsement.";
+
+        return back()->with('success', $msg);
     }
 
     public function markDuplicate(Request $request, Report $report, ReportStatusService $statusService): RedirectResponse

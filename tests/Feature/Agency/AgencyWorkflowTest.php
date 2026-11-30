@@ -23,7 +23,7 @@ class AgencyWorkflowTest extends TestCase
         Storage::fake('private');
     }
 
-    public function test_agency_can_register_for_access(): void
+    public function test_agency_self_registration_is_disabled(): void
     {
         $office = Office::create([
             'name' => 'PNP Station 8',
@@ -48,19 +48,7 @@ class AgencyWorkflowTest extends TestCase
             'consent' => '1',
         ]);
 
-        $response->assertRedirect(route('agency.pending'));
-
-        $this->assertDatabaseHas('users', [
-            'email' => 'officer@police.gov.ph',
-            'role' => 'agency',
-            'is_active' => false,
-        ]);
-
-        $this->assertDatabaseHas('agency_registrations', [
-            'agency_name_claimed' => 'PNP Station 8',
-            'status' => 'pending',
-            'is_office_admin' => true,
-        ]);
+        $response->assertForbidden();
     }
 
     public function test_admin_can_approve_agency_registration(): void

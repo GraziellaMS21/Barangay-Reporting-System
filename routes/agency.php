@@ -64,6 +64,13 @@ Route::middleware(['auth', 'role:agency', 'agency.active'])->prefix('agency')->n
 // Admin side agency management
 Route::middleware(['auth', 'role:staff', 'permission:agencies.manage'])->prefix('admin/agencies')->name('admin.agencies.')->group(function () {
     Route::get('/', [AgencyManagementController::class, 'index'])->name('index');
+    Route::post('/offices', [AgencyManagementController::class, 'storeAgency'])->name('offices.store');
+    Route::patch('/offices/{office}', [AgencyManagementController::class, 'updateAgency'])->name('offices.update');
+    Route::post('/offices/{office}/toggle', [AgencyManagementController::class, 'toggleAgency'])->name('offices.toggle');
+    Route::post('/offices/{office}/users', [AgencyManagementController::class, 'storeUser'])->name('users.store');
+    Route::patch('/users/{user}', [AgencyManagementController::class, 'updateUser'])->name('users.update');
+    Route::post('/users/{user}/toggle', [AgencyManagementController::class, 'toggleUser'])->name('users.toggle');
+    Route::post('/users/{user}/reset-password', [AgencyManagementController::class, 'resetUserPassword'])->name('users.reset-password');
     Route::get('/{registration}', [AgencyManagementController::class, 'show'])->name('show');
     Route::post('/{registration}/approve', [AgencyManagementController::class, 'approve'])->name('approve');
     Route::post('/{registration}/reject', [AgencyManagementController::class, 'reject'])->name('reject');
@@ -78,4 +85,9 @@ Route::middleware(['auth', 'role:staff', 'permission:referrals.manage'])->prefix
     Route::post('/{referral}/messages', [ReferralActionController::class, 'storeMessage'])->name('messages.store');
     Route::get('/{referral}/attachments/{attachment}', [ReferralActionController::class, 'downloadAttachment'])->name('attachments.download');
     Route::post('/{referral}/attachments', [ReferralActionController::class, 'uploadAttachment'])->name('attachments.upload');
+    Route::post('/{referral}/withdraw', [ReferralActionController::class, 'withdraw'])->name('withdraw');
+    Route::post('/{referral}/switch-to-manual', [ReferralActionController::class, 'switchToManual'])->name('switch-to-manual');
+    Route::post('/{referral}/verify-and-close', [ReferralActionController::class, 'verifyAndClose'])->name('verify-and-close');
+    Route::post('/{referral}/return-rework', [ReferralActionController::class, 'returnForRework'])->name('return-rework');
+    Route::post('/{referral}/update-letter', [ReferralActionController::class, 'updateLetter'])->name('update-letter');
 });

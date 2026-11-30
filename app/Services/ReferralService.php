@@ -12,6 +12,7 @@ use App\Models\Referral;
 use App\Models\ReferralAttachment;
 use App\Models\ReferralUpdate;
 use App\Models\Report;
+use App\Models\ReportThreadMessage;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
@@ -40,21 +41,37 @@ class ReferralService
      */
     public function prepareReferral(
         Report $report,
-        Office $office,
+        ?Office $office,
         ?User $user,
         ?string $letterText = null,
         ?string $residentMessage = null,
-        ?int $followUpOwnerId = null
+        ?int $followUpOwnerId = null,
+        ?string $agencyName = null,
+        bool $saveToAgencyList = false,
+        ?string $mode = null
     ): Referral {
-        if (! $office->is_external) {
-            throw new \InvalidArgumentException('Referrals require an external agency.');
+        if ($office === null && ! empty($agencyName) && $saveToAgencyList) {
+            $office = Office::create([
+                'name' => trim($agencyName),
+                'is_external' => true,
+                'type' => 'external',
+                'is_active' => true,
+            ]);
         }
 
-        if (! $office->is_active) {
-            throw new \InvalidArgumentException('The selected agency is inactive.');
+        if ($office !== null) {
+            if (! $office->is_external) {
+                throw new \InvalidArgumentException('Referrals require an external agency.');
+            }
+
+            if (! $office->is_active) {
+                throw new \InvalidArgumentException('The selected agency is inactive.');
+            }
+        } elseif (empty($agencyName)) {
+            throw new \InvalidArgumentException('Choose an external agency before preparing the referral.');
         }
 
-        return DB::transaction(function () use ($report, $office, $user, $letterText, $residentMessage, $followUpOwnerId): Referral {
+        return DB::transaction(function () use ($report, $office, $user, $letterText, $residentMessage, $followUpOwnerId, $agencyName, $mode): Referral {
             $lockedReport = Report::query()->whereKey($report->id)->lockForUpdate()->firstOrFail();
 
             if ($lockedReport->is_emergency || $lockedReport->status === 'emergency_flagged') {
@@ -65,47 +82,88 @@ class ReferralService
                 throw new \InvalidArgumentException('Closed or resolved reports cannot be referred.');
             }
 
-            $referral = Referral::query()
-                ->where('report_id', $lockedReport->id)
-                ->where('office_id', $office->id)
-                ->first();
+            $referralQuery = Referral::query()->where('report_id', $lockedReport->id);
+            if ($office !== null) {
+                $referralQuery->where(fn ($q) => $q->where('office_id', $office->id)->orWhere('agency_id', $office->id));
+            } else {
+                $referralQuery->where('agency_name', $agencyName);
+            }
+            $referral = $referralQuery->first();
 
             if ($referral !== null && in_array($referral->status, ['sent', 'acknowledged', 'action_taken'], true)) {
-                throw new \InvalidArgumentException("An active referral ({$referral->reference_no}) is already in progress with {$office->name}.");
+                $displayName = $office ? $office->name : $agencyName;
+                throw new \InvalidArgumentException("An active referral ({$referral->reference_no}) is already in progress with {$displayName}.");
             }
 
             $letter = $letterText !== null && trim($letterText) !== ''
                 ? $letterText
-                : $this->buildLetter($lockedReport, $office);
+                : ($office ? $this->buildLetter($lockedReport, $office) : "To: {$agencyName}\n\nRe: Endorsement of Report {$lockedReport->tracking_code}\n\nRespectfully referred for your official action.\n\nBarangay Calarian Operations");
 
             $ownerId = $followUpOwnerId ?? $user?->id;
+            $hasAccount = $office ? $office->hasActiveAgencyAccount() : false;
+            $resolvedMode = $mode ?? ($hasAccount ? 'in_system' : 'manual');
+            $isSent = $resolvedMode === 'in_system';
+            $refNo = $referral?->reference_no ?? $this->generateReferenceNo();
+
+            $initialVersions = [
+                [
+                    'version' => 1,
+                    'text' => $letter,
+                    'saved_by' => $user?->name ?? 'Staff',
+                    'saved_at' => now()->toIso8601String(),
+                    'reason' => 'Initial endorsement letter',
+                ]
+            ];
 
             if ($referral === null) {
                 $fy = $lockedReport->fiscalYear ?? app(FiscalYearService::class)->active();
-                $referral = Referral::query()->create([
+                $referralData = [
                     'fiscal_year_id' => $fy?->id,
                     'report_id' => $lockedReport->id,
-                    'office_id' => $office->id,
-                    'reference_no' => $this->generateReferenceNo(),
+                    'office_id' => $office?->id,
+                    'agency_id' => $office?->id,
+                    'agency_name' => $office?->name ?? $agencyName,
+                    'reference_no' => $refNo,
                     'referral_text' => $letter,
-                    'status' => 'prepared',
+                    'letter_versions' => $initialVersions,
+                    'mode' => $resolvedMode,
+                    'status' => $isSent ? 'sent' : 'prepared',
                     'prepared_by' => $user?->id,
                     'follow_up_owner_id' => $ownerId,
-                ]);
+                ];
+
+                if ($isSent) {
+                    $referralData['sent_at'] = now();
+                    $referralData['sent_via'] = 'portal';
+                    $referralData['follow_up_at'] = now()->addDays(3);
+                }
+
+                $referral = Referral::query()->create($referralData);
             } else {
-                $referral->update([
+                $updateData = [
                     'referral_text' => $letter,
-                    'status' => 'prepared',
+                    'letter_versions' => $referral->letter_versions ?: $initialVersions,
+                    'mode' => $resolvedMode,
+                    'status' => $isSent ? 'sent' : 'prepared',
                     'prepared_by' => $user?->id ?? $referral->prepared_by,
                     'follow_up_owner_id' => $ownerId ?? $referral->follow_up_owner_id ?? $referral->prepared_by,
                     'closed_at' => null,
                     'outcome' => null,
-                ]);
+                ];
+
+                if ($isSent) {
+                    $updateData['sent_at'] = now();
+                    $updateData['sent_via'] = 'portal';
+                    $updateData['follow_up_at'] = now()->addDays(3);
+                }
+
+                $referral->update($updateData);
             }
 
+            $agencyDisplayName = $office?->name ?? $agencyName;
             $note = $residentMessage !== null && trim($residentMessage) !== ''
                 ? $residentMessage
-                : 'We referred this report to '.$office->name.'.';
+                : 'We referred this report to '.$agencyDisplayName.'.';
 
             if ($lockedReport->status !== 'referred') {
                 $this->statusService->transition($lockedReport, 'referred', $note, $user);
@@ -114,12 +172,273 @@ class ReferralService
                     'user_id' => $user?->id,
                     'from_status' => 'referred',
                     'to_status' => 'referred',
-                    'note' => 'Referral updated: '.$referral->reference_no.' for '.$office->name.'.',
+                    'note' => 'Referral updated: '.$referral->reference_no.' for '.$agencyDisplayName.'.',
+                ]);
+            }
+
+            if ($hasAccount && $office !== null) {
+                $agencyUsers = $office->users()->where('role', 'agency')->where('is_active', true)->get();
+                foreach ($agencyUsers as $agencyUser) {
+                    $lockedReport->statusLogs()->create([
+                        'user_id' => $user?->id,
+                        'notify_user_id' => $agencyUser->id,
+                        'from_status' => $lockedReport->status,
+                        'to_status' => 'referred',
+                        'update_type' => 'referral_sent',
+                        'internal_note' => "In-system referral {$referral->reference_no} dispatched to {$office->name}.",
+                        'visible_to_resident' => false,
+                    ]);
+                }
+
+                ReportThreadMessage::create([
+                    'report_id' => $lockedReport->id,
+                    'sender_role' => 'system',
+                    'body' => "In-system referral {$referral->reference_no} sent to {$office->name}.",
                 ]);
             }
 
             return $referral->refresh();
         });
+    }
+
+    /** Update letter content and record a new version. */
+    public function updateLetter(Referral $referral, string $letterText, User $user, ?string $reason = null): Referral
+    {
+        $versions = $referral->letter_versions ?? [];
+        if (empty($versions) && $referral->referral_text) {
+            $versions[] = [
+                'version' => 1,
+                'text' => $referral->referral_text,
+                'saved_by' => $referral->preparedBy?->name ?? 'Staff',
+                'saved_at' => $referral->created_at?->toIso8601String() ?? now()->toIso8601String(),
+                'reason' => 'Initial letter',
+            ];
+        }
+
+        $nextVer = count($versions) + 1;
+        $versions[] = [
+            'version' => $nextVer,
+            'text' => $letterText,
+            'saved_by' => $user->name,
+            'saved_at' => now()->toIso8601String(),
+            'reason' => $reason,
+        ];
+
+        $referral->update([
+            'referral_text' => $letterText,
+            'letter_versions' => $versions,
+        ]);
+
+        if ($referral->report) {
+            $referral->report->statusLogs()->create([
+                'user_id' => $user->id,
+                'from_status' => $referral->report->status,
+                'to_status' => $referral->report->status,
+                'update_type' => 'referral_letter_updated',
+                'internal_note' => "Referral endorsement letter updated to version {$nextVer} by {$user->name}." . ($reason ? " Reason: {$reason}" : ''),
+                'visible_to_resident' => false,
+            ]);
+        }
+
+        return $referral;
+    }
+
+    /** Acknowledge an in-system referral by an agency user. */
+    public function acknowledge(Referral $referral, User $user, ?string $agencyRefNo = null): Referral
+    {
+        DB::transaction(function () use ($referral, $user, $agencyRefNo) {
+            $attributes = [
+                'status' => 'acknowledged',
+                'acknowledged_at' => now(),
+                'handler_user_id' => $user->id,
+            ];
+            if ($agencyRefNo) {
+                $attributes['agency_reference_no'] = $agencyRefNo;
+            }
+            $referral->update($attributes);
+
+            $referral->updates()->create([
+                'user_id' => $user->id,
+                'note' => 'Receipt acknowledged by '.$user->name.($agencyRefNo ? " (Ref: {$agencyRefNo})" : ''),
+                'channel' => 'portal',
+                'occurred_at' => now(),
+                'visible_to_resident' => true,
+            ]);
+
+            if ($referral->report) {
+                $referral->report->statusLogs()->create([
+                    'user_id' => $user->id,
+                    'notify_user_id' => $referral->follow_up_owner_id ?? $referral->prepared_by,
+                    'from_status' => $referral->report->status,
+                    'to_status' => $referral->report->status,
+                    'update_type' => 'referral_acknowledged',
+                    'note' => "Referral receipt acknowledged by {$user->name} ({$referral->agencyDisplayName()}).",
+                    'visible_to_resident' => true,
+                ]);
+
+                ReportThreadMessage::create([
+                    'report_id' => $referral->report->id,
+                    'sender_role' => 'system',
+                    'body' => "{$referral->agencyDisplayName()} acknowledged referral {$referral->reference_no}. Handler: {$user->name}.",
+                ]);
+            }
+        });
+
+        return $referral->refresh();
+    }
+
+    /** Return referral to barangay with required reason. */
+    public function returnToBarangay(Referral $referral, User $user, string $reason): Referral
+    {
+        DB::transaction(function () use ($referral, $user, $reason) {
+            $referral->update([
+                'status' => 'returned_to_staff',
+                'returned_reason' => $reason,
+            ]);
+
+            $referral->updates()->create([
+                'user_id' => $user->id,
+                'note' => 'Returned to barangay: '.$reason,
+                'channel' => 'portal',
+                'occurred_at' => now(),
+                'visible_to_resident' => false,
+            ]);
+
+            if ($referral->report) {
+                $report = $referral->report;
+                $this->statusService->transition(
+                    $report,
+                    'returned_to_staff',
+                    "Returned by {$referral->agencyDisplayName()} — {$reason}",
+                    $user
+                );
+
+                ReportThreadMessage::create([
+                    'report_id' => $report->id,
+                    'sender_role' => 'agency',
+                    'body' => "Returned referral to barangay: {$reason}",
+                ]);
+            }
+        });
+
+        return $referral->refresh();
+    }
+
+    /** Withdraw referral by staff. */
+    public function withdraw(Referral $referral, User $user, string $reason): Referral
+    {
+        DB::transaction(function () use ($referral, $user, $reason) {
+            $referral->update([
+                'status' => 'closed',
+                'outcome' => 'withdrawn',
+                'returned_reason' => $reason,
+                'closed_at' => now(),
+            ]);
+
+            $referral->updates()->create([
+                'user_id' => $user->id,
+                'note' => 'Referral withdrawn by staff: '.$reason,
+                'channel' => 'other',
+                'visible_to_resident' => false,
+            ]);
+
+            if ($referral->report) {
+                $this->statusService->transition(
+                    $referral->report,
+                    'returned_to_staff',
+                    "Referral withdrawn by staff ({$user->name}). Reason: {$reason}",
+                    $user
+                );
+            }
+        });
+
+        return $referral->refresh();
+    }
+
+    /** Switch referral to manual tracking mode. */
+    public function switchToManual(Referral $referral, User $user, ?string $reason = null): Referral
+    {
+        $referral->update([
+            'mode' => 'manual',
+        ]);
+
+        if ($referral->report) {
+            $referral->report->statusLogs()->create([
+                'user_id' => $user->id,
+                'from_status' => $referral->report->status,
+                'to_status' => $referral->report->status,
+                'update_type' => 'referral_mode_switched',
+                'internal_note' => "Switched referral tracking to manual by {$user->name}." . ($reason ? " Reason: {$reason}" : ''),
+                'visible_to_resident' => false,
+            ]);
+        }
+
+        return $referral->refresh();
+    }
+
+    /** Verify and close referral / report by staff. */
+    public function verifyAndClose(Referral $referral, User $user, ?string $note = null): Referral
+    {
+        DB::transaction(function () use ($referral, $user, $note) {
+            $referral->update([
+                'status' => 'closed',
+                'outcome' => 'resolved',
+                'closed_at' => now(),
+            ]);
+
+            if ($referral->report) {
+                $this->statusService->transition(
+                    $referral->report,
+                    'resolved',
+                    $note ?: 'Staff verified agency resolution and closed the report.',
+                    $user
+                );
+            }
+        });
+
+        return $referral->refresh();
+    }
+
+    /** Return referral for rework to agency. */
+    public function returnForRework(Referral $referral, User $user, string $reason): Referral
+    {
+        DB::transaction(function () use ($referral, $user, $reason) {
+            $referral->update([
+                'status' => 'action_taken',
+            ]);
+
+            if ($referral->report) {
+                $this->statusService->transition(
+                    $referral->report,
+                    'in_progress',
+                    "Returned for rework: {$reason}",
+                    $user
+                );
+
+                ReportThreadMessage::create([
+                    'report_id' => $referral->report->id,
+                    'sender_role' => 'staff',
+                    'body' => "Staff returned referral for rework: {$reason}",
+                ]);
+
+                if ($referral->office) {
+                    $agencyUsers = $referral->office->users()->where('role', 'agency')->where('is_active', true)->get();
+                    foreach ($agencyUsers as $agencyUser) {
+                        $referral->report->statusLogs()->create([
+                            'user_id' => $user->id,
+                            'notify_user_id' => $agencyUser->id,
+                            'from_status' => 'for_verification',
+                            'to_status' => 'in_progress',
+                            'update_type' => 'returned_for_rework',
+                            'internal_note' => "Returned for rework by staff: {$reason}",
+                            'visible_to_resident' => false,
+                        ]);
+                    }
+                }
+            }
+        });
+
+        return $referral->refresh();
     }
 
     /** Mark the referral as sent and schedule the follow-up date. */

@@ -127,4 +127,52 @@ class ReferralActionController extends Controller
 
         return back()->with('success', 'Document attachment uploaded to referral.');
     }
+
+    public function withdraw(Request $request, Referral $referral, ReferralService $referralService): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:1000'],
+        ]);
+
+        $referralService->withdraw($referral, $request->user(), $validated['reason']);
+
+        return back()->with('success', 'Referral withdrawn. Report returned to staff for rerouting.');
+    }
+
+    public function switchToManual(Request $request, Referral $referral, ReferralService $referralService): RedirectResponse
+    {
+        $referralService->switchToManual($referral, $request->user(), $request->input('reason'));
+
+        return back()->with('success', 'Referral tracking switched to manual.');
+    }
+
+    public function verifyAndClose(Request $request, Referral $referral, ReferralService $referralService): RedirectResponse
+    {
+        $referralService->verifyAndClose($referral, $request->user(), $request->input('note'));
+
+        return back()->with('success', 'Report resolution verified and closed.');
+    }
+
+    public function returnForRework(Request $request, Referral $referral, ReferralService $referralService): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:1000'],
+        ]);
+
+        $referralService->returnForRework($referral, $request->user(), $validated['reason']);
+
+        return back()->with('success', 'Referral returned to agency for rework.');
+    }
+
+    public function updateLetter(Request $request, Referral $referral, ReferralService $referralService): RedirectResponse
+    {
+        $validated = $request->validate([
+            'referral_text' => ['required', 'string', 'max:20000'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $referralService->updateLetter($referral, $validated['referral_text'], $request->user(), $validated['reason'] ?? null);
+
+        return back()->with('success', 'Endorsement letter updated and new version recorded.');
+    }
 }

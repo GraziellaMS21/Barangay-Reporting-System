@@ -199,9 +199,295 @@
 
             @endif
 
-          @elseif($report->status === 'referred')
-            @php $referral = $report->activeReferral; $referralOffice = $referral?->office; @endphp
-            @if($referral)
+          @elseif($report->status === 'referred' || $report->activeReferral)
+            @php
+              $referral = $report->activeReferral;
+              $referralOffice = $referral?->agency ?? $referral?->office;
+              $isAgencyDeactivated = $referral && $referral->isInSystem() && ! $referral->hasActiveLinkedAccount();
+              $isUnacknowledgedDue = $referral && $referral->isInSystem() && ! $referral->acknowledged_at && $referral->sent_at && $referral->sent_at->addDays(3)->isPast();
+              $isOverdue = $referral && $referral->expected_completion_date && $referral->expected_completion_date->isPast() && in_array($referral->status, ['sent', 'acknowledged', 'action_taken', 'on_hold']);
+            @endphp
+            @if($referral && $referral->isInSystem())
+              <div class="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-4" data-referral-panel data-letter="{{ $referral->referral_text }}">
+                {{-- Header with REF, Agency, Badges, and Print Button --}}
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100 pb-3">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-mono text-xs font-bold text-indigo-800 bg-white border border-indigo-200 px-2 py-0.5 rounded">{{ $referral->reference_no }}</span>
+                    <strong class="text-xs text-slate-900">{{ $referral->agencyDisplayName() }}</strong>
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                      <i class="fa-solid fa-cloud text-[9px]"></i> In-System Referral
+                    </span>
+                    @if($isUnacknowledgedDue)
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                        <i class="fa-solid fa-clock text-[9px]"></i> Unacknowledged — follow-up due
+                      </span>
+                    @endif
+                    @if($isOverdue)
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                        <i class="fa-solid fa-triangle-exclamation text-[9px]"></i> Overdue
+                      </span>
+                    @endif
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button type="button" onclick="document.getElementById('editReferralLetterModal').showModal()" class="rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold px-2.5 py-1.5 shadow-xs">
+                      <i class="fa-solid fa-file-lines mr-1"></i> Edit Endorsement (v{{ count($referral->letter_versions ?? []) ?: 1 }})
+                    </button>
+                    <a class="rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold px-3 py-1.5 shadow-xs" href="{{ route('admin.referrals.letter', $referral) }}" target="_blank" rel="noopener" data-turbo="false">
+                      <i class="fa-solid fa-print mr-1" aria-hidden="true"></i> Print / Save as PDF
+                    </a>
+                  </div>
+                </div>
+
+                {{-- Deactivated Alert --}}
+                @if($isAgencyDeactivated)
+                  <div class="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                      <i class="fa-solid fa-triangle-exclamation text-rose-600 text-sm"></i>
+                      <span>Agency has no active accounts. Consider switching to manual tracking.</span>
+                    </div>
+                    <form method="POST" action="{{ route('admin.referrals.switch-to-manual', $referral) }}">
+                      @csrf
+                      <button type="submit" class="px-2.5 py-1 rounded bg-rose-600 text-white font-bold hover:bg-rose-700 transition">
+                        Switch to manual
+                      </button>
+                    </form>
+                  </div>
+                @endif
+
+                {{-- Progress Stepper: Sent -> Acknowledged by [name] -> In Progress -> Resolved --}}
+                @php
+                  $isSent = (bool) $referral->sent_at;
+                  $isAck = (bool) $referral->acknowledged_at;
+                  $isInProgress = in_array($referral->status, ['action_taken', 'on_hold', 'closed']) || in_array($report->status, ['in_progress', 'for_verification', 'awaiting_confirmation', 'resolved']);
+                  $isResolved = $referral->outcome === 'resolved' || in_array($report->status, ['for_verification', 'awaiting_confirmation', 'resolved']);
+                @endphp
+                <div class="bg-white rounded-xl p-3 border border-indigo-100 shadow-xs">
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Referral Delivery &amp; Resolution Pipeline</div>
+                  <div class="flex items-center justify-between gap-2 text-xs">
+                    {{-- Sent Step --}}
+                    <div class="flex items-center gap-2">
+                      <span class="w-6 h-6 rounded-full flex items-center justify-center font-bold {{ $isSent ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600' }}">
+                        <i class="fa-solid fa-check text-[10px]"></i>
+                      </span>
+                      <div>
+                        <div class="font-bold text-slate-800">Sent</div>
+                        <div class="text-[10px] text-slate-400">{{ $referral->sent_at ? $referral->sent_at->format('M d, Y') : 'Pending' }}</div>
+                      </div>
+                    </div>
+                    <div class="flex-1 h-0.5 {{ $isAck ? 'bg-emerald-500' : 'bg-slate-200' }}"></div>
+
+                    {{-- Acknowledged Step --}}
+                    <div class="flex items-center gap-2">
+                      <span class="w-6 h-6 rounded-full flex items-center justify-center font-bold {{ $isAck ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600' }}">
+                        @if($isAck) <i class="fa-solid fa-check text-[10px]"></i> @else 2 @endif
+                      </span>
+                      <div>
+                        <div class="font-bold text-slate-800">Acknowledged</div>
+                        <div class="text-[10px] text-slate-400">
+                          @if($isAck)
+                            by {{ $referral->handler?->name ?? 'Agency' }}
+                          @else
+                            Pending
+                          @endif
+                        </div>
+                      </div>
+                    </div>
+                    <div class="flex-1 h-0.5 {{ $isInProgress ? 'bg-emerald-500' : 'bg-slate-200' }}"></div>
+
+                    {{-- In Progress Step --}}
+                    <div class="flex items-center gap-2">
+                      <span class="w-6 h-6 rounded-full flex items-center justify-center font-bold {{ $isInProgress ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600' }}">
+                        @if($isInProgress) <i class="fa-solid fa-check text-[10px]"></i> @else 3 @endif
+                      </span>
+                      <div>
+                        <div class="font-bold text-slate-800">In Progress</div>
+                        <div class="text-[10px] text-slate-400">
+                          @if($referral->status === 'on_hold')
+                            <span class="text-amber-600 font-semibold">On Hold</span>
+                          @elseif($isInProgress)
+                            Under Action
+                          @else
+                            Pending
+                          @endif
+                        </div>
+                      </div>
+                    </div>
+                    <div class="flex-1 h-0.5 {{ $isResolved ? 'bg-emerald-500' : 'bg-slate-200' }}"></div>
+
+                    {{-- Resolved Step --}}
+                    <div class="flex items-center gap-2">
+                      <span class="w-6 h-6 rounded-full flex items-center justify-center font-bold {{ $isResolved ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600' }}">
+                        @if($isResolved) <i class="fa-solid fa-check text-[10px]"></i> @else 4 @endif
+                      </span>
+                      <div>
+                        <div class="font-bold text-slate-800">Resolved</div>
+                        <div class="text-[10px] text-slate-400">
+                          @if($report->status === 'for_verification')
+                            <span class="text-blue-600 font-semibold">For Verification</span>
+                          @elseif($isResolved)
+                            Completed
+                          @else
+                            Pending
+                          @endif
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {{-- Agency's Logged Updates (Read-only for staff) --}}
+                <div class="bg-white rounded-xl p-3 border border-indigo-100 shadow-xs space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-slate-800">Agency Updates &amp; Actions Log</span>
+                    <span class="text-[10px] text-slate-400">Live feed from {{ $referral->agencyDisplayName() }}</span>
+                  </div>
+                  @if($referral->updates->isEmpty())
+                    <p class="text-xs text-slate-400 italic py-2">No updates recorded by the agency yet.</p>
+                  @else
+                    <div class="space-y-2 max-h-48 overflow-y-auto">
+                      @foreach($referral->updates as $update)
+                        <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+                          <div class="flex items-center justify-between text-slate-500 mb-1">
+                            <span class="font-semibold text-slate-800">{{ $update->user?->name ?? 'Agency' }}</span>
+                            <span>{{ $update->created_at->format('M d, Y h:i A') }}</span>
+                          </div>
+                          <p class="text-slate-700 m-0 whitespace-pre-line">{{ $update->note }}</p>
+                          @if($update->visible_to_resident)
+                            <span class="inline-block mt-1 text-[10px] font-semibold text-emerald-700">✓ Visible to resident</span>
+                          @endif
+                        </div>
+                      @endforeach
+                    </div>
+                  @endif
+                </div>
+
+                {{-- Staff Actions Bar --}}
+                <div class="pt-2 flex items-center justify-between gap-2 flex-wrap">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    {{-- Withdraw referral --}}
+                    <button type="button" onclick="document.getElementById('withdrawReferralModal').showModal()" class="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 bg-white hover:bg-rose-50 text-xs font-semibold shadow-xs">
+                      <i class="fa-solid fa-ban mr-1"></i> Withdraw referral
+                    </button>
+
+                    {{-- Switch to manual --}}
+                    <form method="POST" action="{{ route('admin.referrals.switch-to-manual', $referral) }}" onsubmit="return confirm('Switch tracking of this referral to manual mode?');">
+                      @csrf
+                      <button type="submit" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 text-xs font-semibold shadow-xs">
+                        <i class="fa-solid fa-arrows-rotate mr-1"></i> Switch to manual tracking
+                      </button>
+                    </form>
+
+                    {{-- Message agency directly --}}
+                    <button type="button" onclick="document.getElementById('coordinationMessageModal').showModal()" class="px-3 py-1.5 rounded-lg border border-blue-300 text-blue-700 bg-white hover:bg-blue-50 text-xs font-semibold shadow-xs">
+                      <i class="fa-solid fa-comment-dots mr-1"></i> Message agency
+                    </button>
+                  </div>
+
+                  <div class="flex items-center gap-2">
+                    {{-- If awaiting verification: Verify and Close OR Return for Rework --}}
+                    @if($report->status === 'for_verification' || ($referral->status === 'action_taken' && $referral->outcome === 'resolved'))
+                      <button type="button" onclick="document.getElementById('returnReworkModal').showModal()" class="px-3 py-1.5 rounded-lg border border-amber-300 text-amber-800 bg-white hover:bg-amber-50 text-xs font-semibold shadow-xs">
+                        <i class="fa-solid fa-rotate-left mr-1"></i> Return for rework
+                      </button>
+                      <form method="POST" action="{{ route('admin.referrals.verify-and-close', $referral) }}" onsubmit="return confirm('Confirm agency resolution and mark report as resolved?');">
+                        @csrf
+                        <button type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-bold shadow-xs">
+                          <i class="fa-solid fa-check-double mr-1"></i> Verify &amp; Close
+                        </button>
+                      </form>
+                    @endif
+                  </div>
+                </div>
+              </div>
+
+              {{-- Modals for in-system referral actions --}}
+              <dialog id="withdrawReferralModal" class="rounded-2xl p-0 backdrop:bg-slate-900/40 shadow-2xl border border-slate-100 max-w-md w-full">
+                <div class="p-5 bg-white">
+                  <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <h4 class="text-sm font-bold text-slate-900">Withdraw Referral</h4>
+                    <button type="button" onclick="document.getElementById('withdrawReferralModal').close()" class="text-slate-400 hover:text-slate-600">&times;</button>
+                  </div>
+                  <form method="POST" action="{{ route('admin.referrals.withdraw', $referral) }}" class="space-y-3 mt-3">
+                    @csrf
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1">Reason for Withdrawal *</label>
+                      <textarea name="reason" rows="3" required class="w-full text-xs rounded-lg border-slate-300" placeholder="Why is this referral being withdrawn?"></textarea>
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2">
+                      <button type="button" onclick="document.getElementById('withdrawReferralModal').close()" class="px-3 py-1.5 text-xs text-slate-600">Cancel</button>
+                      <button type="submit" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold">Withdraw Referral</button>
+                    </div>
+                  </form>
+                </div>
+              </dialog>
+
+              <dialog id="returnReworkModal" class="rounded-2xl p-0 backdrop:bg-slate-900/40 shadow-2xl border border-slate-100 max-w-md w-full">
+                <div class="p-5 bg-white">
+                  <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <h4 class="text-sm font-bold text-slate-900">Return to Agency for Rework</h4>
+                    <button type="button" onclick="document.getElementById('returnReworkModal').close()" class="text-slate-400 hover:text-slate-600">&times;</button>
+                  </div>
+                  <form method="POST" action="{{ route('admin.referrals.return-rework', $referral) }}" class="space-y-3 mt-3">
+                    @csrf
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1">Instructions for Rework *</label>
+                      <textarea name="reason" rows="3" required class="w-full text-xs rounded-lg border-slate-300" placeholder="Detail what is missing or requires further action..."></textarea>
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2">
+                      <button type="button" onclick="document.getElementById('returnReworkModal').close()" class="px-3 py-1.5 text-xs text-slate-600">Cancel</button>
+                      <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-bold">Send Back for Rework</button>
+                    </div>
+                  </form>
+                </div>
+              </dialog>
+
+              <dialog id="editReferralLetterModal" class="rounded-2xl p-0 backdrop:bg-slate-900/40 shadow-2xl border border-slate-100 max-w-2xl w-full">
+                <div class="p-6 bg-white">
+                  <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <div>
+                      <h4 class="text-sm font-bold text-slate-900">Edit Referral Endorsement Letter</h4>
+                      <p class="text-xs text-slate-500">Updating creates a new version in letter history without overwriting version 1.</p>
+                    </div>
+                    <button type="button" onclick="document.getElementById('editReferralLetterModal').close()" class="text-slate-400 hover:text-slate-600">&times;</button>
+                  </div>
+                  <form method="POST" action="{{ route('admin.referrals.update-letter', $referral) }}" class="space-y-3 mt-4">
+                    @csrf
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1">Endorsement Letter Text *</label>
+                      <textarea name="referral_text" rows="8" required class="w-full text-xs font-mono rounded-lg border-slate-300 p-3">{{ $referral->referral_text }}</textarea>
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1">Reason for Revision (Optional)</label>
+                      <input type="text" name="reason" class="w-full text-xs rounded-lg border-slate-300" placeholder="e.g. Corrected department address and added reference memo">
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                      <button type="button" onclick="document.getElementById('editReferralLetterModal').close()" class="px-3 py-1.5 text-xs text-slate-600">Cancel</button>
+                      <button type="submit" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold">Save New Version</button>
+                    </div>
+                  </form>
+                </div>
+              </dialog>
+
+              <dialog id="coordinationMessageModal" class="rounded-2xl p-0 backdrop:bg-slate-900/40 shadow-2xl border border-slate-100 max-w-md w-full">
+                <div class="p-5 bg-white">
+                  <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <h4 class="text-sm font-bold text-slate-900">Message to {{ $referral->agencyDisplayName() }}</h4>
+                    <button type="button" onclick="document.getElementById('coordinationMessageModal').close()" class="text-slate-400 hover:text-slate-600">&times;</button>
+                  </div>
+                  <form method="POST" action="{{ route('admin.referrals.messages.store', $referral) }}" class="space-y-3 mt-3">
+                    @csrf
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1">Message Content *</label>
+                      <textarea name="body" rows="3" required class="w-full text-xs rounded-lg border-slate-300" placeholder="Type coordination message to agency..."></textarea>
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2">
+                      <button type="button" onclick="document.getElementById('coordinationMessageModal').close()" class="px-3 py-1.5 text-xs text-slate-600">Cancel</button>
+                      <button type="submit" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold">Send Message</button>
+                    </div>
+                  </form>
+                </div>
+              </dialog>
+            @elseif($referral)
               <div class="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-3" data-referral-panel data-letter="{{ $referral->referral_text }}">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="flex items-center gap-2 flex-wrap">

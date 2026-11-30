@@ -95,7 +95,7 @@ class ReferralTransmissionAndInboxTest extends TestCase
     public function test_barangay_staff_can_transmit_prepared_referral_to_agency_portal(): void
     {
         $report = Report::factory()->create(['status' => 'submitted']);
-        $referral = $this->referralService->prepareReferral($report, $this->officeA, $this->staff);
+        $referral = $this->referralService->prepareReferral($report, $this->officeA, $this->staff, mode: 'manual');
 
         $this->assertSame('prepared', $referral->status);
         $this->assertNull($referral->sent_at);

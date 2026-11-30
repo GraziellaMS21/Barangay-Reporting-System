@@ -185,7 +185,8 @@ class ReferralFollowUpAndHistoryTest extends TestCase
         $staffView->assertSee('Internal budget code CSW-098 verified by finance.');
 
         // Resident public tracking: sees public note, DOES NOT see internal note
-        $residentView = $this->get(route('track.show', ['trackingCode' => $report->tracking_code]));
+        $residentView = $this->withSession(['resident_report_access.'.$report->id => true])
+            ->get(route('track.show', ['trackingCode' => $report->tracking_code]));
         $residentView->assertOk();
         $residentView->assertSee('Relief goods truck dispatched to your purok.');
         $residentView->assertDontSee('Internal budget code CSW-098 verified by finance.');

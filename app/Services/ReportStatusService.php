@@ -28,7 +28,7 @@ class ReportStatusService
         'emergency_flagged' => ['no_action', 'under_review', 'in_progress'],
         // Referred reports stay open while the agency works; barangay staff may
         // re-route internally, take no action, or move to in_progress for verification.
-        'referred' => ['routed', 'in_progress', 'needs_info', 'no_action', 'merged'],
+        'referred' => ['routed', 'in_progress', 'needs_info', 'no_action', 'merged', 'awaiting_confirmation', 'returned_to_staff'],
         'merged' => ['under_review'],
         'resolved' => ['in_progress', 'reopened'],
         'no_action' => ['in_progress', 'reopened'],

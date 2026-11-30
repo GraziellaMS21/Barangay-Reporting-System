@@ -12,7 +12,7 @@
     <x-site-header />
 
     <!-- Main Content -->
-    <main class="flex-1 w-full px-4 sm:px-6 pt-10 pb-16 sm:pt-12 sm:pb-20">
+    <main class="flex-1 w-full px-4 sm:px-6 pt-6 sm:pt-8 pb-16 sm:pb-20 mt-6 sm:mt-8">
         <div class="max-w-4xl mx-auto">
             @if(session('success'))
                 <div class="mb-6 p-4 rounded-xl bg-emerald-500/15 backdrop-blur-sm border border-emerald-400/40 text-emerald-100 text-sm flex items-center gap-3 shadow-lg">

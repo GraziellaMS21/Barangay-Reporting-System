@@ -5,11 +5,14 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AgencyRegistration;
 use App\Models\Office;
+use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -17,17 +20,25 @@ class AgencyManagementController extends Controller
 {
     public function index(Request $request): View
     {
-        $status = $request->query('status', 'pending');
+        $status = $request->query('status', 'agencies');
+
+        $agencies = Office::where(function ($query) {
+                $query->where('is_external', true)->orWhere('type', 'external');
+            })
+            ->with(['users' => fn ($q) => $q->where('role', 'agency')])
+            ->orderBy('name')
+            ->get();
 
         $query = AgencyRegistration::with(['user', 'office'])->latest();
 
-        if ($status !== 'all') {
+        if ($status !== 'all' && $status !== 'agencies') {
             $query->where('status', $status);
         }
 
         $registrations = $query->paginate(20)->withQueryString();
 
         $counts = [
+            'agencies' => $agencies->count(),
             'pending' => AgencyRegistration::where('status', 'pending')->count(),
             'approved' => AgencyRegistration::where('status', 'approved')->count(),
             'rejected' => AgencyRegistration::where('status', 'rejected')->count(),
@@ -35,7 +46,7 @@ class AgencyManagementController extends Controller
             'all' => AgencyRegistration::count(),
         ];
 
-        return view('admin.agencies.index', compact('registrations', 'counts', 'status'));
+        return view('admin.agencies.index', compact('registrations', 'counts', 'status', 'agencies'));
     }
 
     public function show(AgencyRegistration $registration): View
@@ -194,5 +205,125 @@ class AgencyManagementController extends Controller
         }
 
         return Storage::disk('private')->response($registration->id_document_path);
+    }
+
+    public function storeAgency(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isAdmin(), 403);
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255', Rule::unique('offices', 'name')],
+            'contact_person' => ['nullable', 'string', 'max:255'],
+            'contact_email' => ['nullable', 'email', 'max:255'],
+            'contact_phone' => ['nullable', 'string', 'max:50'],
+            'address' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        Office::create([
+            'name' => $validated['name'],
+            'type' => 'external',
+            'is_internal' => false,
+            'is_external' => true,
+            'is_active' => true,
+            'contact_person' => $validated['contact_person'] ?? null,
+            'contact_email' => $validated['contact_email'] ?? null,
+            'contact_phone' => $validated['contact_phone'] ?? null,
+            'address' => $validated['address'] ?? null,
+        ]);
+
+        return back()->with('success', 'Agency added successfully.');
+    }
+
+    public function updateAgency(Request $request, Office $office): RedirectResponse
+    {
+        abort_unless($request->user()->isAdmin(), 403);
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255', Rule::unique('offices', 'name')->ignore($office->id)],
+            'contact_person' => ['nullable', 'string', 'max:255'],
+            'contact_email' => ['nullable', 'email', 'max:255'],
+            'contact_phone' => ['nullable', 'string', 'max:50'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $office->update([
+            'name' => $validated['name'],
+            'contact_person' => $validated['contact_person'] ?? null,
+            'contact_email' => $validated['contact_email'] ?? null,
+            'contact_phone' => $validated['contact_phone'] ?? null,
+            'address' => $validated['address'] ?? null,
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $office->is_active,
+        ]);
+
+        return back()->with('success', 'Agency updated successfully.');
+    }
+
+    public function toggleAgency(Request $request, Office $office): RedirectResponse
+    {
+        abort_unless($request->user()->isAdmin(), 403);
+        $office->update(['is_active' => ! $office->is_active]);
+
+        return back()->with('success', $office->is_active ? 'Agency activated.' : 'Agency deactivated.');
+    }
+
+    public function storeUser(Request $request, Office $office): RedirectResponse
+    {
+        abort_unless($request->user()->isAdmin(), 403);
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'role' => 'agency',
+            'office_id' => $office->id,
+            'is_active' => true,
+            'email_verified_at' => now(),
+        ]);
+
+        return back()->with('success', 'Agency user account created successfully.');
+    }
+
+    public function updateUser(Request $request, User $user): RedirectResponse
+    {
+        abort_unless($request->user()->isAdmin(), 403);
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $user->update([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $user->is_active,
+        ]);
+
+        return back()->with('success', 'Agency user account updated.');
+    }
+
+    public function toggleUser(Request $request, User $user): RedirectResponse
+    {
+        abort_unless($request->user()->isAdmin(), 403);
+        $user->update(['is_active' => ! $user->is_active]);
+
+        return back()->with('success', $user->is_active ? 'Agency user activated.' : 'Agency user deactivated.');
+    }
+
+    public function resetUserPassword(Request $request, User $user): RedirectResponse
+    {
+        abort_unless($request->user()->isAdmin(), 403);
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $user->update([
+            'password' => Hash::make($validated['password']),
+        ]);
+
+        return back()->with('success', 'Password reset successfully for '.$user->name);
     }
 }

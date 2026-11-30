@@ -422,7 +422,8 @@
 
     if (currentMode === 'beyond') {
       if (routeButton) routeButton.disabled = true;
-      const missingAgency = !agencySelect?.value;
+      const customAgency = root.querySelector('#custom_agency_name');
+      const missingAgency = !agencySelect?.value && !customAgency?.value;
       if (referralSubmit) referralSubmit.disabled = hasUnverifiedAudio || missingCategory || missingUrgency || missingAgency;
     } else {
       if (referralSubmit) referralSubmit.disabled = true;
@@ -548,7 +549,8 @@
       const officeName = officeSelect?.selectedOptions[0]?.text || 'selected office';
       summaryTextEl.textContent = `Route to: ${officeName} · ${urgency}`;
     } else {
-      const agencyName = agencySelect?.selectedOptions[0]?.text || 'external agency';
+      const customAgency = root.querySelector('#custom_agency_name');
+      const agencyName = (agencySelect?.value ? agencySelect?.selectedOptions[0]?.text : (customAgency?.value || 'external agency'));
       summaryTextEl.textContent = `Refer to: ${agencyName} · ${urgency}`;
     }
   };
@@ -632,11 +634,132 @@
   root.querySelectorAll('.mode-seg-btn').forEach((btn) => {
     btn.addEventListener('click', () => setMode(btn.dataset.modeBtn, { fromUser: true }));
   });
+  // External Agency Combobox
+  const agencyComboboxInput = root.querySelector('#agency_combobox_input');
+  const agencyComboboxMenu = root.querySelector('#agency_combobox_menu');
+  const agencyComboboxList = root.querySelector('#agency_combobox_list');
+  const unlistedAgencyOption = root.querySelector('#unlisted_agency_option');
+  const unlistedAgencyDisplay = root.querySelector('#unlisted_agency_name_display');
+  const saveAgencyContainer = root.querySelector('#save_agency_container');
+  const customAgencyInput = root.querySelector('#custom_agency_name');
+  const agencyModeBanner = root.querySelector('#agency_mode_banner');
+  const agencyModeBannerIcon = root.querySelector('#agency_mode_banner_icon');
+  const agencyModeBannerText = root.querySelector('#agency_mode_banner_text');
+  const referralSubmitLabel = root.querySelector('[data-referral-submit-label]');
+
+  const updateAgencyModeBannerAndButton = (hasAccount) => {
+    if (hasAccount) {
+      if (agencyModeBanner) {
+        agencyModeBanner.className = 'mt-2.5 p-2.5 rounded-lg border text-xs flex items-center gap-2 bg-emerald-50 border-emerald-200 text-emerald-800';
+      }
+      if (agencyModeBannerIcon) {
+        agencyModeBannerIcon.className = 'fa-solid fa-circle-check text-emerald-600';
+      }
+      if (agencyModeBannerText) {
+        agencyModeBannerText.textContent = 'This agency has an account. The referral will be sent in-system and they will be notified.';
+      }
+      if (referralSubmitLabel) {
+        referralSubmitLabel.textContent = 'Send referral';
+      }
+    } else {
+      if (agencyModeBanner) {
+        agencyModeBanner.className = 'mt-2.5 p-2.5 rounded-lg border text-xs flex items-center gap-2 bg-slate-100 border-slate-200 text-slate-700';
+      }
+      if (agencyModeBannerIcon) {
+        agencyModeBannerIcon.className = 'fa-solid fa-paper-plane text-slate-500';
+      }
+      if (agencyModeBannerText) {
+        agencyModeBannerText.textContent = "This agency has no account. You'll send the letter yourself and log their responses manually.";
+      }
+      if (referralSubmitLabel) {
+        referralSubmitLabel.textContent = 'Create referral';
+      }
+    }
+  };
+
+  if (agencyComboboxInput && agencyComboboxMenu) {
+    const filterAgencyOptions = () => {
+      const query = (agencyComboboxInput.value || '').trim().toLowerCase();
+      let hasExactMatch = false;
+
+      agencyComboboxList?.querySelectorAll('.agency-option').forEach((opt) => {
+        const name = (opt.dataset.name || '').toLowerCase();
+        if (name === query) hasExactMatch = true;
+        const matches = name.includes(query);
+        opt.style.display = matches ? '' : 'none';
+      });
+
+      if (query.length > 0 && !hasExactMatch) {
+        if (unlistedAgencyOption) {
+          unlistedAgencyOption.classList.remove('hidden');
+          if (unlistedAgencyDisplay) unlistedAgencyDisplay.textContent = agencyComboboxInput.value.trim();
+        }
+      } else {
+        if (unlistedAgencyOption) unlistedAgencyOption.classList.add('hidden');
+      }
+
+      agencyComboboxMenu.classList.remove('hidden');
+    };
+
+    agencyComboboxInput.addEventListener('focus', () => {
+      filterAgencyOptions();
+    });
+
+    agencyComboboxInput.addEventListener('input', () => {
+      filterAgencyOptions();
+    });
+
+    agencyComboboxList?.addEventListener('click', (e) => {
+      const option = e.target.closest('.agency-option');
+      if (!option) return;
+      const id = option.dataset.id;
+      const name = option.dataset.name;
+      const hasAccount = option.dataset.hasAccount === '1';
+
+      agencyComboboxInput.value = name;
+      if (agencySelect) agencySelect.value = id;
+      if (customAgencyInput) customAgencyInput.value = '';
+      if (saveAgencyContainer) saveAgencyContainer.classList.add('hidden');
+
+      updateAgencyModeBannerAndButton(hasAccount);
+      agencySelect?.dispatchEvent(new Event('change', { bubbles: true }));
+      agencyComboboxMenu.classList.add('hidden');
+    });
+
+    unlistedAgencyOption?.addEventListener('click', () => {
+      const typed = (agencyComboboxInput.value || '').trim();
+      if (!typed) return;
+
+      if (agencySelect) agencySelect.value = '';
+      if (customAgencyInput) customAgencyInput.value = typed;
+      if (saveAgencyContainer) saveAgencyContainer.classList.remove('hidden');
+
+      updateAgencyModeBannerAndButton(false);
+      agencySelect?.dispatchEvent(new Event('change', { bubbles: true }));
+      agencyComboboxMenu.classList.add('hidden');
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('[data-agency-combobox-wrapper]')) {
+        agencyComboboxMenu.classList.add('hidden');
+      }
+    });
+  }
+
   agencySelect?.addEventListener('change', () => {
     agencySelect.dataset.touched = 'true';
     if (agencyHiddenInput) agencyHiddenInput.value = agencySelect.value || '';
+    const selectedOpt = agencySelect.selectedOptions[0];
+    const hasAccount = selectedOpt?.dataset.hasAccount === '1';
+    if (agencySelect.value) {
+      updateAgencyModeBannerAndButton(hasAccount);
+      if (agencyComboboxInput) agencyComboboxInput.value = selectedOpt.textContent.trim();
+      if (customAgencyInput) customAgencyInput.value = '';
+      if (saveAgencyContainer) saveAgencyContainer.classList.add('hidden');
+    }
     applyLetterTemplate(agencySelect.value);
     updateGate();
+    updateStickySummary();
   });
   officeSelect?.addEventListener('change', () => {
     officeTouched = true;

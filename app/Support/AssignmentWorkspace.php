@@ -17,7 +17,10 @@ final class AssignmentWorkspace
     public static function visibleItems(Builder $query, User $user): Builder
     {
         if ($query->getModel() instanceof Referral) {
-            return $query->where('office_id', $user->office_id);
+            return $query->where(function ($q) use ($user) {
+                $q->where('office_id', $user->office_id)
+                  ->orWhere('agency_id', $user->office_id);
+            });
         }
 
         return $query->assignedWorkspaceVisibleTo($user);

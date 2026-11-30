@@ -593,11 +593,11 @@ class Report extends Model
                 'due_tone' => 'red',
             ],
             'referred' => [
-                'actor' => $this->activeReferral?->office?->name ?? 'External Agency',
+                'actor' => $this->activeReferral?->agencyDisplayName() ?? 'External Agency',
                 'actor_tone' => 'slate',
-                'action' => 'Agency follow-up',
-                'due_text' => $this->activeReferral?->follow_up_at ? 'Follow up '.$this->activeReferral->follow_up_at->format('M d') : null,
-                'due_tone' => $this->activeReferral?->isOverdue() ? 'red' : 'slate',
+                'action' => $this->activeReferral?->isUnacknowledgedDue() ? 'Unacknowledged — follow-up due' : ($this->activeReferral?->isOverdue() ? 'Overdue' : 'Agency follow-up'),
+                'due_text' => $this->activeReferral?->isUnacknowledgedDue() ? 'Unacknowledged — follow-up due' : ($this->activeReferral?->expected_completion_date ? 'Due '.$this->activeReferral->expected_completion_date->format('M d') : ($this->activeReferral?->follow_up_at ? 'Follow up '.$this->activeReferral->follow_up_at->format('M d') : null)),
+                'due_tone' => ($this->activeReferral?->isOverdue() || $this->activeReferral?->isUnacknowledgedDue()) ? 'red' : 'slate',
             ],
             'resolved' => [
                 'actor' => 'Completed',

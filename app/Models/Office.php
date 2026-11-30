@@ -128,6 +128,15 @@ class Office extends Model
 
     public function hasActiveAgencyAccount(): bool
     {
-        return $this->users()->where('is_active', true)->exists();
+        if ($this->relationLoaded('users')) {
+            return $this->users->where('role', 'agency')->where('is_active', true)->isNotEmpty();
+        }
+
+        return $this->users()->where('role', 'agency')->where('is_active', true)->exists();
+    }
+
+    public function getHasAccountAttribute(): bool
+    {
+        return $this->hasActiveAgencyAccount();
     }
 }

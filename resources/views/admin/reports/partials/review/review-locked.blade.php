@@ -19,51 +19,61 @@
       <p>No AI suggestions available.</p>
     @endif
   </div>
-  @if(!$isCompleted && !$emergencyActionOnly && auth()->user()?->isStaff())
-    <details @if($errors->reviewInfo->any()) open @endif>
-      <summary class="btn btn-outline cursor-pointer">Edit info</summary>
-      <form action="{{ route('admin.reports.review-info', $report) }}" method="POST" class="mt-3 space-y-3">
-        @csrf
-        @method('PATCH')
-        @if($errors->reviewInfo->any())
-          <ul class="text-sm text-red-700" role="alert">@foreach($errors->reviewInfo->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
-        @endif
-        <div class="grid gap-3 sm:grid-cols-2">
-          <label class="text-sm">Category
-            <select required name="category_id" class="block w-full rounded-lg border border-slate-300 p-2">
-              @foreach($categories as $category)
-                <option value="{{ $category->id }}" @selected((int) old('category_id', $report->category_id) === $category->id)>{{ $category->name }}</option>
-              @endforeach
-            </select>
-          </label>
-          <label class="text-sm">Urgency
-            <select required name="urgency" class="block w-full rounded-lg border border-slate-300 p-2">
-              @foreach(['Low', 'Medium', 'High', 'Critical'] as $urgency)
-                <option @selected(old('urgency', $report->urgency) === $urgency)>{{ $urgency }}</option>
-              @endforeach
-            </select>
-          </label>
-          <label class="text-sm">Purok
-            <select name="purok_id" class="block w-full rounded-lg border border-slate-300 p-2">
-              <option value="">Not set</option>
-              @foreach($puroks as $purok)
-                <option value="{{ $purok->id }}" @selected((int) old('purok_id', $report->purok_id) === $purok->id)>{{ $purok->name }}</option>
-              @endforeach
-            </select>
-          </label>
-          <label class="text-sm">Landmark
-            <input name="landmark" maxlength="255" value="{{ old('landmark', $report->landmark) }}" class="block w-full rounded-lg border border-slate-300 p-2">
-          </label>
-        </div>
-        <label class="block text-sm">Reviewed description
-          <textarea required name="staff_description" maxlength="2000" rows="3" class="block w-full rounded-lg border border-slate-300 p-2">{{ old('staff_description', $report->staff_description ?? $report->description) }}</textarea>
-        </label>
-        <label class="block text-sm">Reason for editing
-          <input required name="reason" maxlength="500" class="block w-full rounded-lg border border-slate-300 p-2">
-        </label>
-        <button class="btn btn-navy" type="submit">Save</button>
-        <button class="btn btn-outline" type="button" onclick="this.form.reset(); this.closest('details').open = false;">Cancel</button>
-      </form>
-    </details>
-  @endif
+  <div class="flex items-center justify-between gap-3 pt-3 border-t border-slate-200">
+    <div>
+      @if(!$isCompleted && !$emergencyActionOnly && auth()->user()?->isStaff())
+        <details @if($errors->reviewInfo->any()) open @endif>
+          <summary class="btn btn-outline cursor-pointer">Edit info</summary>
+          <form action="{{ route('admin.reports.review-info', $report) }}" method="POST" class="mt-3 space-y-3">
+            @csrf
+            @method('PATCH')
+            @if($errors->reviewInfo->any())
+              <ul class="text-sm text-red-700" role="alert">@foreach($errors->reviewInfo->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+            @endif
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label class="text-sm">Category
+                <select required name="category_id" class="block w-full rounded-lg border border-slate-300 p-2">
+                  @foreach($categories as $category)
+                    <option value="{{ $category->id }}" @selected((int) old('category_id', $report->category_id) === $category->id)>{{ $category->name }}</option>
+                  @endforeach
+                </select>
+              </label>
+              <label class="text-sm">Urgency
+                <select required name="urgency" class="block w-full rounded-lg border border-slate-300 p-2">
+                  @foreach(['Low', 'Medium', 'High', 'Critical'] as $urgency)
+                    <option @selected(old('urgency', $report->urgency) === $urgency)>{{ $urgency }}</option>
+                  @endforeach
+                </select>
+              </label>
+              <label class="text-sm">Purok
+                <select name="purok_id" class="block w-full rounded-lg border border-slate-300 p-2">
+                  <option value="">Not set</option>
+                  @foreach($puroks as $purok)
+                    <option value="{{ $purok->id }}" @selected((int) old('purok_id', $report->purok_id) === $purok->id)>{{ $purok->name }}</option>
+                  @endforeach
+                </select>
+              </label>
+              <label class="text-sm">Landmark
+                <input name="landmark" maxlength="255" value="{{ old('landmark', $report->landmark) }}" class="block w-full rounded-lg border border-slate-300 p-2">
+              </label>
+            </div>
+            <label class="block text-sm">Reviewed description
+              <textarea required name="staff_description" maxlength="2000" rows="3" class="block w-full rounded-lg border border-slate-300 p-2">{{ old('staff_description', $report->staff_description ?? $report->description) }}</textarea>
+            </label>
+            <label class="block text-sm">Reason for editing
+              <input required name="reason" maxlength="500" class="block w-full rounded-lg border border-slate-300 p-2">
+            </label>
+            <button class="btn btn-navy" type="submit">Save</button>
+            <button class="btn btn-outline" type="button" onclick="this.form.reset(); this.closest('details').open = false;">Cancel</button>
+          </form>
+        </details>
+      @endif
+    </div>
+    @if(!$emergencyActionOnly)
+      <button type="button" class="btn btn-navy flex items-center gap-1.5 ml-auto" onclick="document.querySelector('[data-workspace-step=\'2\']')?.click() || (window.setWorkspaceStep && window.setWorkspaceStep(2))">
+        <span>Next: Route &amp; Assign</span>
+        <i class="fa-solid fa-arrow-right text-xs"></i>
+      </button>
+    @endif
+  </div>
 </section>

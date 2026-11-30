@@ -84,7 +84,7 @@ class ReferralAndProofWorkflowTest extends TestCase
             'jurisdiction_note' => 'Handled by the barangay infrastructure committee.',
         ]);
 
-        $withinReport = $this->report();
+        $withinReport = $this->report(['reviewed_at' => now()]);
         $this->actingAs($this->staff)
             ->get(route('admin.reports.show', $withinReport))
             ->assertOk()
@@ -94,13 +94,13 @@ class ReferralAndProofWorkflowTest extends TestCase
 
         RoutingRule::query()->update(['within_authority' => false]);
 
-        $beyondReport = $this->report();
+        $beyondReport = $this->report(['reviewed_at' => now()]);
         $this->actingAs($this->staff)
             ->get(route('admin.reports.show', $beyondReport))
             ->assertOk()
             ->assertSee('data-rule-mode="beyond"', false)
             ->assertSee('Beyond barangay authority')
-            ->assertSee('Prepare referral');
+            ->assertSee('Create referral');
     }
 
     public function test_review_page_renders_undo_rows_and_accept_all_for_ai_fields(): void
@@ -424,7 +424,8 @@ class ReferralAndProofWorkflowTest extends TestCase
 
         Mail::assertSent(ReferralUpdateMail::class, 1);
 
-        $this->get(route('track.show', $report->tracking_code))
+        $this->withSession(['resident_report_access.'.$report->id => true])
+            ->get(route('track.show', $report->tracking_code))
             ->assertOk()
             ->assertSee('City Engineering Office')
             ->assertSee('The agency will inspect the site this week.')

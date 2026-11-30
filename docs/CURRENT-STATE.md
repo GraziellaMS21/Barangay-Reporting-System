@@ -1,5 +1,21 @@
 # Current Implementation State & Code Gap Analysis
 
+Concern submission no longer starts Gemini screening automatically. Staff can select Start AI Analysis in the review workspace for pending reports, or review manually; duplicate detection still runs after submission. Previously completed AI results remain available. Automatic AI emergency and photo mismatch screening now occurs only after staff initiate analysis, while resident-declared emergency handling remains in place. This change supersedes earlier descriptions of automatic AI processing and needs master-specification reconciliation.
+
+The concern review Route & Assign interface uses committee wording for internal destinations. Its assignee selector filters active staff by the selected internal committee and suggests its active default assignee; the review service checks membership and retains reassignment reason and history controls. External referral follow-up owners remain separate. The behavior has not yet been verified in a browser.
+
+At the user's request, the concern review form no longer asks for an AI classification override reason or a staff jurisdiction assessment. Classification overrides can be saved without a reason; existing review audit logging and previously recorded jurisdiction assessments are retained. The jurisdiction assessment is no longer editable from this form. This changes the earlier FC2.1 safeguards and leaves a discrepancy with the master specification's jurisdiction and reason requirements pending reconciliation.
+
+The blotter, complaint, case, party, personnel, and referral directories use compact filter toolbars; the Partner Agencies KPI cards were removed while its status tabs remain. Browser layout verification is pending.
+
+Concern Intake uses a shared card for stage navigation, a compact search and quick-filter toolbar, bulk controls, and the queue table. Search submits after a short pause; detailed filters remain available in the popover. The phone report and full review workspace still open as pages; the requested phone modal and review drawer remain outstanding.
+
+Fresh demo seeding creates at most ten concerns: four intake examples, up to four referral examples, and two concerns linked to complaint/blotter demonstrations. Existing records are not removed when seeders are rerun; the additional staff and resident lifecycle demo scenarios are no longer seeded.
+
+The admin dashboard no longer displays the report filter form. Existing dashboard query parameters can still filter concern figures when supplied in the URL; formal case figures remain all-time visible cases.
+
+The admin dashboard now groups filtered concern counts and all-time visible formal case counts into four executive cards, with explicit record-type and filter-scope labels. The attention count combines the existing deduplicated concern count with overdue cases; case priority is not classified. A compact status list and action queue replace the previous KPI cards. These totals count records, including linked concerns and cases separately; the settlement average remains the formal-case average. Dashboard feature verification currently has three failing assertions after the layout change; browser verification remains outstanding.
+
 Concern Intake no longer displays the Active Workload summary above the report queue.
 
 The shared barangay dashboard route resolves staff content before running admin analytics. Permission priority is Intake Desk, Lupon Case Desk, Oversight, Office Staff, then a minimal dashboard. Office dashboard queries use the signed-in user's office, and Oversight presents totals and status charts without write actions.

@@ -530,7 +530,7 @@
             </p>
           @elseif($report->status === 'routed')
             <p style="margin:0 0 0.5rem;font-size:0.92rem;color:var(--tx);line-height:1.5;">
-              This incident has been routed to <strong>{{ $report->office?->name ?? 'the assigned office' }}</strong>. Personnel are scheduled to conduct an on-site inspection or begin remediation.
+              This incident has been routed to <strong>{{ $report->office?->name ?? 'the assigned committee or office' }}</strong>. Personnel are scheduled to conduct an on-site inspection or begin remediation.
             </p>
           @elseif($report->status === 'in_progress')
             <p style="margin:0 0 0.5rem;font-size:0.92rem;color:var(--tx);line-height:1.5;">

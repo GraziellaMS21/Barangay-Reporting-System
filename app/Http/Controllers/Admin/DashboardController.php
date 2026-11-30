@@ -95,6 +95,7 @@ class DashboardController extends Controller
         $submissionFilters = $dashboardFilters;
         unset($submissionFilters['status']);
         $counts = [
+            'open' => $reportQuery()->whereNotIn('status', Report::CLOSED_STATUSES)->count(),
             'submitted' => $dashboardAnalyticsService->reportQuery($submissionFilters)->count(),
             'needs_review' => $reportQuery()->whereIn('status', ['submitted', 'under_review'])->count(),
             'awaiting_review' => $reportQuery()->whereIn('status', ['submitted', 'under_review'])->count(),
@@ -178,6 +179,7 @@ class DashboardController extends Controller
 
         $casesEnabled = (bool) setting('cases.enabled', true);
         $caseMetrics = null;
+        $overdueCases = collect();
 
         if ($casesEnabled && $canViewCases) {
             $visibleCases = BarangayCase::query()->visibleTo($user);
@@ -200,6 +202,7 @@ class DashboardController extends Controller
             foreach ((clone $visibleCases)->whereIn('status', [CaseStatus::IN_MEDIATION, CaseStatus::IN_CONCILIATION])->get() as $c) {
                 if ($overdueService->forCase($c)['is_overdue']) {
                     $overdueCount++;
+                    $overdueCases->push($c);
                 }
             }
 
@@ -248,6 +251,7 @@ class DashboardController extends Controller
             'dashboardInsights',
             'casesEnabled',
             'caseMetrics',
+            'overdueCases',
             'asOf'
         ));
     }

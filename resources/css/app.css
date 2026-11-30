@@ -6810,6 +6810,21 @@ body.chat-modal-open {
 }
 
 /* Admin navigation and content loading indicators */
+.queue-unified-card { min-width: 0; }
+.directory-table-card { min-width: 0; border: 1px solid #e2e8f0; border-radius: .75rem; background: #fff; }
+.directory-filter-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; padding: .75rem 1rem; background: rgb(248 250 252 / 70%); border-bottom: 1px solid #e2e8f0; border-radius: .75rem .75rem 0 0; }
+.directory-filter-toolbar > div { flex: 1 1 9rem; min-width: 0; }
+.directory-filter-toolbar > div:first-child { flex: 2 1 16rem; }
+.directory-filter-toolbar label { margin-bottom: .25rem; }
+.directory-table-card > .w-full.rounded-xl, .directory-table-card > .bg-white.rounded-xl { border: 0; box-shadow: none; }
+.directory-referral-toolbar { padding: .75rem 1rem; background: rgb(248 250 252 / 70%); }
+.queue-compact-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .6rem 1rem; background: rgb(248 250 252 / 70%); border-bottom: 1px solid #e2e8f0; }
+.queue-toolbar-spacer { flex: 1 1 auto; }
+.queue-unified-card .table-wrap { border-radius: 0; box-shadow: none; }
+.queue-unified-card .pagination-wrap { padding: .75rem 1rem; }
+.queue-unified-card .queue-filters-drawer > div { left: auto; right: 0; width: min(20rem, calc(100vw - 2rem)); }
+.queue-unified-card .bulk-bar { margin: .5rem 1rem; }
+
 dialog[open] {
     position: fixed;
     inset: 0;

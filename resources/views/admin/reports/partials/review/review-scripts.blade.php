@@ -410,16 +410,6 @@
     const urgency = root.querySelector('[name="urgency"]');
     const missingCategory = !category?.value;
     const missingUrgency = !urgency?.value;
-    const overrideWrap = root.querySelector('[data-override-reason-wrap]');
-    if (overrideWrap) {
-      overrideWrap.hidden = !rows.some((row) => {
-        if (!['category', 'urgency'].includes(row.dataset.field)) return false;
-        const control = row.querySelector('[data-final-control]');
-        return control && !control.disabled && control.value && row.dataset.aiValue
-          && control.value !== row.dataset.aiValue;
-      });
-    }
-
     const hasUnverifiedAudio = root.dataset.hasUnverifiedAudio === 'true';
     const reasons = [];
     if (hasUnverifiedAudio) reasons.push('Audio verification required before routing.');
@@ -608,7 +598,7 @@
     if (modeBadge) modeBadge.textContent = within ? 'Within barangay authority' : 'Beyond barangay authority';
     if (modeNote) {
       modeNote.innerHTML = within
-        ? `Matched rule: <span data-matched-rule-text>${currentRuleText}</span>. Assign it to an office and staff member.`
+        ? `Matched rule: <span data-matched-rule-text>${currentRuleText}</span>. Assign it to a committee and a member.`
         : 'External referral required. A referral letter is prepared and 3-day follow-up is tracked.';
     }
     if (blockWithin) blockWithin.hidden = !within;
@@ -632,6 +622,23 @@
 
   const assignedSelect = root.querySelector('[data-assigned-select]');
   let assignedTouched = false;
+  const updateCommitteeMembers = (useDefault = false) => {
+    if (!assignedSelect || !officeSelect) return;
+    const officeId = officeSelect.value;
+    const defaultId = officeSelect.selectedOptions[0]?.dataset.defaultAssignee || '';
+    Array.from(assignedSelect.options).forEach((option) => {
+      if (!option.value) return;
+      const eligible = Boolean(officeId) && option.dataset.officeId === officeId;
+      option.hidden = !eligible;
+      option.disabled = !eligible;
+    });
+    const defaultOption = Array.from(assignedSelect.options).find((option) => option.value === defaultId && !option.disabled);
+    if (defaultOption) assignedSelect.insertBefore(defaultOption, assignedSelect.options[1]);
+    if (useDefault || assignedSelect.selectedOptions[0]?.disabled) assignedSelect.value = defaultOption?.value || '';
+    const note = root.querySelector('[data-unassigned-note]');
+    if (note) note.style.display = assignedSelect.value ? 'none' : 'flex';
+  };
+  updateCommitteeMembers(!assignedSelect?.value);
   assignedSelect?.addEventListener('change', () => {
     assignedTouched = true;
     const note = root.querySelector('[data-unassigned-note]');
@@ -650,6 +657,7 @@
   });
   officeSelect?.addEventListener('change', () => {
     officeTouched = true;
+    updateCommitteeMembers(true);
     updateStickySummary();
     updateGate();
   });
@@ -678,6 +686,7 @@
     if (routingReason) routingReason.textContent = `Rule: ${decision.office_name || 'No office'} — ${decision.reason}`;
     if (decision.within_authority && officeSelect && !officeTouched && decision.office_id) {
       officeSelect.value = String(decision.office_id);
+      updateCommitteeMembers(true);
     } else if (!decision.within_authority && agencySelect && agencySelect.dataset.touched !== 'true' && decision.office_id) {
       agencySelect.value = String(decision.office_id);
       if (agencyHiddenInput) agencyHiddenInput.value = agencySelect.value;
@@ -787,14 +796,7 @@
   });
 
   setWorkspaceStep(currentWorkspaceStep);
-  const jurisdictionStatus = root.querySelector('#jurisdiction-status');
-  const jurisdictionNote = root.querySelector('[data-jurisdiction-note-wrap]');
-  jurisdictionStatus?.addEventListener('change', () => {
-    if (!jurisdictionNote) return;
-    const needsJustification = ['outside', 'uncertain'].includes(jurisdictionStatus.value);
-    jurisdictionNote.hidden = !needsJustification;
-    jurisdictionNote.querySelector('textarea').required = needsJustification;
-  });
+
   syncUrgencyPills();
   setMode(currentMode);
   updateStickySummary();

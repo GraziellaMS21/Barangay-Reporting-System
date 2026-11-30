@@ -5,7 +5,6 @@ namespace App\Listeners\Engine;
 use App\Events\ReportSubmitted;
 use App\Models\Report;
 use App\Services\DuplicateService;
-use App\Services\GeminiService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Log;
@@ -40,19 +39,6 @@ class ProcessNewReport implements ShouldQueue
             $this->detectDuplicates($report);
 
             return;
-        }
-
-        $report->update(['ai_status' => 'processing']);
-
-        if (class_exists(GeminiService::class)) {
-            // When executing on a real asynchronous queue worker (non-sync connection),
-            // allow transient errors to be rethrown if retry attempts remain.
-            // On a sync connection (e.g. testing or sync driver), do not rethrow so
-            // the HTTP lifecycle completes gracefully and marks failed.
-            $isSync = ! $this->job || $this->job->getConnectionName() === 'sync';
-            $throwOnTransient = ! $isSync && $this->attempts() < $this->tries;
-
-            app(GeminiService::class)->analyze($report, $throwOnTransient);
         }
 
         $freshReport = $report->fresh();

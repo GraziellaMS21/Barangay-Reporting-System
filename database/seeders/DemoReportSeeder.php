@@ -143,7 +143,7 @@ class DemoReportSeeder extends Seeder
         }
 
         $staff = User::where('email', 'secretary@calarian.gov.ph')->first()
-            ?? User::where('email', 'admin@calarian.gov.ph')->first()
+            ?? User::where('email', 'punong.barangay@calarian.gov.ph')->first()
             ?? User::whereIn('role', ['admin', 'staff'])->orderBy('id')->first();
         $purokId = Purok::query()->orderBy('id')->value('id');
         $categoryId = Category::query()->where('slug', 'road-damage')->value('id')
@@ -255,7 +255,7 @@ class DemoReportSeeder extends Seeder
         }
 
         $staff = User::where('email', 'secretary@calarian.gov.ph')->first()
-            ?? User::where('email', 'admin@calarian.gov.ph')->first()
+            ?? User::where('email', 'punong.barangay@calarian.gov.ph')->first()
             ?? User::whereIn('role', ['staff', 'admin'])->orderBy('id')->first();
         $purokId = Purok::query()->orderBy('id')->value('id');
 
@@ -264,7 +264,7 @@ class DemoReportSeeder extends Seeder
                 'tracking_code' => 'BRG-DEMO09',
                 'description' => 'Overflowing garbage bins along the alley near Purok 1 chapel need scheduled pickup.',
                 'category' => 'garbage',
-                'office' => 'Barangay Sanitation Office',
+                'office' => 'Committee on Health and Sanitation',
                 'status' => 'routed',
                 'urgency' => 'High',
                 'due_at' => now()->addDays(2),
@@ -273,7 +273,7 @@ class DemoReportSeeder extends Seeder
                 'tracking_code' => 'BRG-DEMO10',
                 'description' => 'Silt and debris blocking the barangay footpath canal after last night’s rain.',
                 'category' => 'drainage',
-                'office' => 'Barangay Infrastructure Office',
+                'office' => 'Committee on Infrastructure',
                 'status' => 'in_progress',
                 'urgency' => 'Medium',
                 'due_at' => now()->subDay(),
@@ -321,10 +321,10 @@ class DemoReportSeeder extends Seeder
     private function seedStaffScenarios($categoryIds, $purokId): void
     {
         $actor = User::where('email', 'secretary@calarian.gov.ph')->first()
-            ?? User::where('email', 'admin@calarian.gov.ph')->first()
+            ?? User::where('email', 'punong.barangay@calarian.gov.ph')->first()
             ?? User::first();
-        $staff = User::where('email', 'staff@calarian.gov.ph')->first() ?? $actor;
-        $admin = User::where('email', 'admin@calarian.gov.ph')->first() ?? $actor;
+        $staff = User::where('email', 'tanod.desk@calarian.gov.ph')->first() ?? $actor;
+        $admin = User::where('email', 'punong.barangay@calarian.gov.ph')->first() ?? $actor;
 
         // 1. BRG-STF001: Assigned in-progress case with internal notes
         $reportStf1 = Report::firstOrCreate(
@@ -467,7 +467,7 @@ class DemoReportSeeder extends Seeder
     private function seedResidentScenarios($categoryIds, $purokId): void
     {
         $actor = User::where('email', 'secretary@calarian.gov.ph')->first()
-            ?? User::where('email', 'admin@calarian.gov.ph')->first()
+            ?? User::where('email', 'punong.barangay@calarian.gov.ph')->first()
             ?? User::first();
 
         // 1. BRG-INFO01: Report in 'needs_info' with a pending InfoRequest

@@ -741,6 +741,32 @@
       background: #ffffff;
     }
 
+    /* Voice Recorder Modal Layout Expansion */
+    #voice-recorder-modal.legend-modal {
+      width: min(56rem, 95vw) !important;
+      max-width: 900px !important;
+      border: none;
+      background: transparent;
+      padding: 0;
+      overflow: visible;
+    }
+
+    #voice-recorder-modal .legend-frame {
+      width: 100%;
+      max-width: 900px !important;
+      max-height: 90vh;
+      padding: 1.5rem 1.75rem;
+      background: #ffffff;
+      border-radius: 20px;
+      box-shadow: 0 25px 60px -15px rgba(11, 31, 75, 0.4), 0 0 0 1px rgba(11, 31, 75, 0.08);
+      overflow-y: auto;
+    }
+
+    #voice-recorder-modal::backdrop {
+      background: rgba(11, 31, 75, 0.65);
+      backdrop-filter: blur(4px);
+    }
+
     /* Toggle Buttons */
     .toggle-row {
       display: flex;
@@ -1393,14 +1419,14 @@
 
         <button type="button" class="wizard-step-tab" data-step="2" onclick="handleStepTabClick(2)">
           <span class="wizard-step-circle" data-step-num="2">2</span>
-          <span class="wizard-step-label" data-i18n="wiz_step_2">Location &amp; Photo</span>
+          <span class="wizard-step-label" data-i18n="wiz_step_2">Location</span>
         </button>
 
         <div class="wizard-step-line" aria-hidden="true"></div>
 
         <button type="button" class="wizard-step-tab" data-step="3" onclick="handleStepTabClick(3)">
           <span class="wizard-step-circle" data-step-num="3">3</span>
-          <span class="wizard-step-label" data-i18n="wiz_step_3">Contact &amp; Submit</span>
+          <span class="wizard-step-label" data-i18n="wiz_step_3">Photo, Contact &amp; Submit</span>
         </button>
       </div>
     </div>
@@ -1443,14 +1469,14 @@
                   </div>
                   <div style="min-width:0;">
                     <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-                      <strong style="font-size:0.95rem;color:var(--wiz-ink);" data-i18n="voice_title">Prefer to speak? Quick Report by Voice</strong>
+                      <strong style="font-size:0.95rem;color:var(--wiz-ink);" data-i18n="voice_title">Voice Reporting Assistant</strong>
                       <span id="voice-saved-pill" class="voice-saved-pill">
                         <i class="fa-solid fa-circle-check"></i>
                         <span data-i18n="voice_saved_badge">Recording saved</span>
                       </span>
                     </div>
                     <p style="margin:0.15rem 0 0;font-size:0.82rem;color:var(--wiz-muted);line-height:1.35;" data-i18n="voice_desc">
-                      AI transcribes English, Filipino, Bisaya, or Chavacano to prefill fields.
+                      Report your concern through an automated voice session.
                     </p>
                   </div>
                 </div>
@@ -1892,8 +1918,16 @@
             </div>
           </div>
 
-          <!-- Photo Upload Section in Step 2 -->
-          <div style="margin-top:1.25rem;">
+          <div id="step2-error" class="step-inline-error" role="alert">
+            <i class="fa-solid fa-circle-exclamation"></i>
+            <span data-i18n="err_step2_loc">Please drop a map pin, choose a purok, or enter a landmark.</span>
+          </div>
+        </div>
+
+        <!-- STEP 3: Photo, Contact & Submit -->
+        <div class="wizard-panel" data-wizard-panel="3">
+          <!-- Photo Upload Section in Step 3 -->
+          <div style="margin-bottom:1.25rem;">
             <div class="card-section-heading">
               <div class="card-section-icon"><i class="fa-solid fa-camera"></i></div>
               <h2 class="card-section-title" data-i18n="photo_title">Photos</h2>
@@ -1928,14 +1962,6 @@
             </div>
           </div>
 
-          <div id="step2-error" class="step-inline-error" role="alert">
-            <i class="fa-solid fa-circle-exclamation"></i>
-            <span data-i18n="err_step2_loc">Please drop a map pin, choose a purok, or enter a landmark.</span>
-          </div>
-        </div>
-
-        <!-- STEP 3: Contact & Submit -->
-        <div class="wizard-panel" data-wizard-panel="3">
           <div class="card-section-heading">
             <div class="card-section-icon"><i class="fa-solid fa-user-shield"></i></div>
             <h2 class="card-section-title" data-i18n="contact_heading">Contact &amp; Submit</h2>
@@ -2027,7 +2053,7 @@
         <!-- Step 1 Footer -->
         <a href="{{ route('home') }}" class="wizard-btn-outline" id="btn-cancel-1" data-step-footer="1" data-i18n="btn_cancel">Cancel</a>
         <button type="button" class="wizard-btn-primary" id="btn-next-1" data-step-footer="1" onclick="nextFromStep1()">
-          <span data-i18n="btn_next_loc">Next: Location &amp; Photo</span>
+          <span data-i18n="btn_next_loc">Next: Location</span>
           <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
         </button>
 
@@ -2037,7 +2063,7 @@
           <span data-i18n="btn_back">Back</span>
         </button>
         <button type="button" class="wizard-btn-primary" id="btn-next-2" data-step-footer="2" onclick="nextFromStep2()" style="display:none;">
-          <span data-i18n="btn_next_submit">Next: Contact &amp; Submit</span>
+          <span data-i18n="btn_next_submit">Next: Photo, Contact &amp; Submit</span>
           <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
         </button>
 
@@ -2055,40 +2081,31 @@
       @if($residentVoiceEnabled)
         <!-- Voice Recording Modal (kept inside form so audio_token submits with report) -->
         <dialog id="voice-recorder-modal" class="legend-modal" role="dialog" aria-modal="true" aria-labelledby="voice-modal-title">
-          <div class="legend-frame" style="border-radius:18px;max-width:600px;width:100%;">
+          <div class="legend-frame">
             <div class="legend-header" style="display:flex;align-items:center;justify-content:space-between;padding-bottom:0.75rem;border-bottom:1px solid #f1f5f9;">
               <div style="display:flex;align-items:center;gap:0.6rem;">
-                <div class="voice-strip-icon" style="width:32px;height:32px;border-radius:9px;" aria-hidden="true">
+                <div class="voice-strip-icon" style="width:36px;height:36px;border-radius:10px;" aria-hidden="true">
                   <i class="fa-solid fa-microphone-lines"></i>
                 </div>
                 <div>
-                  <h3 id="voice-modal-title" style="margin:0;font-size:1.05rem;font-weight:800;color:var(--wiz-ink);" data-i18n="voice_modal_title">
+                  <h3 id="voice-modal-title" style="margin:0;font-size:1.15rem;font-weight:800;color:var(--wiz-ink);" data-i18n="voice_modal_title">
                     Voice Reporting Assistant
                   </h3>
-                  <p style="margin:0;font-size:0.76rem;color:var(--wiz-muted);" data-i18n="voice_modal_sub">
-                    Record your concern or upload an audio file to prefill the form.
+                  <p style="margin:0;font-size:0.8rem;color:var(--wiz-muted);" data-i18n="voice_modal_sub">
+                    Record your concern or upload an audio file to transcribe and review before filling the form.
                   </p>
                 </div>
               </div>
               <button type="button" class="review-modal-close" onclick="closeVoiceModal()" aria-label="Close">&times;</button>
             </div>
 
-            <div class="voice-session-intro" style="text-align:center;background:#0b1f4b;color:#fff;border-radius:14px;padding:1.25rem;margin-top:1rem;">
-              <div style="font-size:0.72rem;letter-spacing:.08em;text-transform:uppercase;color:#cbd5e1;">Barangay Calarian ? Simulated Session</div>
-              <div aria-hidden="true" style="display:grid;place-items:center;width:72px;height:72px;margin:.8rem auto;border-radius:50%;background:#244f99;font-size:1.7rem;"><i class="fa-solid fa-microphone-lines"></i></div>
-              <p style="margin:.4rem auto 0;max-width:30rem;font-size:.85rem;color:#e2e8f0;">This automated assistant records your concern for transcription. No live officer is connected.</p>
-            </div>
             <div style="margin-top:1rem;">
               <x-voice.recorder target-input="description" origin="resident" analyze-url="{{ route('reports.voice.analyze') }}" />
             </div>
 
-            <div style="margin-top:1rem;padding-top:0.85rem;border-top:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+            <div style="margin-top:1rem;padding-top:0.85rem;border-top:1px solid #f1f5f9;display:flex;justify-content:flex-end;align-items:center;gap:0.75rem;flex-wrap:wrap;">
               <button type="button" class="wizard-btn-outline" style="min-height:38px;padding:0.4rem 0.9rem;font-size:0.84rem;" onclick="closeVoiceModal()" data-i18n="btn_close">
                 Close
-              </button>
-              <button type="button" id="btn-save-voice-modal" class="wizard-btn-primary" style="min-height:38px;padding:0.45rem 1.1rem;font-size:0.85rem;display:none;" onclick="saveVoiceModal()">
-                <i class="fa-solid fa-check" aria-hidden="true"></i>
-                <span data-i18n="voice_save_btn">Save &amp; Use Recording</span>
               </button>
             </div>
           </div>
@@ -2159,12 +2176,12 @@
         dispute_prompt_pill: "Neighbor dispute? File a Dispute Complaint instead →",
         dispute_link: "File a Dispute Complaint →",
         wiz_step_1: "Issue Details",
-        wiz_step_2: "Location & Photo",
-        wiz_step_3: "Contact & Submit",
+        wiz_step_2: "Location",
+        wiz_step_3: "Photo, Contact & Submit",
         btn_quick_locate: "Use GPS",
         additional_optional: "A few more details (optional)",
-        voice_title: "Prefer to speak? Quick Report by Voice",
-        voice_desc: "AI transcribes English, Filipino, Bisaya, or Chavacano to prefill fields.",
+        voice_title: "Voice Reporting Assistant",
+        voice_desc: "Report your concern through an automated voice session.",
         voice_btn_trigger: "Record / Try Demo",
         voice_btn_edit: "Review / Re-record",
         voice_saved_badge: "Recording saved",
@@ -2215,8 +2232,8 @@
         btn_submit_final: "Submit report",
         btn_cancel: "Cancel",
         btn_back: "Back",
-        btn_next_loc: "Next: Location & Photo",
-        btn_next_submit: "Next: Contact & Submit",
+        btn_next_loc: "Next: Location",
+        btn_next_submit: "Next: Photo, Contact & Submit",
         err_step1_desc: "Please enter at least 10 characters describing your concern.",
         err_step2_loc: "Please drop a map pin, choose a purok, or enter a landmark.",
         consent_agree: "I agree to the",
@@ -2310,11 +2327,11 @@
         dispute_prompt_pill: "Alitan sa kapitbahay? Mag-file ng Dispute Complaint →",
         dispute_link: "Mag-file ng Dispute Complaint →",
         wiz_step_1: "Detalye",
-        wiz_step_2: "Lokasyon at Larawan",
-        wiz_step_3: "Impormasyon at Isumite",
+        wiz_step_2: "Lokasyon",
+        wiz_step_3: "Larawan, Impormasyon at Isumite",
         btn_quick_locate: "Gamitin ang GPS",
-        voice_title: "Mas gustong magsalita? Mabilis na Ulat Gamit ang Boses",
-        voice_desc: "Isinasalin ng AI ang English, Filipino, Bisaya, o Chavacano upang punan ang mga patlang.",
+        voice_title: "Voice Reporting Assistant",
+        voice_desc: "I-report ang iyong concern sa pamamagitan ng automated voice session.",
         voice_btn_trigger: "Mag-record / Subukan",
         voice_btn_edit: "Suriin / Mag-record Muli",
         voice_saved_badge: "Nai-save ang recording",
@@ -2365,8 +2382,8 @@
         btn_submit_final: "Isumite ang ulat",
         btn_cancel: "Kanselahin",
         btn_back: "Bumalik",
-        btn_next_loc: "Susunod: Lokasyon at Larawan",
-        btn_next_submit: "Susunod: Impormasyon at Isumite",
+        btn_next_loc: "Susunod: Lokasyon",
+        btn_next_submit: "Susunod: Larawan, Impormasyon at Isumite",
         err_step1_desc: "Mangyaring maglagay ng hindi bababa sa 10 titik na naglalarawan sa iyong concern.",
         err_step2_loc: "Mangyaring mag-pin sa mapa, pumili ng purok, o maglagay ng landmark.",
         consent_agree: "Sumasang-ayon ako sa",
@@ -3742,6 +3759,7 @@
       if (modal) {
         if (typeof modal.showModal === 'function') modal.showModal();
         else modal.setAttribute('open', '');
+        window.dispatchEvent(new CustomEvent('voice-modal-opened'));
       }
     }
 
@@ -3756,6 +3774,7 @@
       }
       if (typeof modal.close === 'function') modal.close();
       else modal.removeAttribute('open');
+      window.dispatchEvent(new CustomEvent('voice-modal-closed'));
     }
 
     function saveVoiceModal() {
@@ -3868,11 +3887,13 @@
       }
 
       // Category
-      if (data.category || data.category_id) {
+      const suggestedCatId = (data.suggested_category && data.suggested_category.id) ? data.suggested_category.id : null;
+      if (data.category || data.category_id || suggestedCatId) {
         const catInput = document.getElementById('category_id_input');
         if (!catInput.value || catInput.dataset.aiFilled === 'true') {
-          const targetChip = document.querySelector(`.cat-chip[data-cat-slug="${data.category}"]`) ||
-                             document.querySelector(`.cat-chip[data-cat-id="${data.category_id}"]`);
+          const targetChip = (data.category ? document.querySelector(`.cat-chip[data-cat-slug="${data.category}"]`) : null) ||
+                             (data.category_id ? document.querySelector(`.cat-chip[data-cat-id="${data.category_id}"]`) : null) ||
+                             (suggestedCatId ? document.querySelector(`.cat-chip[data-cat-id="${suggestedCatId}"]`) : null);
           if (targetChip) {
             const catId = parseInt(targetChip.dataset.catId, 10);
             selectCategory(catId);
@@ -3882,6 +3903,61 @@
             filledCount++;
           }
         }
+      }
+
+      // Dynamic Category Questions prefill from voice extraction (FC1.2.5)
+      if (data.question_answers && typeof data.question_answers === 'object') {
+        Object.entries(data.question_answers).forEach(([qKey, qVal]) => {
+          if (qVal === null || qVal === undefined || qVal === '') return;
+          const hiddenInp = document.getElementById(`answer_${qKey}`) || document.querySelector(`[name="answers[${qKey}]"]`);
+          if (hiddenInp && (!hiddenInp.value || hiddenInp.dataset.aiFilled === 'true')) {
+            hiddenInp.value = String(qVal);
+            hiddenInp.dataset.aiFilled = 'true';
+            filledByVoice.add(`answer_${qKey}`);
+            filledCount++;
+          }
+          const container = document.getElementById('dynamic-questions-fields');
+          if (container) {
+            const fieldDiv = hiddenInp ? hiddenInp.closest('.field') : null;
+            const chipGroup = fieldDiv ? fieldDiv.querySelector('.cat-question-chips') : null;
+            if (chipGroup) {
+              chipGroup.querySelectorAll('.dynamic-opt-chip').forEach(btn => {
+                btn.classList.remove('active');
+                btn.setAttribute('aria-pressed', 'false');
+              });
+              if (String(qVal) === '1') {
+                const yesBtn = chipGroup.children[0];
+                if (yesBtn) { yesBtn.classList.add('active'); yesBtn.setAttribute('aria-pressed', 'true'); }
+              } else if (String(qVal) === '0') {
+                const noBtn = chipGroup.children[1];
+                if (noBtn) { noBtn.classList.add('active'); noBtn.setAttribute('aria-pressed', 'true'); }
+              } else {
+                chipGroup.querySelectorAll('.dynamic-opt-chip').forEach(btn => {
+                  if (btn.textContent.trim().toLowerCase() === String(qVal).toLowerCase() ||
+                      (typeof getOptionLabel === 'function' && getOptionLabel(qVal).toLowerCase() === btn.textContent.trim().toLowerCase())) {
+                    btn.classList.add('active');
+                    btn.setAttribute('aria-pressed', 'true');
+                  }
+                });
+              }
+            }
+          }
+        });
+      }
+
+      // Shared AI Assistance (FC1.2.6): Populate AI Assist section without redundant network call
+      if (data.summary || data.classification || data.suggested_category) {
+        aiLastAnalyzedDescription = (descEl ? descEl.value : data.description) || '';
+        aiLastAnalyzedCategoryId = getCurrentSelectedCategoryId();
+        aiLastResultData = {
+          summary: data.summary || '',
+          classification: data.classification || null,
+          suggested_category: data.suggested_category || null,
+          clarification_questions: data.clarification_questions || []
+        };
+        aiCategoryDecision = null;
+        aiIsStale = false;
+        renderAiAnalysisResult();
       }
 
       // Emergency / People at risk
@@ -4124,17 +4200,12 @@
         badgeEl.textContent = mapped.label;
       }
 
-      // 2. Confidence indicator (advisory only)
+      // 2. Confidence indicator (kept hidden from resident UI per FC1.2)
       const confEl = document.getElementById('ai-assist-confidence');
       if (confEl) {
-        if (typeof data.confidence === 'number' && !Number.isNaN(data.confidence) && data.confidence >= 0 && data.confidence <= 1) {
-          const pct = Math.round(data.confidence * 100);
-          confEl.textContent = `${dict.ai_confidence_prefix || 'AI Confidence:'} ${pct}% ${dict.ai_confidence_suffix || '(advisory only)'}`;
-          confEl.style.display = 'inline';
-        } else {
-          confEl.textContent = '';
-          confEl.style.display = 'none';
-        }
+        confEl.textContent = '';
+        confEl.style.display = 'none';
+        confEl.hidden = true;
       }
 
       // 3. Emergency indication

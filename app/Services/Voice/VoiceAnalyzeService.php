@@ -445,14 +445,116 @@ class VoiceAnalyzeService
         // - If resident toggled anonymous or model found wants_anonymous: DROP caller details on server!
         $dropContact = $isAnonymous || $normalized['wants_anonymous'];
 
+        $categoryRecord = null;
+        if (! empty($normalized['category_id'])) {
+            $categoryRecord = Category::query()->find($normalized['category_id']);
+        }
+
+        $suggestedCategory = $categoryRecord ? [
+            'id' => $categoryRecord->id,
+            'slug' => $categoryRecord->slug,
+            'name' => $categoryRecord->name,
+        ] : null;
+
+        $questionAnswers = $this->extractCategoryQuestions(
+            $normalized['description'].' '.($normalized['transcript'] ?? ''),
+            $normalized['category']
+        );
+
         return array_merge($base, [
             'caller_name' => $dropContact ? null : $normalized['caller_name'],
             'caller_phone' => $dropContact ? null : $normalized['caller_phone'],
             'caller_email' => $dropContact ? null : $normalized['caller_email'],
             'category_id' => $normalized['category_id'],
             'category' => $normalized['category'],
+            'suggested_category' => $suggestedCategory,
+            'summary' => $normalized['description'] ?: '',
+            'classification' => 'community_problem',
+            'question_answers' => $questionAnswers,
             'urgency' => null,
         ]);
+    }
+
+    /**
+     * Extract answers to predefined category questions only when explicitly supported by the text.
+     *
+     * @return array<string, string>
+     */
+    public function extractCategoryQuestions(string $text, ?string $categorySlug): array
+    {
+        if ($categorySlug === null || trim($text) === '') {
+            return [];
+        }
+
+        $lower = strtolower($text);
+        $answers = [];
+
+        switch ($categorySlug) {
+            case 'flooding':
+                // water_present: Is the water still there now? (Yes, No, Not sure)
+                if (preg_match('/(still there|nandiyan|baha pa|lubog|tumataas|umaapaw|present|baha ngayon|water is still)/i', $lower)) {
+                    $answers['water_present'] = 'Yes';
+                } elseif (preg_match('/(subsided|hupa na|wala na ang tubig|tuyo na|receded)/i', $lower)) {
+                    $answers['water_present'] = 'No';
+                }
+
+                // people_affected: Are homes or people affected? (Yes, No, Not sure)
+                if (preg_match('/(house|houses|bahay|tahanan|resident|people|tao|family|pamilya|cannot pass|di makadaan|stranded|affected)/i', $lower)) {
+                    $answers['people_affected'] = 'Yes';
+                }
+                break;
+
+            case 'drainage':
+                // water_blocked: Is water blocked or standing now? (Yes, No, Not sure)
+                if (preg_match('/(blocked|barado|bara|clogged|standing|imbak|stagnant)/i', $lower)) {
+                    $answers['water_blocked'] = 'Yes';
+                } elseif (preg_match('/(flowing|umaagos|clear)/i', $lower)) {
+                    $answers['water_blocked'] = 'No';
+                }
+                break;
+
+            case 'road-damage':
+                // damage_type: Pothole, Crack, Broken edge, Other
+                if (preg_match('/(pothole|lubak|butas)/i', $lower)) {
+                    $answers['damage_type'] = 'Pothole';
+                } elseif (preg_match('/(crack|bitak|biak)/i', $lower)) {
+                    $answers['damage_type'] = 'Crack';
+                } elseif (preg_match('/(broken edge|guho|giba|tabi)/i', $lower)) {
+                    $answers['damage_type'] = 'Broken edge';
+                }
+
+                // blocks_traffic: Does it block vehicles? (Yes, Partially, No, Not sure)
+                if (preg_match('/(cannot pass|di makadaan|blocked|harang|sarado)/i', $lower)) {
+                    $answers['blocks_traffic'] = 'Yes';
+                } elseif (preg_match('/(partially|masikip|isang linya|half)/i', $lower)) {
+                    $answers['blocks_traffic'] = 'Partially';
+                }
+                break;
+
+            case 'streetlight':
+                // light_condition: Not working (dark), Flickering, Pole damaged, Other
+                if (preg_match('/(pundido|dark|madilim|not working|patay ang ilaw|busted)/i', $lower)) {
+                    $answers['light_condition'] = 'Not working (dark)';
+                } elseif (preg_match('/(flicker|kumikislap|patay sindi)/i', $lower)) {
+                    $answers['light_condition'] = 'Flickering';
+                } elseif (preg_match('/(pole damaged|tumba|tabingi|poste)/i', $lower)) {
+                    $answers['light_condition'] = 'Pole damaged';
+                }
+                break;
+
+            case 'garbage':
+                // garbage_type: Uncollected, Dumped pile, Overflowing bin, Other
+                if (preg_match('/(tambak|pile|bundok|dump)/i', $lower)) {
+                    $answers['garbage_type'] = 'Dumped pile';
+                } elseif (preg_match('/(uncollected|hindi nahakot|di nahakot|di nakuha|walang hakot)/i', $lower)) {
+                    $answers['garbage_type'] = 'Uncollected';
+                } elseif (preg_match('/(overflowing|apaw|basurahan)/i', $lower)) {
+                    $answers['garbage_type'] = 'Overflowing bin';
+                }
+                break;
+        }
+
+        return $answers;
     }
 
     /**

@@ -38,10 +38,15 @@ class VoiceReviewAndVerificationTest extends TestCase
             ['name' => 'Log phone reports', 'label' => 'Log phone reports', 'group' => 'reports']
         );
 
+        $pAssign = Permission::firstOrCreate(
+            ['slug' => 'reports.assign'],
+            ['name' => 'Assign reports', 'label' => 'Assign reports', 'group' => 'reports']
+        );
+
         $this->staffUser = User::factory()->create([
             'role' => 'staff',
         ]);
-        $this->staffUser->permissions()->attach([$pView->id, $pLogPhone->id]);
+        $this->staffUser->permissions()->attach([$pView->id, $pLogPhone->id, $pAssign->id]);
 
         $this->purok = Purok::firstOrCreate(['name' => 'Purok 1']);
         $this->category = Category::firstOrCreate(

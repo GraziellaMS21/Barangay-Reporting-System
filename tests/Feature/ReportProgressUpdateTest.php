@@ -182,9 +182,7 @@ class ReportProgressUpdateTest extends TestCase
             ])
             ->assertRedirect();
 
-        $token = Report::generateResidentAccessToken();
-        $report->forceFill(['resident_access_token' => $token, 'resident_access_token_hash' => hash('sha256', $token)])->save();
-        $this->post(route('track.search'), ['tracking_code' => $report->fresh()->resident_access_token]);
+        $this->post(route('track.search'), ['tracking_code' => $report->fresh()->tracking_code]);
         $response = $this->get(route('track.show', $report->tracking_code));
 
         $response->assertOk()

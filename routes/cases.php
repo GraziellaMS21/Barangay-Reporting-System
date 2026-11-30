@@ -53,6 +53,9 @@ Route::middleware(['auth', 'role:staff'])->prefix('admin')->name('admin.')->grou
             Route::get('/{case}/edit', [CaseController::class, 'edit'])->name('edit');
             Route::put('/{case}', [CaseController::class, 'update'])->name('update');
             Route::patch('/{case}', [CaseController::class, 'update'])->name('patch');
+            Route::post('/{case}/docket', [CaseController::class, 'docket'])->name('docket');
+            Route::post('/{case}/refer', [CaseController::class, 'referDocketing'])->name('refer');
+            Route::post('/{case}/not-proceeding', [CaseController::class, 'notProceeding'])->name('not-proceeding');
             Route::post('/{case}/status', [CaseController::class, 'status'])->name('status');
             Route::post('/{case}/assign', [CaseController::class, 'assign'])->name('assign');
             Route::post('/{case}/notes', [CaseController::class, 'storeNote'])->name('notes.store');

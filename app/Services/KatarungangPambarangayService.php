@@ -25,6 +25,21 @@ class KatarungangPambarangayService
      */
     public function getWorkflowState(BarangayCase $case): array
     {
+        if ($case->status === CaseStatus::FOR_DOCKETING) {
+            return [
+                'code' => 'STEP_DOCKET_CASE',
+                'step_number' => 0,
+                'badge_label' => 'Docketing Required',
+                'badge_tone' => 'blue',
+                'title' => 'Docket This Case',
+                'description' => 'Complete the KP eligibility checklist and confirm docketing to generate official case and blotter numbers.',
+                'status_pill' => 'Awaiting Docketing',
+                'primary_action' => null,
+                'milestones' => [],
+                'more_actions' => [],
+            ];
+        }
+
         $activeHearings = $case->hearings()
             ->whereNull('superseded_at')
             ->with('summons')

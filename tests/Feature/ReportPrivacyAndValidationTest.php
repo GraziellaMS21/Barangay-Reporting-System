@@ -583,7 +583,7 @@ class ReportPrivacyAndValidationTest extends TestCase
         $trackResponse = $this->get(route('track.index'));
         $trackResponse->assertOk()
             ->assertSee('id="tracking_code"', false)
-            ->assertSee('placeholder="Paste your private access key"', false)
+            ->assertSee('placeholder="e.g. BRG-XXXXXX"', false)
             ->assertSee('id="recent-codes-wrap"', false)
             ->assertSee('BRG-XXXXXX')
             ->assertSee('data-i18n="track_title"', false)

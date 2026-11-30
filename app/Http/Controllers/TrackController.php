@@ -31,30 +31,14 @@ class TrackController extends Controller
     {
         $request->validate(['tracking_code' => 'required|string|max:100']);
 
-        $credential = trim($request->tracking_code);
-        if (preg_match('/^[a-f0-9]{64}$/i', $credential) === 1) {
-            $credential = strtolower($credential);
-            $report = Report::query()
-                ->where('resident_access_token_hash', hash('sha256', $credential))
-                ->first();
-
-            if (! $report) {
-                return redirect()->route('track.index')
-                    ->withErrors(['tracking_code' => 'No report found with that private access key.']);
-            }
-
-            session()->put($this->sessionKey($report), true);
-
-            return redirect()->route('track.show', $report->tracking_code);
-        } else {
-            $credential = strtoupper($credential);
-        }
+        $credential = strtoupper(trim($request->tracking_code));
 
         return redirect()->route('track.show', $credential);
     }
 
     public function show(string $trackingCode): View|RedirectResponse|Response
     {
+        $trackingCode = strtoupper(trim($trackingCode));
         $report = Report::query()
             ->select([
                 'id',
@@ -94,9 +78,9 @@ class TrackController extends Controller
             ->where('tracking_code', $trackingCode)
             ->first();
 
-        if (! $report || ! (bool) session()->get($this->sessionKey($report))) {
+        if (! $report) {
             return redirect()->route('track.index')
-                ->withErrors(['tracking_code' => 'Use the private access link or access key from your submission receipt.']);
+                ->withErrors(['tracking_code' => 'No report found with tracking code "'.$trackingCode.'".']);
         }
 
         $recentReports = array_diff(session('resident_recent_reports', []), [$report->tracking_code]);
@@ -316,14 +300,6 @@ class TrackController extends Controller
 
     private function authorizedReport(string $trackingCode): Report
     {
-        $report = Report::where('tracking_code', $trackingCode)->firstOrFail();
-        abort_unless((bool) session()->get($this->sessionKey($report)), 404);
-
-        return $report;
-    }
-
-    private function sessionKey(Report $report): string
-    {
-        return 'resident_report_access.'.$report->id;
+        return Report::where('tracking_code', strtoupper(trim($trackingCode)))->firstOrFail();
     }
 }

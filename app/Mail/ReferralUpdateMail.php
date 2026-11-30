@@ -34,9 +34,7 @@ class ReferralUpdateMail extends Mailable
                 'subjectLine' => $this->subjectLine,
                 'bodyLine' => $this->bodyLine,
                 'trackingCode' => $this->report->tracking_code,
-                'trackingUrl' => $this->report->resident_access_token
-                    ? route('track.index').'#'.$this->report->resident_access_token
-                    : null,
+                'trackingUrl' => route('track.show', $this->report->tracking_code),
             ],
         );
     }

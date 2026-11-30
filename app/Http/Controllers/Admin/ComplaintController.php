@@ -3,16 +3,23 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
+use App\Models\BarangayCase;
+use App\Models\CaseParty;
+use App\Models\CaseStatusLog;
 use App\Models\CaseType;
 use App\Models\ComplaintIntake;
+use App\Models\Party;
 use App\Models\Purok;
 use App\Models\Report;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Cases\CaseDocketingService;
+use App\Services\Cases\PartyMatchingService;
 use App\Services\FiscalYearService;
 use App\Services\GeminiService;
 use App\Services\NumberingService;
+use App\Support\CaseStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +32,8 @@ class ComplaintController extends Controller
         protected FiscalYearService $fiscalYearService,
         protected NumberingService $numberingService,
         protected GeminiService $gemini,
-        protected CaseDocketingService $docketingService
+        protected CaseDocketingService $docketingService,
+        protected PartyMatchingService $partyMatchingService
     ) {}
 
     /**
@@ -61,7 +69,7 @@ class ComplaintController extends Controller
         // Metrics
         $pendingCount = ComplaintIntake::where('status', 'pending')->count();
         $needsClarificationCount = ComplaintIntake::where('status', 'needs_clarification')->count();
-        $docketedCount = ComplaintIntake::where('status', 'docketed')->count();
+        $docketedCount = ComplaintIntake::whereIn('status', ['docketed', 'moved_to_case'])->count();
         $referredCount = ComplaintIntake::where('status', 'referred')->count();
         $rejectedCount = ComplaintIntake::where('status', 'rejected')->count();
         $totalCount = ComplaintIntake::count();
@@ -190,6 +198,17 @@ class ComplaintController extends Controller
      */
     public function show(ComplaintIntake $complaint): View
     {
+        $complaint->load([
+            'case',
+            'blotter',
+            'sourceReport',
+            'purok',
+            'internalNotes.user',
+            'clarifications.requester',
+            'reviewer',
+            'encoder',
+        ]);
+
         $caseTypes = CaseType::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
         $puroks = Purok::query()->orderBy('name')->get();
         $staffUsers = User::query()->where('is_active', true)->orderBy('name')->get();
@@ -242,6 +261,29 @@ class ComplaintController extends Controller
             })->count();
         }
 
+        // Missing fields check for moving to Barangay Case
+        $missingMoveFields = [];
+        if (empty(trim((string) $complaint->complainant_name))) {
+            $missingMoveFields[] = 'Complainant Full Name';
+        }
+        if (empty(trim((string) $complaint->respondent_name))) {
+            $missingMoveFields[] = 'Named Respondent';
+        }
+        $factualSummary = trim((string) ($complaint->what_happened ?: $complaint->incident_narrative));
+        if (empty($factualSummary)) {
+            $missingMoveFields[] = 'Factual Summary / Incident Narrative';
+        }
+        $canMoveToCase = empty($missingMoveFields);
+        $isReadOnly = in_array($complaint->status, ['moved_to_case', 'docketed', 'rejected', 'referred'], true);
+
+        // Timeline events for complaint intake
+        $timelineEntries = AuditLog::query()
+            ->where('model', ComplaintIntake::class)
+            ->where('model_id', $complaint->id)
+            ->with('user')
+            ->orderBy('created_at', 'asc')
+            ->get();
+
         return view('admin.complaints.show', [
             'intake' => $complaint,
             'caseTypes' => $caseTypes,
@@ -251,6 +293,271 @@ class ComplaintController extends Controller
             'caseNumberPreview' => $caseNumberPreview,
             'contactRepeatCount' => $contactRepeatCount,
             'respondentRepeatCount' => $respondentRepeatCount,
+            'missingMoveFields' => $missingMoveFields,
+            'canMoveToCase' => $canMoveToCase,
+            'isReadOnly' => $isReadOnly,
+            'timelineEntries' => $timelineEntries,
+        ]);
+    }
+
+    /**
+     * Update editable particulars of a complaint intake with timeline logging.
+     */
+    public function updateFields(Request $request, ComplaintIntake $complaint): RedirectResponse
+    {
+        if (in_array($complaint->status, ['moved_to_case', 'docketed', 'rejected', 'referred'], true)) {
+            return back()->with('error', 'Cannot edit a complaint that has already been moved, docketed, or closed.');
+        }
+
+        $validated = $request->validate([
+            'complainant_name' => ['required', 'string', 'min:2', 'max:150'],
+            'complainant_contact' => ['nullable', 'string', 'max:50'],
+            'complainant_address' => ['nullable', 'string', 'max:500'],
+            'respondent_name' => ['required', 'string', 'min:2', 'max:150'],
+            'respondent_contact' => ['nullable', 'string', 'max:50'],
+            'respondent_address' => ['nullable', 'string', 'max:500'],
+            'what_happened' => ['required', 'string', 'min:5', 'max:5000'],
+            'when_happened' => ['nullable', 'date'],
+            'where_happened' => ['nullable', 'string', 'max:500'],
+            'who_involved' => ['nullable', 'string', 'max:1000'],
+            'relief_requested' => ['nullable', 'string', 'max:3000'],
+        ]);
+
+        $oldValues = [
+            'complainant_name' => $complaint->complainant_name,
+            'complainant_contact' => $complaint->complainant_contact,
+            'complainant_address' => $complaint->complainant_address,
+            'respondent_name' => $complaint->respondent_name,
+            'respondent_contact' => $complaint->respondent_contact,
+            'respondent_address' => $complaint->respondent_address,
+            'what_happened' => $complaint->what_happened,
+            'when_happened' => $complaint->when_happened?->toDateTimeString(),
+            'where_happened' => $complaint->where_happened,
+            'who_involved' => $complaint->who_involved,
+            'relief_requested' => $complaint->relief_requested,
+        ];
+
+        $complaint->update([
+            'complainant_name' => $validated['complainant_name'],
+            'complainant_contact' => $validated['complainant_contact'] ?? $complaint->complainant_contact,
+            'complainant_address' => $validated['complainant_address'] ?? $complaint->complainant_address,
+            'respondent_name' => $validated['respondent_name'],
+            'respondent_contact' => $validated['respondent_contact'] ?? null,
+            'respondent_address' => $validated['respondent_address'] ?? $complaint->respondent_address,
+            'what_happened' => $validated['what_happened'],
+            'incident_narrative' => $validated['what_happened'],
+            'when_happened' => $validated['when_happened'] ?? $complaint->when_happened,
+            'where_happened' => $validated['where_happened'] ?? null,
+            'who_involved' => $validated['who_involved'] ?? null,
+            'relief_requested' => $validated['relief_requested'] ?? null,
+            'rights_and_relief' => $validated['relief_requested'] ?? null,
+        ]);
+
+        $this->audit->log(
+            by: $request->user(),
+            action: 'complaint_intake.updated',
+            subject: $complaint,
+            old: $oldValues,
+            new: $validated
+        );
+
+        return back()->with('success', 'Complaint particulars updated successfully.');
+    }
+
+    /**
+     * Store an internal note or log a phone/in-person follow-up.
+     */
+    public function storeNote(Request $request, ComplaintIntake $complaint): RedirectResponse
+    {
+        $validated = $request->validate([
+            'note_type' => ['nullable', 'string', 'in:internal,phone_followup,in_person_followup'],
+            'body' => ['required', 'string', 'min:2', 'max:3000'],
+            'contacted_person' => ['nullable', 'string', 'max:150'],
+            'contact_date' => ['nullable', 'date'],
+        ]);
+
+        $complaint->internalNotes()->create([
+            'user_id' => $request->user()->id,
+            'body' => $validated['body'],
+            'note_type' => $validated['note_type'] ?? 'internal',
+            'contacted_person' => $validated['contacted_person'] ?? null,
+            'contact_date' => $validated['contact_date'] ?? now()->toDateString(),
+        ]);
+
+        $label = match ($validated['note_type'] ?? 'internal') {
+            'phone_followup' => 'Phone follow-up logged in internal notes.',
+            'in_person_followup' => 'In-person follow-up logged in internal notes.',
+            default => 'Internal note saved.',
+        };
+
+        return back()->with('success', $label);
+    }
+
+    /**
+     * Move an eligible complaint intake to a Barangay Case awaiting docketing.
+     */
+    public function moveToCase(Request $request, ComplaintIntake $complaint): RedirectResponse
+    {
+        // 1. Guard against duplicate moves
+        if ($complaint->case_id || in_array($complaint->status, ['moved_to_case', 'docketed'], true)) {
+            $case = $complaint->case;
+            if ($case) {
+                return redirect()->route('admin.cases.show', $case)
+                    ->with('info', "This complaint was already moved to Barangay Case {$case->case_number}.");
+            }
+        }
+
+        if (in_array($complaint->status, ['rejected', 'referred'], true)) {
+            return back()->with('error', "Cannot move a complaint with status '{$complaint->status}' to Barangay Case.");
+        }
+
+        // 2. Requirements check: Complainant, Respondent, Factual Summary
+        $hasComplainant = ! empty(trim((string) $complaint->complainant_name));
+        $hasRespondent = ! empty(trim((string) $complaint->respondent_name));
+        $narrativeText = trim((string) ($complaint->what_happened ?: $complaint->incident_narrative));
+        $hasNarrative = ! empty($narrativeText);
+
+        if (! $hasComplainant || ! $hasRespondent || ! $hasNarrative) {
+            $missing = [];
+            if (! $hasComplainant) {
+                $missing[] = 'complainant';
+            }
+            if (! $hasRespondent) {
+                $missing[] = 'respondent';
+            }
+            if (! $hasNarrative) {
+                $missing[] = 'factual summary';
+            }
+
+            return back()->with('error', 'Cannot move to Barangay Case. Missing required items: '.implode(', ', $missing).'.');
+        }
+
+        $case = DB::transaction(function () use ($complaint, $narrativeText, $request) {
+            $fy = $this->fiscalYearService->forNewRecord();
+            $title = "{$complaint->complainant_name} vs. {$complaint->respondent_name}";
+
+            $case = BarangayCase::create([
+                'case_number' => null, // Generated strictly on confirm docketing
+                'blotter_record_number' => null, // Generated strictly on confirm docketing
+                'fiscal_year_id' => $fy->id,
+                'case_type_id' => null,
+                'source' => 'complaint_intake',
+                'source_report_id' => $complaint->source_report_id,
+                'title' => substr($title, 0, 150),
+                'narrative' => $narrativeText,
+                'filed_on' => now()->toDateString(),
+                'incident_date' => $complaint->when_happened?->toDateString(),
+                'incident_location' => $complaint->where_happened ?? 'Barangay Calarian',
+                'purok_id' => $complaint->purok_id,
+                'status' => CaseStatus::FOR_DOCKETING,
+                'encoded_by' => $request->user()->id,
+            ]);
+
+            // Match or create Complainant Party
+            $complainantParty = $this->matchOrCreateParty(
+                fullName: $complaint->complainant_name,
+                alias: $complaint->complainant_alias,
+                contactNumber: $complaint->complainant_contact,
+                addressLine: $complaint->complainant_address,
+                residencyStatus: $complaint->complainant_residency_claim ?? 'resident',
+                purokId: $complaint->purok_id
+            );
+
+            CaseParty::create([
+                'case_id' => $case->id,
+                'party_id' => $complainantParty->id,
+                'role' => 'complainant',
+                'residency_at_filing' => $complainantParty->residency_status,
+            ]);
+
+            // Match or create Respondent Party
+            $respondentParty = $this->matchOrCreateParty(
+                fullName: $complaint->respondent_name,
+                alias: $complaint->respondent_alias,
+                contactNumber: $complaint->respondent_contact,
+                addressLine: $complaint->respondent_address,
+                residencyStatus: 'resident',
+                purokId: $complaint->purok_id
+            );
+
+            CaseParty::create([
+                'case_id' => $case->id,
+                'party_id' => $respondentParty->id,
+                'role' => 'respondent',
+                'residency_at_filing' => $respondentParty->residency_status,
+            ]);
+
+            // Mark complaint as moved to case
+            $oldStatus = $complaint->status;
+            $complaint->update([
+                'status' => 'moved_to_case',
+                'case_id' => $case->id,
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => now(),
+            ]);
+
+            // Record Case Status Log
+            CaseStatusLog::create([
+                'case_id' => $case->id,
+                'user_id' => $request->user()->id,
+                'from_status' => null,
+                'to_status' => CaseStatus::FOR_DOCKETING,
+                'note' => 'Moved from Complaint '.($complaint->complaint_number ?: $complaint->tracking_code).' for docketing.',
+                'created_at' => now(),
+            ]);
+
+            // Timeline entries
+            $this->audit->log(
+                by: $request->user(),
+                action: 'complaint_intake.moved_to_case',
+                subject: $complaint,
+                old: ['status' => $oldStatus],
+                new: ['status' => 'moved_to_case', 'case_id' => $case->id]
+            );
+
+            $this->audit->log(
+                by: $request->user(),
+                action: 'case.created_for_docketing',
+                subject: $case,
+                old: [],
+                new: ['source_complaint_id' => $complaint->id, 'status' => CaseStatus::FOR_DOCKETING]
+            );
+
+            return $case;
+        });
+
+        return redirect()->route('admin.cases.show', $case)
+            ->with('success', 'Complaint moved to Barangay Case. Complete the docketing step below.');
+    }
+
+    /**
+     * Match an existing active party using PartyMatchingService, or create a new party if no exact match is found.
+     */
+    protected function matchOrCreateParty(
+        string $fullName,
+        ?string $alias,
+        ?string $contactNumber,
+        ?string $addressLine,
+        string $residencyStatus,
+        ?int $purokId
+    ): Party {
+        $matches = $this->partyMatchingService->findPossibleDuplicates($fullName, null, $contactNumber);
+
+        $exactMatch = $matches->first(function (Party $candidate) use ($fullName) {
+            return strcasecmp(trim($candidate->full_name), trim($fullName)) === 0;
+        });
+
+        if ($exactMatch) {
+            return $exactMatch;
+        }
+
+        return Party::create([
+            'full_name' => $fullName,
+            'alias' => $alias,
+            'contact_number' => $contactNumber,
+            'address_line' => $addressLine,
+            'residency_status' => $residencyStatus,
+            'purok_id' => $purokId,
         ]);
     }
 
@@ -353,7 +660,12 @@ class ComplaintController extends Controller
         }
 
         $validated = $request->validate([
-            'clarification_notes' => ['required', 'string', 'min:5', 'max:1000'],
+            'clarification_notes' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+
+        $complaint->clarifications()->create([
+            'requested_by' => $request->user()->id,
+            'question' => $validated['clarification_notes'],
         ]);
 
         $oldStatus = $complaint->status;

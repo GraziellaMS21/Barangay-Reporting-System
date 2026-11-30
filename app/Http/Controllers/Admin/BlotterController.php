@@ -12,12 +12,14 @@ use App\Services\AuditLogger;
 use App\Services\FiscalYearContext;
 use App\Services\FiscalYearService;
 use App\Services\NumberingService;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -258,17 +260,157 @@ class BlotterController extends Controller
      */
     public function show(Blotter $blotter): View
     {
-        $blotter->load(['purok', 'fiscalYear', 'recordedBy', 'sourceReport']);
+        $blotter->load(['purok', 'fiscalYear', 'recordedBy', 'sourceReport', 'complaint.case']);
 
         $relatedComplaints = collect();
         $relatedCases = collect();
 
-        if ($blotter->source_report_id) {
-            $relatedComplaints = ComplaintIntake::where('source_report_id', $blotter->source_report_id)->get();
-            $relatedCases = BarangayCase::where('source_report_id', $blotter->source_report_id)->get();
+        if ($blotter->complaint) {
+            $relatedComplaints->push($blotter->complaint);
+            if ($blotter->complaint->case) {
+                $relatedCases->push($blotter->complaint->case);
+            }
         }
 
-        return view('admin.blotter.show', compact('blotter', 'relatedComplaints', 'relatedCases'));
+        if ($blotter->source_report_id) {
+            $reportComplaints = ComplaintIntake::where('source_report_id', $blotter->source_report_id)->get();
+            $relatedComplaints = $relatedComplaints->merge($reportComplaints)->unique('id');
+
+            $reportCases = BarangayCase::where('source_report_id', $blotter->source_report_id)->get();
+            $relatedCases = $relatedCases->merge($reportCases)->unique('id');
+        }
+
+        // Check if any required fields for complaint conversion are missing
+        $missingComplaintFields = [];
+        if (empty(trim((string) $blotter->reporter_name))) {
+            $missingComplaintFields[] = 'Complainant Full Name';
+        }
+        if (empty(trim((string) $blotter->reporter_contact))) {
+            $missingComplaintFields[] = 'Complainant Contact';
+        }
+        if (empty(trim((string) $blotter->reporter_address))) {
+            $missingComplaintFields[] = 'Complainant Address';
+        }
+        if (empty(trim((string) $blotter->respondent_name))) {
+            $missingComplaintFields[] = 'Named Respondent';
+        }
+        if (empty(trim((string) $blotter->narrative))) {
+            $missingComplaintFields[] = 'Narrative';
+        }
+
+        return view('admin.blotter.show', compact('blotter', 'relatedComplaints', 'relatedCases', 'missingComplaintFields'));
+    }
+
+    /**
+     * Convert an official blotter record into a formal complaint intake.
+     */
+    public function convertToComplaint(Request $request, Blotter $blotter): RedirectResponse
+    {
+        // 1. Guard against duplicate conversions
+        if ($blotter->complaint_id || $blotter->complaint) {
+            $complaint = $blotter->complaint ?? ComplaintIntake::find($blotter->complaint_id);
+
+            return redirect()->route('admin.complaints.show', $complaint)
+                ->with('info', "This blotter has already been converted to Complaint {$complaint->complaint_number}.");
+        }
+
+        // 2. Validate all mandatory complaint fields
+        $validated = $request->validate([
+            'complainant_name' => ['required', 'string', 'min:2', 'max:150'],
+            'complainant_contact' => ['required', 'string', 'max:50'],
+            'complainant_address' => ['required', 'string', 'max:500'],
+            'respondent_name' => ['required', 'string', 'min:2', 'max:150'],
+            'narrative' => ['required', 'string', 'min:10', 'max:5000'],
+        ], [
+            'complainant_name.required' => 'Complainant full name is required to convert to a formal complaint.',
+            'complainant_contact.required' => 'Complainant contact number is required to convert to a formal complaint.',
+            'complainant_address.required' => 'Complainant address is required to convert to a formal complaint.',
+            'respondent_name.required' => 'A named respondent is required to convert to a formal complaint.',
+            'narrative.required' => 'An incident narrative is required to convert to a formal complaint.',
+        ]);
+
+        $complaint = DB::transaction(function () use ($blotter, $validated, $request) {
+            $fy = $this->fiscalYearService->forNewRecord();
+            $complaintNumber = $this->numberingService->next('complaint', $fy);
+            $trackingCode = 'TRK-'.strtoupper(Str::random(8));
+
+            $whenHappened = $blotter->incident_date;
+            if ($whenHappened && $blotter->incident_time) {
+                try {
+                    $whenHappened = Carbon::parse($blotter->incident_date->format('Y-m-d').' '.$blotter->incident_time);
+                } catch (\Throwable) {
+                    $whenHappened = $blotter->incident_date;
+                }
+            }
+
+            $complaint = ComplaintIntake::create([
+                'complaint_number' => $complaintNumber,
+                'tracking_code' => $trackingCode,
+                'source' => 'blotter',
+                'source_report_id' => $blotter->source_report_id,
+                'blotter_id' => $blotter->id,
+                'encoded_by' => $request->user()->id,
+                'purok_id' => $blotter->purok_id,
+                'complainant_name' => $validated['complainant_name'],
+                'complainant_contact' => $validated['complainant_contact'],
+                'complainant_address' => $validated['complainant_address'],
+                'complainant_residency_claim' => 'resident',
+                'respondent_name' => $validated['respondent_name'],
+                'respondent_address' => $blotter->respondent_details ?? $blotter->incident_location ?? 'Barangay Calarian',
+                'incident_narrative' => $validated['narrative'],
+                'what_happened' => $validated['narrative'],
+                'when_happened' => $whenHappened ?? now(),
+                'where_happened' => $blotter->incident_location ?? 'Barangay Calarian',
+                'attachments' => $blotter->attachments,
+                'status' => 'pending',
+                'ai_status' => 'done',
+                'submitted_at' => now(),
+            ]);
+
+            // Link blotter to complaint and sync party details
+            $blotter->update([
+                'complaint_id' => $complaint->id,
+                'reporter_name' => $validated['complainant_name'],
+                'reporter_contact' => $validated['complainant_contact'],
+                'reporter_address' => $validated['complainant_address'],
+                'respondent_name' => $validated['respondent_name'],
+                'narrative' => $validated['narrative'],
+            ]);
+
+            // Write append-only supplement on blotter logbook
+            $supplements = $blotter->supplements ?? [];
+            $supplements[] = [
+                'id' => count($supplements) + 1,
+                'statement' => "Converted to formal Complaint Intake ({$complaint->complaint_number}) by {$request->user()->name}.",
+                'attachment' => null,
+                'recorded_by_id' => $request->user()->id,
+                'recorded_by_name' => $request->user()->name,
+                'recorded_at' => now()->toIso8601String(),
+            ];
+            $blotter->update(['supplements' => $supplements]);
+
+            // Write timeline entries on both records
+            $this->audit->log(
+                by: $request->user(),
+                action: 'blotter.converted_to_complaint',
+                subject: $blotter,
+                old: ['complaint_id' => null],
+                new: ['complaint_id' => $complaint->id, 'complaint_number' => $complaint->complaint_number]
+            );
+
+            $this->audit->log(
+                by: $request->user(),
+                action: 'complaint_intake.created_from_blotter',
+                subject: $complaint,
+                old: [],
+                new: ['blotter_id' => $blotter->id, 'blotter_number' => $blotter->blotter_number]
+            );
+
+            return $complaint;
+        });
+
+        return redirect()->route('admin.complaints.show', $complaint)
+            ->with('success', "Blotter entry {$blotter->blotter_number} was successfully converted to formal Complaint {$complaint->complaint_number}.");
     }
 
     /**

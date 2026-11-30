@@ -61,6 +61,9 @@
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
 
   let reportId = null;
+  let userScope = null;
+  let chatUrl = null;
+  let chatPostUrl = null;
   let lastThreadAt = null; // ISO time of the newest message, for polling.
   let pollTimer = null;
   let inFlight = false;
@@ -136,7 +139,14 @@
 
   const fetchThread = async (markSeen) => {
     if (!reportId) return;
-    const url = '/admin/reports/' + reportId + '/info-requests' + (markSeen ? '?seen=1' : '');
+    let url = chatUrl;
+    const params = new URLSearchParams();
+    if (markSeen) params.set('seen', '1');
+    if (userScope) params.set('user_id', userScope);
+    const qs = params.toString();
+    if (qs) {
+      url += (url.includes('?') ? '&' : '?') + qs;
+    }
     const response = await fetch(url, { headers: { Accept: 'application/json' } });
     if (!response.ok) throw new Error('Could not load the conversation.');
     return response.json();
@@ -178,6 +188,9 @@
   const open = async (trigger) => {
     lastFocused = trigger;
     reportId = trigger.dataset.reportId;
+    userScope = trigger.dataset.chatUserScope || null;
+    chatUrl = trigger.dataset.chatUrl || ('/admin/reports/' + reportId + '/info-requests');
+    chatPostUrl = trigger.dataset.chatPostUrl || ('/admin/reports/' + reportId + '/info-requests');
     statusBadge.textContent = trigger.dataset.chatStatus || '';
     categoryLabel.textContent = trigger.dataset.chatCategory || '';
     summaryText.textContent = trigger.dataset.chatSummary || '';
@@ -286,15 +299,20 @@
     updateSendState();
     errorLine.hidden = true;
 
+    const payload = { question };
+    if (userScope) {
+      payload.user_id = userScope;
+    }
+
     try {
-      const response = await fetch('/admin/reports/' + reportId + '/info-requests', {
+      const response = await fetch(chatPostUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
           'X-CSRF-TOKEN': csrfToken,
         },
-        body: JSON.stringify({ question }),
+        body: JSON.stringify(payload),
       });
 
       if (response.status === 422) {

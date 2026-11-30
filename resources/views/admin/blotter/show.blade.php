@@ -38,12 +38,46 @@
         </div>
 
         <div class="flex items-center gap-2">
+            @if($blotter->complaint)
+                <a href="{{ route('admin.complaints.show', $blotter->complaint) }}" class="px-3.5 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors shadow-xs inline-flex items-center gap-1.5">
+                    <i class="fa-solid fa-file-circle-check"></i>
+                    <span>View Complaint {{ $blotter->complaint->complaint_number ?: 'CMP-' . $blotter->complaint->id }}</span>
+                </a>
+            @else
+                @can('cases.create')
+                    <button type="button" onclick="openConvertToComplaintModal()" class="px-3.5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shadow-xs inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-share-from-square"></i>
+                        <span>Convert to Complaint</span>
+                    </button>
+                @endcan
+            @endif
+
             <button type="button" onclick="window.print()" class="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition-colors shadow-xs inline-flex items-center gap-1.5">
                 <i class="fa-solid fa-print"></i>
                 <span>Print Record</span>
             </button>
         </div>
     </div>
+
+    <!-- Complaint Link Status Banner (If linked) -->
+    @if($blotter->complaint)
+        <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 text-xs text-blue-900 flex items-center justify-between shadow-xs">
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold shrink-0">
+                    <i class="fa-solid fa-file-circle-check"></i>
+                </div>
+                <div>
+                    <span class="font-bold">Recorded as complaint:</span>
+                    This blotter entry has been formally converted to Complaint 
+                    <span class="font-mono font-bold">{{ $blotter->complaint->complaint_number ?: 'CMP-' . $blotter->complaint->id }}</span>
+                    ({{ ucfirst(str_replace('_', ' ', $blotter->complaint->status)) }}).
+                </div>
+            </div>
+            <a href="{{ route('admin.complaints.show', $blotter->complaint) }}" class="px-3 py-1.5 text-xs font-semibold text-blue-700 hover:text-blue-900 bg-white border border-blue-300 rounded-md shadow-2xs transition-colors shrink-0">
+                View Complaint →
+            </a>
+        </div>
+    @endif
 
     <!-- Related Concern Banner (If linked) -->
     @if($blotter->sourceReport)
@@ -344,6 +378,142 @@
         </div>
 
     </div>
+
+    <!-- Convert to Complaint Modal -->
+    @if(!$blotter->complaint)
+        <div id="convertToComplaintModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+            <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+                    <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-share-from-square text-blue-600"></i>
+                        <span>Convert Blotter to Formal Complaint</span>
+                    </h3>
+                    <button type="button" onclick="closeConvertToComplaintModal()" class="text-slate-400 hover:text-slate-600">
+                        <i class="fa-solid fa-xmark text-lg"></i>
+                    </button>
+                </div>
+
+                @if(!empty($missingComplaintFields))
+                    <div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 mb-4 space-y-1">
+                        <div class="font-bold flex items-center gap-1.5 text-amber-900">
+                            <i class="fa-solid fa-triangle-exclamation text-amber-600"></i>
+                            <span>Required Information Missing from Blotter:</span>
+                        </div>
+                        <p>To convert this record into a formal complaint, please provide the following missing fields:</p>
+                        <ul class="list-disc list-inside font-semibold ml-1">
+                            @foreach($missingComplaintFields as $field)
+                                <li>{{ $field }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @else
+                    <p class="text-xs text-slate-600 mb-4">
+                        Review and confirm the details below. This will create a formal complaint intake linked to this blotter record.
+                    </p>
+                @endif
+
+                <form method="POST" action="{{ route('admin.blotter.convert-to-complaint', $blotter) }}" class="space-y-4 text-xs">
+                    @csrf
+
+                    <div>
+                        <label for="modal_complainant_name" class="block font-bold text-slate-700 mb-1">
+                            Complainant Full Name <span class="text-red-500">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            name="complainant_name"
+                            id="modal_complainant_name"
+                            required
+                            value="{{ old('complainant_name', $blotter->reporter_name) }}"
+                            class="w-full text-xs rounded-lg border border-slate-300 p-2.5 focus:ring-2 focus:ring-blue-500 {{ empty($blotter->reporter_name) ? 'border-amber-400 bg-amber-50/50' : '' }}"
+                            placeholder="Full Name of Complainant"
+                        />
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="modal_complainant_contact" class="block font-bold text-slate-700 mb-1">
+                                Complainant Contact <span class="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                name="complainant_contact"
+                                id="modal_complainant_contact"
+                                required
+                                value="{{ old('complainant_contact', $blotter->reporter_contact) }}"
+                                class="w-full text-xs rounded-lg border border-slate-300 p-2.5 focus:ring-2 focus:ring-blue-500 {{ empty($blotter->reporter_contact) ? 'border-amber-400 bg-amber-50/50' : '' }}"
+                                placeholder="e.g. 09171234567"
+                            />
+                        </div>
+                        <div>
+                            <label for="modal_respondent_name" class="block font-bold text-slate-700 mb-1">
+                                Named Respondent <span class="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                name="respondent_name"
+                                id="modal_respondent_name"
+                                required
+                                value="{{ old('respondent_name', $blotter->respondent_name) }}"
+                                class="w-full text-xs rounded-lg border border-slate-300 p-2.5 focus:ring-2 focus:ring-blue-500 {{ empty($blotter->respondent_name) ? 'border-amber-400 bg-amber-50/50' : '' }}"
+                                placeholder="Full Name of Respondent"
+                            />
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="modal_complainant_address" class="block font-bold text-slate-700 mb-1">
+                            Complainant Address <span class="text-red-500">*</span>
+                        </label>
+                        <textarea
+                            name="complainant_address"
+                            id="modal_complainant_address"
+                            rows="2"
+                            required
+                            class="w-full text-xs rounded-lg border border-slate-300 p-2.5 focus:ring-2 focus:ring-blue-500 {{ empty($blotter->reporter_address) ? 'border-amber-400 bg-amber-50/50' : '' }}"
+                            placeholder="Complete address (Purok, Street, Barangay Calarian)"
+                        >{{ old('complainant_address', $blotter->reporter_address) }}</textarea>
+                    </div>
+
+                    <div>
+                        <label for="modal_narrative" class="block font-bold text-slate-700 mb-1">
+                            Incident Narrative <span class="text-red-500">*</span>
+                        </label>
+                        <textarea
+                            name="narrative"
+                            id="modal_narrative"
+                            rows="4"
+                            required
+                            minlength="10"
+                            class="w-full text-xs rounded-lg border border-slate-300 p-2.5 focus:ring-2 focus:ring-blue-500 {{ empty($blotter->narrative) ? 'border-amber-400 bg-amber-50/50' : '' }}"
+                            placeholder="Detailed factual statement of the dispute..."
+                        >{{ old('narrative', $blotter->narrative) }}</textarea>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                        <button type="button" onclick="closeConvertToComplaintModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800">
+                            Cancel
+                        </button>
+                        <button type="submit" class="px-5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-check"></i>
+                            <span>Create Complaint</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <script>
+            function openConvertToComplaintModal() {
+                const modal = document.getElementById('convertToComplaintModal');
+                if (modal) modal.classList.remove('hidden');
+            }
+            function closeConvertToComplaintModal() {
+                const modal = document.getElementById('convertToComplaintModal');
+                if (modal) modal.classList.add('hidden');
+            }
+        </script>
+    @endif
 
 </div>
 @endsection

@@ -30,9 +30,7 @@ class ReportReceivedMail extends Mailable
             with: [
                 'report' => $this->report,
                 'trackingCode' => $this->report->tracking_code,
-                'trackingUrl' => $this->report->resident_access_token
-                    ? route('track.index').'#'.$this->report->resident_access_token
-                    : null,
+                'trackingUrl' => route('track.show', $this->report->tracking_code),
                 'categoryName' => $this->report->category?->name ?? 'General Concern',
                 'purokName' => $this->report->purok?->name ?? 'Not specified',
                 'reportedAt' => $this->report->created_at,

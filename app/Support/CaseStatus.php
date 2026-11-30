@@ -4,6 +4,8 @@ namespace App\Support;
 
 class CaseStatus
 {
+    public const FOR_DOCKETING = 'for_docketing';
+
     public const FILED = 'filed';
 
     public const IN_MEDIATION = 'in_mediation';
@@ -20,12 +22,17 @@ class CaseStatus
 
     public const WITHDRAWN = 'withdrawn';
 
+    public const REFERRED = 'referred';
+
+    public const NOT_PROCEEDING = 'not_proceeding';
+
     /**
      * @return array<int, string>
      */
     public static function all(): array
     {
         return [
+            self::FOR_DOCKETING,
             self::FILED,
             self::IN_MEDIATION,
             self::IN_CONCILIATION,
@@ -34,6 +41,8 @@ class CaseStatus
             self::ESCALATED,
             self::DISMISSED,
             self::WITHDRAWN,
+            self::REFERRED,
+            self::NOT_PROCEEDING,
         ];
     }
 
@@ -43,6 +52,7 @@ class CaseStatus
     public static function labels(): array
     {
         return [
+            self::FOR_DOCKETING => 'For Docketing',
             self::FILED => 'Filed',
             self::IN_MEDIATION => 'In Mediation',
             self::IN_CONCILIATION => 'In Conciliation',
@@ -51,6 +61,8 @@ class CaseStatus
             self::ESCALATED => 'Escalated',
             self::DISMISSED => 'Dismissed',
             self::WITHDRAWN => 'Withdrawn',
+            self::REFERRED => 'Referred',
+            self::NOT_PROCEEDING => 'Not Proceeding',
         ];
     }
 

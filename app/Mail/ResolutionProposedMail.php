@@ -33,9 +33,7 @@ class ResolutionProposedMail extends Mailable
                 'report' => $this->report,
                 'proof' => $this->proof,
                 'trackingCode' => $this->report->tracking_code,
-                'trackingUrl' => $this->report->resident_access_token
-                    ? route('track.index').'#'.$this->report->resident_access_token
-                    : null,
+                'trackingUrl' => route('track.show', $this->report->tracking_code),
                 'resolutionNote' => $this->proof->note,
                 'reporterName' => $this->report->reporter_name,
             ],

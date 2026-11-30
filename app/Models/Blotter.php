@@ -30,6 +30,7 @@ class Blotter extends Model
         'status',
         'source',
         'source_report_id',
+        'complaint_id',
         'supplements',
         'attachments',
         'recorded_by',
@@ -63,6 +64,11 @@ class Blotter extends Model
     public function sourceReport(): BelongsTo
     {
         return $this->belongsTo(Report::class, 'source_report_id');
+    }
+
+    public function complaint(): BelongsTo
+    {
+        return $this->belongsTo(ComplaintIntake::class, 'complaint_id');
     }
 
     public function scopeVisibleTo(Builder $query, User $user): Builder

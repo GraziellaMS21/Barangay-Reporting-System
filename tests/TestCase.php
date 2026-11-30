@@ -120,18 +120,7 @@ abstract class TestCase extends BaseTestCase
 
     protected function authorizeResidentReport(Report $report): void
     {
-        $token = $report->resident_access_token;
-
-        if (! is_string($token) || $token === '') {
-            $token = Report::generateResidentAccessToken();
-            $report->forceFill([
-                'resident_access_token_hash' => hash('sha256', $token),
-                'resident_access_token' => $token,
-            ])->save();
-        }
-
-        $this->post(route('track.search'), ['tracking_code' => $token])
+        $this->post(route('track.search'), ['tracking_code' => $report->tracking_code])
             ->assertRedirect(route('track.show', $report->tracking_code));
-        $this->withSession(['resident_submission_access.'.$report->id => $token]);
     }
 }

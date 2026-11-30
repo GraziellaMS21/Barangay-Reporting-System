@@ -316,12 +316,7 @@ class ReportController extends Controller
         }
         $recentDuplicate = $recentDuplicateQuery->first();
         if ($recentDuplicate) {
-            $sessionToken = session('resident_submission_access.'.$recentDuplicate->id);
-            if (is_string($sessionToken)
-                && is_string($recentDuplicate->resident_access_token_hash)
-                && hash_equals($recentDuplicate->resident_access_token_hash, hash('sha256', $sessionToken))) {
-                return redirect()->route('reports.success', $recentDuplicate->tracking_code);
-            }
+            return redirect()->route('reports.success', $recentDuplicate->tracking_code);
         }
 
         $report = DB::transaction(function () use ($data, $request, $photoPaths, $reportType, $isEmergency, $isAnonymous, $consentAt) {
@@ -471,8 +466,6 @@ class ReportController extends Controller
         // Contract: Dispatches ReportSubmitted; does not call Gemini, mail, or routing directly
         ReportSubmitted::dispatch($report);
 
-        session()->put('resident_submission_access.'.$report->id, $report->resident_access_token);
-
         return redirect()->route('reports.success', $report->tracking_code);
     }
 
@@ -482,11 +475,9 @@ class ReportController extends Controller
             ->select(['id', 'tracking_code', 'status', 'created_at'])
             ->where('tracking_code', $trackingCode)
             ->firstOrFail();
-        $residentAccessToken = session('resident_submission_access.'.$report->id);
-        abort_unless(is_string($residentAccessToken) && $residentAccessToken !== '', 404);
         $contacts = EmergencyContact::query()->active()->ordered()->get();
 
-        return response()->view('resident.success', compact('report', 'contacts', 'residentAccessToken'))
+        return response()->view('resident.success', compact('report', 'contacts'))
             ->header('Referrer-Policy', 'no-referrer');
     }
 }

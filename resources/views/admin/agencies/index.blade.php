@@ -20,12 +20,6 @@
   </div>
 </div>
 
-@if(session('status'))
-  <div class="mb-6 p-4 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-800 text-sm flex items-center gap-3">
-    <i class="fa-solid fa-circle-check text-emerald-600 text-base"></i>
-    <span class="font-medium">{{ session('status') }}</span>
-  </div>
-@endif
 
 @if($errors->any())
   <div class="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm">

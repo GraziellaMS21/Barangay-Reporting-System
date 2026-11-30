@@ -38,11 +38,6 @@
     </div>
   </div>
 
-  {{-- Error Alert --}}
-  @if(session('error'))
-    <div class="form-errors" role="alert">{{ session('error') }}</div>
-  @endif
-
   @if($errors->any())
     <div class="form-errors" role="alert">
       <strong>Please check the following errors:</strong>

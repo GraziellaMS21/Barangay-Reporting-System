@@ -148,13 +148,7 @@
      data-confidence-low="{{ $lowConfidenceThreshold }}"
      data-default-step="{{ $defaultWorkspaceStep }}">
 
-  @if(session('success'))
-    <div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-900">{{ session('success') }}</div>
-  @endif
-  @if(session('error'))
-    <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-900">{{ session('error') }}</div>
-  @endif
-  @if($errors->any())
+    @if($errors->any())
     <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-900">{{ $errors->first() }}</div>
   @endif
 
@@ -167,25 +161,33 @@
     {{-- LEFT COLUMN: STICKY REFERENCE DOSSIER                           --}}
     {{-- =============================================================== --}}
     <aside class="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-20 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-      {{-- Dossier Tab Bar (3 Tabs) --}}
-      <div class="grid grid-cols-3 border-b border-slate-200 bg-slate-50/70 text-xs font-bold" role="tablist" aria-label="Reference Dossier Tabs">
-        <button type="button" class="py-3 px-2 border-b-2 border-blue-600 text-blue-700 bg-white flex items-center justify-center gap-1.5 transition"
-                data-dossier-tab="evidence" role="tab" aria-selected="true">
+      {{-- Dossier Tab Bar (4 Tabs) --}}
+      <div class="grid grid-cols-4 border-b border-slate-200 bg-slate-50/70 text-xs font-bold" role="tablist" aria-label="Reference Dossier Tabs">
+        <button type="button" class="py-3 px-2 border-b-2 border-blue-600 text-blue-700 bg-white flex items-center justify-center gap-1 transition"
+                data-dossier-tab="evidence" role="tab" aria-selected="true" title="Evidence">
           <i class="fa-regular fa-file-lines" aria-hidden="true"></i>
-          <span>Evidence</span>
+          <span class="truncate">Evidence</span>
         </button>
-        <button type="button" class="py-3 px-2 border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5 transition"
-                data-dossier-tab="timeline" role="tab" aria-selected="false">
+        <button type="button" class="py-3 px-2 border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1 transition"
+                data-dossier-tab="coordination" role="tab" aria-selected="false" title="Internal Coordination">
+          <i class="fa-solid fa-comments text-amber-600" aria-hidden="true"></i>
+          <span class="truncate">Coord</span>
+          @if(isset($thread) && ($thread['unread'] ?? 0) > 0)
+            <span class="rounded-full bg-amber-500 text-white px-1.5 py-0.2 text-[10px] font-bold">{{ $thread['unread'] }}</span>
+          @endif
+        </button>
+        <button type="button" class="py-3 px-2 border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1 transition"
+                data-dossier-tab="timeline" role="tab" aria-selected="false" title="Timeline">
           <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
-          <span>Timeline</span>
+          <span class="truncate">Timeline</span>
           @if(count($activityEntries) > 0)
             <span class="rounded-full bg-blue-100 text-blue-700 px-1.5 py-0.2 text-[10px] font-bold">{{ count($activityEntries) }}</span>
           @endif
         </button>
-        <button type="button" class="py-3 px-2 border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5 transition"
-                data-dossier-tab="duplicates" role="tab" aria-selected="false">
+        <button type="button" class="py-3 px-2 border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1 transition"
+                data-dossier-tab="duplicates" role="tab" aria-selected="false" title="Duplicates">
           <i class="fa-solid fa-copy" aria-hidden="true"></i>
-          <span>Duplicates</span>
+          <span class="truncate">Duplicates</span>
           @if($actionableDuplicates->isNotEmpty() && $report->status !== 'merged')
             <span class="rounded-full px-1.5 py-0.2 text-[10px] font-bold bg-amber-100 text-amber-800">{{ $actionableDuplicates->count() }}</span>
           @endif
@@ -199,10 +201,24 @@
         @include('admin.reports.partials.review.review-location')
       </div>
 
-      {{-- TAB 2: TIMELINE & NOTES --}}
+      {{-- TAB 2: INTERNAL COORDINATION THREAD --}}
+      <div class="dossier-panel rw-fade-in p-4 space-y-4 hidden" data-dossier-panel="coordination">
+        <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-xs text-amber-900">
+          <div class="flex items-center gap-1.5 font-bold mb-1">
+            <i class="fa-solid fa-lock text-amber-600"></i>
+            <span>Internal Committee Coordination</span>
+          </div>
+          <p class="text-[11px] text-amber-800 leading-relaxed">
+            Private backchannel between intake officers and the assigned committee member. <strong>Never visible to the resident reporter.</strong>
+          </p>
+        </div>
+        @include('assignments.thread', ['staffThread' => true, 'thread' => $thread])
+      </div>
+
+      {{-- TAB 3: TIMELINE & NOTES --}}
       @include('admin.reports.partials.review.review-timeline')
 
-      {{-- TAB 3: DUPLICATES --}}
+      {{-- TAB 4: DUPLICATES --}}
       @include('admin.reports.partials.review.review-duplicates')
     </aside>
 

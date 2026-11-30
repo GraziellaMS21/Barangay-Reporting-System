@@ -6,6 +6,7 @@ import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import Chart from 'chart.js/auto';
+import { showToast, dismissToast, clearAllToasts, processFlashMessages } from './toast.js';
 
 // Configure Turbo Drive:
 // Set Turbo.session.drive = false globally so unauthenticated/resident pages and documents are NEVER affected.
@@ -13,6 +14,10 @@ import Chart from 'chart.js/auto';
 Turbo.session.drive = false;
 Turbo.setProgressBarDelay(999999);
 window.Turbo = Turbo;
+window.showToast = showToast;
+window.dismissToast = dismissToast;
+window.clearAllToasts = clearAllToasts;
+window.processFlashMessages = processFlashMessages;
 
 const ensureLoadingOverlay = () => {
   let overlay = document.getElementById('app-loading-overlay');
@@ -134,6 +139,7 @@ document.addEventListener('turbo:before-render', () => {
 document.addEventListener('turbo:before-cache', () => {
   cleanupCharts();
   cleanupMaps();
+  clearAllToasts();
   document.querySelectorAll('dialog[open]').forEach((dialog) => {
     try { dialog.close(); } catch (_) {}
   });
@@ -647,7 +653,7 @@ const initializeMaps = () => {
     const locateButton = document.getElementById('btn-locate');
     locateButton?.addEventListener('click', () => {
       if (!navigator.geolocation) {
-        window.alert('Location is not supported by this browser.');
+        showToast('error', 'Location is not supported by this browser.');
         return;
       }
 
@@ -657,7 +663,7 @@ const initializeMaps = () => {
           setPin(latitude, longitude);
           map.setView([latitude, longitude], 17);
         },
-        () => window.alert('Could not get your location. Tap the map or choose a purok instead.'),
+        () => showToast('error', 'Could not get your location. Tap the map or choose a purok instead.'),
       );
     });
 
@@ -993,6 +999,7 @@ const initPage = () => {
   initializePhotosInput();
   initializeMaps();
   initializeSiteNavigation();
+  processFlashMessages();
 };
 
 if (document.readyState === 'loading') {

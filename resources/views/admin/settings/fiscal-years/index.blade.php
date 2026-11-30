@@ -16,13 +16,7 @@
         </x-slot:actions>
     </x-ui.page-header>
 
-    @if(session('success'))
-        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-2">
-            <i class="fa-solid fa-circle-check text-emerald-600"></i>
-            <span>{{ session('success') }}</span>
-        </div>
-    @endif
-
+    
     @if($errors->any())
         <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm">
             <ul class="list-disc list-inside text-xs space-y-0.5">

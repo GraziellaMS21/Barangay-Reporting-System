@@ -539,7 +539,7 @@
         const homeCity = document.getElementById('modal-home-city').value.trim();
 
         if (!fullName) {
-            alert('Full legal name is required.');
+            showToast('error', 'Full legal name is required.');
             return;
         }
 

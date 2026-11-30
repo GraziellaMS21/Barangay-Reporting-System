@@ -17,12 +17,7 @@
         </x-slot:actions>
     </x-ui.page-header>
 
-    @if (session('success'))
-        <div class="p-4 bg-emerald-50 border-l-4 border-emerald-500 rounded-r-lg text-sm text-emerald-800 font-medium">
-            {{ session('success') }}
-        </div>
-    @endif
-
+    
     @if ($errors->any())
         <div class="p-4 bg-red-50 border-l-4 border-red-500 rounded-r-lg text-sm text-red-800 font-medium">
             {{ $errors->first() }}

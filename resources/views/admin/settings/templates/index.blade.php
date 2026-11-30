@@ -16,13 +16,7 @@
         </x-slot:actions>
     </x-ui.page-header>
 
-    @if(session('success'))
-        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-2">
-            <i class="fa-solid fa-circle-check text-emerald-600"></i>
-            <span>{{ session('success') }}</span>
-        </div>
-    @endif
-
+    
     <x-ui.card>
         <div class="w-full min-w-0 overflow-x-auto">
             <table class="w-full min-w-[920px] text-left border-collapse text-sm table-fixed responsive-card-table">

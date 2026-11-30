@@ -27,13 +27,7 @@
         </x-slot:actions>
     </x-ui.page-header>
 
-    @if(session('success'))
-        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-2">
-            <i class="fa-solid fa-circle-check text-emerald-600"></i>
-            <span>{{ session('success') }}</span>
-        </div>
-    @endif
-
+    
     <!-- Alert Banner -->
     @if($totalPending > 0)
         <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-3">

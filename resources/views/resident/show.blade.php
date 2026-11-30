@@ -337,15 +337,6 @@
     </div>
   </div>
 
-  @if(session('status'))
-    <div class="track-card alert" style="border: 1px solid #86efac; background: #f0fdf4; margin-bottom: 1.25rem; display: flex; align-items: center; gap: 0.75rem;">
-      <span style="color: #16a34a; font-size: 1.3rem;" aria-hidden="true"><i class="fa-solid fa-circle-check"></i></span>
-      <div>
-        <strong style="color: #15803d; font-size: 0.95rem;">{{ session('status') }}</strong>
-      </div>
-    </div>
-  @endif
-
   @if($errors->any())
     <div class="track-card alert" style="border: 1px solid #fca5a5; background: #fef2f2; margin-bottom: 1.25rem; display: flex; align-items: flex-start; gap: 0.75rem;">
       <span style="color: var(--red); font-size: 1.3rem; margin-top: 0.1rem;" aria-hidden="true"><i class="fa-solid fa-circle-exclamation"></i></span>

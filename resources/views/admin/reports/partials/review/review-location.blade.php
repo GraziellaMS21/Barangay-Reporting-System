@@ -87,4 +87,43 @@
               </a>
             @endif
           </div>
+
+          {{-- Outside Incident Jurisdiction / Assist Assessment --}}
+          @php
+            $isIncidentOutside = ($report->lat !== null && $report->lng !== null && ($report->purok_id === null || !$report->purok));
+            $isCalarianResident = filled($report->resident_purok_id) || filled($report->resident_address) || filled($report->user?->purok_id);
+            $residentPurokName = $report->residentPurok?->name ?? ($report->user?->purok?->name ?? 'Barangay Calarian');
+          @endphp
+
+          @if($isIncidentOutside && $isCalarianResident)
+            <div class="mt-3 rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50/60 p-3.5 text-xs text-slate-800 shadow-sm">
+              <div class="flex items-start gap-2.5">
+                <div class="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-xs">
+                  <i class="fa-solid fa-compass" aria-hidden="true"></i>
+                </div>
+                <div class="flex-1">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="font-bold text-blue-950 uppercase tracking-wide text-[11px]">
+                      Jurisdiction Assessment: Calarian Resident with Outside Incident
+                    </span>
+                    <span class="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-800">
+                      <i class="fa-solid fa-house-user text-[9px]"></i> Resident of {{ $residentPurokName }}
+                    </span>
+                  </div>
+                  <p class="mt-1 text-slate-600 leading-relaxed text-[12px]">
+                    The reporter resides within Calarian ({{ $residentPurokName }}), but the incident location pin is outside Calarian's territorial jurisdiction. Under barangay operational guidelines, provide courtesy assistance or endorsement to the competent external authority rather than outright rejecting the report.
+                  </p>
+                  <div class="mt-2.5 flex flex-wrap items-center gap-2">
+                    <a href="#referral-form" class="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 font-semibold text-white shadow-xs hover:bg-blue-700 transition">
+                      <i class="fa-solid fa-paper-plane text-[11px]"></i>
+                      <span>Refer to External Agency (Step 2)</span>
+                    </a>
+                    <span class="text-[11px] text-slate-500">
+                      Recommendation: Endorse to PNP, City Hall, or the adjacent barangay with jurisdiction.
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          @endif
         </div>

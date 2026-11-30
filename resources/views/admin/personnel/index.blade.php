@@ -49,20 +49,6 @@
     </div>
 @endif
 
-@if(session('success'))
-    <div class="mb-6 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-emerald-950 flex items-center gap-2">
-        <i class="fa-solid fa-circle-check text-emerald-600"></i>
-        <span class="text-sm font-medium">{{ session('success') }}</span>
-    </div>
-@endif
-
-@if(session('error'))
-    <div class="mb-6 rounded-xl border border-rose-300 bg-rose-50 p-4 text-rose-950 flex items-center gap-2">
-        <i class="fa-solid fa-circle-exclamation text-rose-600"></i>
-        <span class="text-sm font-medium">{{ session('error') }}</span>
-    </div>
-@endif
-
 @if(session('generated_password'))
     <div class="mb-6 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-emerald-950">
         <div class="flex items-start gap-3">

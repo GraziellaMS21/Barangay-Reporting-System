@@ -103,6 +103,7 @@
             };
             $recordName = $modelLabels[$auditLog->model] ?? class_basename($auditLog->model ?? 'Record');
             $actorName = $auditLog->user?->name ?? 'System';
+            $actorRole = $auditLog->role ?? ($auditLog->user?->personnel?->position?->name ?? (is_object($auditLog->user?->role) ? $auditLog->user->role->value : $auditLog->user?->role));
           @endphp
           <tr>
             <td data-label="When">
@@ -121,11 +122,21 @@
                   @endif
                   {{ str($auditLog->action)->replace('_', ' ')->title() }}
                 </span>
+                @if($actorRole)
+                  <span class="review-badge review-badge-gray" style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.03em;">
+                    {{ $actorRole }}
+                  </span>
+                @endif
               </div>
               <div style="font-size:0.84rem;color:var(--ink,#0f172a);display:flex;align-items:center;gap:0.35rem;">
                 <i class="fa-solid fa-user-circle text-muted" style="font-size:0.85rem;" aria-hidden="true"></i>
                 <strong>{{ $actorName }}</strong>
               </div>
+              @if($auditLog->reason)
+                <div style="margin-top:0.35rem;padding:0.25rem 0.5rem;background:#fef3c7;border-left:2px solid #f59e0b;border-radius:0.2rem;font-size:0.75rem;color:#92400e;">
+                  <strong>Reason:</strong> {{ $auditLog->reason }}
+                </div>
+              @endif
               <div class="text-muted" style="font-size:0.75rem;margin-top:0.15rem;">
                 {{ $actorName }} {{ strtolower(str($auditLog->action)->replace('_', ' ')) }} {{ strtolower($recordName) }}
               </div>

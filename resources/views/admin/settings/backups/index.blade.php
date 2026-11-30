@@ -19,13 +19,7 @@
         </x-slot:actions>
     </x-ui.page-header>
 
-    @if(session('success'))
-        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-2">
-            <i class="fa-solid fa-circle-check text-emerald-600"></i>
-            <span>{{ session('success') }}</span>
-        </div>
-    @endif
-
+    
     <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed flex items-start gap-2.5">
         <i class="fa-solid fa-shield-halved text-slate-400 mt-0.5 text-sm"></i>
         <div>

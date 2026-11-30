@@ -3527,7 +3527,7 @@
 
     function requestGeolocation(btnEl) {
       if (!navigator.geolocation) {
-        alert(currentLang === 'fil' ? 'Hindi suportado ang geolocation sa iyong browser.' : 'Geolocation is not supported by your browser.');
+        showToast('error', currentLang === 'fil' ? 'Hindi suportado ang geolocation sa iyong browser.' : 'Geolocation is not supported by your browser.');
         return;
       }
       const origText = btnEl ? btnEl.innerHTML : '';
@@ -3557,7 +3557,7 @@
             btnEl.innerHTML = origText;
             btnEl.disabled = false;
           }
-          alert(currentLang === 'fil' ? 'Hindi makuha ang lokasyon. Mangyaring mag-click sa mapa o pumili ng purok.' : 'Unable to retrieve location. Please click on the map or select a purok.');
+          showToast('error', currentLang === 'fil' ? 'Hindi makuha ang lokasyon. Mangyaring mag-click sa mapa o pumili ng purok.' : 'Unable to retrieve location. Please click on the map or select a purok.');
         },
         { timeout: 8000 }
       );

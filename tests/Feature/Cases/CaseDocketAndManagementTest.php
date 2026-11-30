@@ -102,8 +102,10 @@ class CaseDocketAndManagementTest extends TestCase
         $this->assertStringContainsString('CASE-2026-0002', $response->streamedContent());
     }
 
-    public function test_staff_can_docket_new_case_with_parties_and_snapshot_residency(): void
+    public function test_post_to_cases_store_with_source_intake_id_redirects_to_complaints_module(): void
     {
+        // D-6: POST /admin/cases with source_intake_id must NOT create a case.
+        // It must redirect to the Complaints module so the proper docketing service is used.
         $this->actingAs($this->staff);
 
         $intake = ComplaintIntake::create([
@@ -122,133 +124,54 @@ class CaseDocketAndManagementTest extends TestCase
             'source_intake_id' => $intake->id,
             'case_type_id' => $this->caseType->id,
             'filed_on' => now()->toDateString(),
-            'incident_date' => now()->subDays(2)->toDateString(),
-            'incident_location' => 'Purok 1 Basketball Court',
-            'purok_id' => $this->purok->id,
-            'title' => 'Custom Dispute Title',
             'narrative' => 'This is a valid long grievance narrative describing the neighborhood conflict in full detail.',
             'parties' => [
-                [
-                    'role' => 'complainant',
-                    'full_name' => 'Juan Dela Cruz',
-                    'residency_status' => 'resident',
-                    'purok_id' => $this->purok->id,
-                    'contact_number' => '0917-111-2222',
-                ],
-                [
-                    'role' => 'respondent',
-                    'full_name' => 'Pedro Penduko',
-                    'residency_status' => 'non_resident',
-                    'home_barangay' => 'Baliwasan',
-                    'home_city' => 'Zamboanga City',
-                    'contact_number' => '0918-333-4444',
-                ],
+                ['role' => 'complainant', 'full_name' => 'Juan Dela Cruz', 'residency_status' => 'resident'],
+                ['role' => 'respondent', 'full_name' => 'Pedro Penduko', 'residency_status' => 'non_resident'],
             ],
         ]);
 
-        $response->assertRedirect();
-        $this->assertDatabaseHas('cases', [
-            'title' => 'Custom Dispute Title',
-            'case_type_id' => $this->caseType->id,
-            'status' => CaseStatus::FILED,
-        ]);
-
-        $createdCase = BarangayCase::where('title', 'Custom Dispute Title')->first();
-        $this->assertNotNull($createdCase);
-        $this->assertCount(2, $createdCase->caseParties);
-
-        // Verify residency snapshot
-        $this->assertDatabaseHas('case_parties', [
-            'case_id' => $createdCase->id,
-            'role' => 'complainant',
-            'residency_at_filing' => 'resident',
-        ]);
-        $this->assertDatabaseHas('case_parties', [
-            'case_id' => $createdCase->id,
-            'role' => 'respondent',
-            'residency_at_filing' => 'non_resident',
-        ]);
-
-        // Verify audit log
-        $this->assertDatabaseHas('audit_logs', [
-            'action' => 'case.created',
-            'model' => BarangayCase::class,
-            'model_id' => $createdCase->id,
-        ]);
+        // Must redirect to the complaint's review screen, not create a case
+        $response->assertRedirect(route('admin.complaints.show', $intake));
+        $response->assertSessionHas('warning');
+        $this->assertSame(0, BarangayCase::count());
     }
 
-    public function test_docketing_requires_at_least_one_complainant_and_one_respondent(): void
+    public function test_post_to_cases_store_with_no_valid_source_intake_id_redirects_to_complaints_index(): void
     {
+        // D-6: POST /admin/cases with no valid source_intake_id must redirect to complaints index with error.
         $this->actingAs($this->staff);
 
-        $intake = ComplaintIntake::create([
-            'complainant_name' => 'Solo Complainant',
-            'complainant_contact' => '0917-111-3333',
-            'complainant_address' => 'Purok 1',
-            'respondent_name' => 'Respondent X',
-            'respondent_address' => 'Purok 1',
-            'what_happened' => 'Valid dispute narrative.',
-            'status' => 'pending',
-            'consent_at' => now(),
-            'submitted_at' => now(),
+        $response = $this->post('/admin/cases', [
+            'source_intake_id' => 99999, // non-existent
+            'case_type_id' => $this->caseType->id,
+            'filed_on' => now()->toDateString(),
+            'narrative' => 'Some narrative.',
         ]);
 
+        $response->assertRedirect(route('admin.complaints.index'));
+        $response->assertSessionHas('error');
+        $this->assertSame(0, BarangayCase::count());
+    }
+
+    public function test_post_to_cases_store_without_source_intake_id_redirects_to_complaints_index(): void
+    {
+        // D-6: POST /admin/cases with no source_intake_id at all must also block and redirect.
+        $this->actingAs($this->staff);
+
         $response = $this->post('/admin/cases', [
-            'source_intake_id' => $intake->id,
             'case_type_id' => $this->caseType->id,
             'filed_on' => now()->toDateString(),
             'narrative' => 'This is a valid grievance narrative that has sufficient length.',
             'parties' => [
-                [
-                    'role' => 'complainant',
-                    'full_name' => 'Solo Complainant',
-                    'residency_status' => 'resident',
-                ],
+                ['role' => 'complainant', 'full_name' => 'Maria Santos', 'residency_status' => 'resident'],
+                ['role' => 'respondent', 'full_name' => 'Jose Rizal', 'residency_status' => 'resident'],
             ],
         ]);
 
-        $response->assertSessionHasErrors(['parties']);
-    }
-
-    public function test_docketing_with_action_issue_summons_redirects_to_summons_create(): void
-    {
-        $this->actingAs($this->staff);
-
-        $intake = ComplaintIntake::create([
-            'complainant_name' => 'Maria Santos',
-            'complainant_contact' => '0917-111-4444',
-            'complainant_address' => 'Purok 1',
-            'respondent_name' => 'Jose Rizal',
-            'respondent_address' => 'Purok 1',
-            'what_happened' => 'Valid dispute narrative.',
-            'status' => 'pending',
-            'consent_at' => now(),
-            'submitted_at' => now(),
-        ]);
-
-        $response = $this->post('/admin/cases', [
-            'source_intake_id' => $intake->id,
-            'action' => 'issue_summons',
-            'case_type_id' => $this->caseType->id,
-            'filed_on' => now()->toDateString(),
-            'narrative' => 'This is a valid grievance narrative that has sufficient length.',
-            'parties' => [
-                [
-                    'role' => 'complainant',
-                    'full_name' => 'Maria Santos',
-                    'residency_status' => 'resident',
-                ],
-                [
-                    'role' => 'respondent',
-                    'full_name' => 'Jose Rizal',
-                    'residency_status' => 'resident',
-                ],
-            ],
-        ]);
-
-        $createdCase = BarangayCase::latest('id')->first();
-        $this->assertNotNull($createdCase);
-        $response->assertRedirect(route('admin.cases.show', ['case' => $createdCase->id]));
+        $response->assertRedirect(route('admin.complaints.index'));
+        $response->assertSessionHas('error');
+        $this->assertSame(0, BarangayCase::count());
     }
 
     public function test_convert_report_to_case_redirects_with_source_report_id(): void

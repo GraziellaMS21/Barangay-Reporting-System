@@ -460,4 +460,89 @@ class ComplaintToCaseDocketingTest extends TestCase
         $response->assertSee('No formal complaint linked (Legacy case record)');
         $response->assertDontSee('CMP-'.$legacyCase->id);
     }
+
+    /**
+     * FC3.4 D-6 bypass: POST /admin/cases with a rejected complaint's source_intake_id must
+     * redirect to the complaints show screen and must NOT create any new BarangayCase.
+     */
+    public function test_case_store_with_rejected_complaint_redirects_and_creates_no_case(): void
+    {
+        $intake = ComplaintIntake::create([
+            'tracking_code' => 'TRK-REJECT01',
+            'source' => 'online_portal',
+            'complainant_name' => 'Rejectee Dela Cruz',
+            'complainant_contact' => '0917-000-1111',
+            'complainant_address' => 'Purok 1, Calarian',
+            'respondent_name' => 'Opposing Party',
+            'respondent_address' => 'Purok 1, Calarian',
+            'what_happened' => 'Dismissed complaint narrative.',
+            'rights_and_relief' => 'No relief applicable.',
+            'consent_at' => now(),
+            'status' => 'rejected', // Already rejected — must not be docketed via any route
+            'submitted_at' => now(),
+        ]);
+
+        $response = $this->actingAs($this->staff)->post(route('admin.cases.store'), [
+            'source_intake_id' => $intake->id,
+            'case_type_id' => $this->caseType->id,
+            'filed_on' => now()->toDateString(),
+            'narrative' => 'Attempting to bypass D-6 with a rejected intake.',
+        ]);
+
+        // D-6: redirect to complaints show, no case created
+        $response->assertRedirect(route('admin.complaints.show', $intake));
+        $response->assertSessionHas('warning');
+        $this->assertSame(0, BarangayCase::count());
+
+        // Intake must remain rejected — not changed by this POST
+        $this->assertSame('rejected', $intake->fresh()->status);
+    }
+
+    /**
+     * FC3.4 D-6 bypass: POST /admin/cases with an already-docketed complaint's source_intake_id
+     * must redirect and must NOT create any additional BarangayCase (idempotency guard).
+     */
+    public function test_case_store_with_docketed_complaint_redirects_and_creates_no_additional_case(): void
+    {
+        // Pre-existing case (simulating a case already docketed via the proper service)
+        $existingCase = BarangayCase::create([
+            'case_number' => 'CASE-2026-D6TEST',
+            'fiscal_year_id' => $this->fy->id,
+            'case_type_id' => $this->caseType->id,
+            'title' => 'Pre-existing docketed case',
+            'narrative' => 'Properly created via CaseDocketingService.',
+            'filed_on' => now()->toDateString(),
+            'encoded_by' => $this->staff->id,
+            'status' => 'filed',
+        ]);
+
+        $intake = ComplaintIntake::create([
+            'tracking_code' => 'TRK-DOCKED01',
+            'source' => 'online_portal',
+            'complainant_name' => 'Already Docketed Party',
+            'complainant_contact' => '0917-999-8888',
+            'complainant_address' => 'Purok 1, Calarian',
+            'respondent_name' => 'Respondent B',
+            'respondent_address' => 'Purok 1, Calarian',
+            'what_happened' => 'Complaint already processed.',
+            'rights_and_relief' => 'Already resolved.',
+            'consent_at' => now(),
+            'status' => 'docketed',
+            'case_id' => $existingCase->id,  // Already linked to a case
+            'submitted_at' => now(),
+        ]);
+
+        $response = $this->actingAs($this->staff)->post(route('admin.cases.store'), [
+            'source_intake_id' => $intake->id,
+            'case_type_id' => $this->caseType->id,
+            'filed_on' => now()->toDateString(),
+            'narrative' => 'Attempting to bypass D-6 with an already-docketed intake.',
+        ]);
+
+        // D-6: redirect to complaints show, no additional case created
+        $response->assertRedirect(route('admin.complaints.show', $intake));
+        $response->assertSessionHas('warning');
+        $this->assertSame(1, BarangayCase::count()); // Only the original case; no new one
+        $this->assertSame($existingCase->id, $intake->fresh()->case_id); // Linkage unchanged
+    }
 }

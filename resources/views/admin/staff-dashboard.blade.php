@@ -107,55 +107,58 @@
         </div>
     @endif
 
-    <!-- Metric KPI Cards -->
+    <!-- Metric KPI Cards (Clean Top KPI Row - Responsive 4-Column Grid) -->
     @if($counts)
-        <div class="space-y-2">
-            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">
-                <i class="fa-solid fa-chart-simple mr-1.5 text-blue-600"></i> Station Metrics & Status Counters
-            </h2>
-            <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="space-y-3">
+            <div class="flex items-center justify-between">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <i class="fa-solid fa-chart-simple text-blue-600"></i> Station Metrics &amp; Operational Counters
+                </h2>
+                <span class="text-xs text-slate-400">Station Overview</span>
+            </div>
+            <dl class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
                 @foreach($counts as $label => $count)
                     @php
                         $kpiMeta = match(true) {
                             str_contains($label, 'New') || str_contains($label, 'Awaiting') => [
-                                'bg' => 'bg-blue-50', 'text' => 'text-blue-700', 'border' => 'border-blue-100', 'icon' => 'fa-inbox', 'chip' => 'Action required'
+                                'bg' => 'bg-blue-50', 'text' => 'text-blue-700', 'border' => 'border-slate-200', 'icon' => 'fa-inbox', 'chip' => 'Action required'
                             ],
                             str_contains($label, 'clarification') || str_contains($label, 'attention') || str_contains($label, 'follow-up') => [
-                                'bg' => 'bg-amber-50', 'text' => 'text-amber-700', 'border' => 'border-amber-100', 'icon' => 'fa-triangle-exclamation', 'chip' => 'Needs info'
+                                'bg' => 'bg-amber-50', 'text' => 'text-amber-700', 'border' => 'border-amber-200/80 bg-gradient-to-br from-white to-amber-50/30', 'icon' => 'fa-triangle-exclamation', 'chip' => 'Needs attention'
                             ],
                             str_contains($label, 'Hearings') || str_contains($label, 'Summons') => [
-                                'bg' => 'bg-indigo-50', 'text' => 'text-indigo-700', 'border' => 'border-indigo-100', 'icon' => 'fa-calendar-check', 'chip' => 'Scheduled'
+                                'bg' => 'bg-indigo-50', 'text' => 'text-indigo-700', 'border' => 'border-slate-200', 'icon' => 'fa-calendar-check', 'chip' => 'Scheduled'
                             ],
                             str_contains($label, 'Active') || str_contains($label, 'Open') => [
-                                'bg' => 'bg-emerald-50', 'text' => 'text-emerald-700', 'border' => 'border-emerald-100', 'icon' => 'fa-circle-dot', 'chip' => 'Ongoing'
+                                'bg' => 'bg-emerald-50', 'text' => 'text-emerald-700', 'border' => 'border-slate-200', 'icon' => 'fa-circle-dot', 'chip' => 'Ongoing'
                             ],
                             str_contains($label, 'Confidential') => [
-                                'bg' => 'bg-rose-50', 'text' => 'text-rose-700', 'border' => 'border-rose-100', 'icon' => 'fa-user-shield', 'chip' => 'Protected'
+                                'bg' => 'bg-rose-50', 'text' => 'text-rose-700', 'border' => 'border-rose-200/80 bg-gradient-to-br from-white to-rose-50/30', 'icon' => 'fa-user-shield', 'chip' => 'Protected'
                             ],
                             str_contains($label, 'Location') => [
-                                'bg' => 'bg-purple-50', 'text' => 'text-purple-700', 'border' => 'border-purple-100', 'icon' => 'fa-location-dot', 'chip' => 'Verification'
+                                'bg' => 'bg-purple-50', 'text' => 'text-purple-700', 'border' => 'border-slate-200', 'icon' => 'fa-location-dot', 'chip' => 'Verification'
                             ],
                             default => [
-                                'bg' => 'bg-slate-50', 'text' => 'text-slate-700', 'border' => 'border-slate-100', 'icon' => 'fa-folder-open', 'chip' => 'Total recorded'
+                                'bg' => 'bg-slate-50', 'text' => 'text-slate-700', 'border' => 'border-slate-200', 'icon' => 'fa-folder-open', 'chip' => 'Total recorded'
                             ],
                         };
                     @endphp
-                    <div class="relative overflow-hidden rounded-xl border border-slate-200 bg-white p-5 shadow-2xs transition-all hover:border-slate-300 hover:shadow-xs">
+                    <div class="card relative overflow-hidden rounded-2xl border {{ $kpiMeta['border'] }} bg-white p-5 shadow-sm transition-all duration-200 hover:shadow-md flex flex-col justify-between min-h-[110px]">
                         <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0 flex-1">
-                                <dt class="text-xs font-medium text-slate-500 uppercase tracking-wider truncate" title="{{ $label }}">{{ $label }}</dt>
-                                <dd class="m-0 mt-1.5 text-2xl font-bold tracking-tight text-slate-900">{{ number_format($count) }}</dd>
+                                <dt class="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate" title="{{ $label }}">{{ $label }}</dt>
+                                <dd class="m-0 mt-1 text-3xl font-extrabold tracking-tight text-slate-900">{{ number_format($count) }}</dd>
                             </div>
-                            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl {{ $kpiMeta['bg'] }} {{ $kpiMeta['text'] }} border {{ $kpiMeta['border'] }}">
+                            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl {{ $kpiMeta['bg'] }} {{ $kpiMeta['text'] }}">
                                 <i class="fa-solid {{ $kpiMeta['icon'] }} text-base"></i>
                             </div>
                         </div>
-                        <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
-                            <span class="inline-flex items-center gap-1 font-medium text-slate-600">
+                        <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 text-xs text-slate-500">
+                            <span class="inline-flex items-center gap-1.5 font-medium text-slate-600">
                                 <span class="h-1.5 w-1.5 rounded-full {{ str_replace('text-', 'bg-', $kpiMeta['text']) }}"></span>
                                 {{ $kpiMeta['chip'] }}
                             </span>
-                            <span class="font-mono text-slate-400">Station Metric</span>
+                            <span class="text-slate-400">Desk Metric</span>
                         </div>
                     </div>
                 @endforeach

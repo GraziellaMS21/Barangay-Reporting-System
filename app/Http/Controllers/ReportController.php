@@ -12,6 +12,7 @@ use App\Models\StatusLog;
 use App\Services\BoundaryService;
 use App\Services\FiscalYearService;
 use App\Services\GeminiService;
+use App\Services\LocationSuggestionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -146,6 +147,23 @@ class ReportController extends Controller
     }
 
     /**
+     * Stateless location suggestions (landmarks and streets) via OpenStreetMap Nominatim reverse geocode.
+     */
+    public function suggestLocation(Request $request, LocationSuggestionService $suggestionService): JsonResponse
+    {
+        $data = $request->validate([
+            'lat' => ['required', 'numeric', 'between:-90,90'],
+            'lng' => ['required', 'numeric', 'between:-180,180'],
+        ]);
+
+        $suggestions = $suggestionService->suggest((float) $data['lat'], (float) $data['lng']);
+
+        return response()->json([
+            'suggestions' => $suggestions,
+        ]);
+    }
+
+    /**
      * Stateless read-only endpoint returning visible Purok boundaries and provisional Barangay boundary.
      */
     public function purokBoundaries(BoundaryService $boundaryService): JsonResponse
@@ -268,6 +286,35 @@ class ReportController extends Controller
             ->all();
 
         $data['answers'] = $answers === [] ? null : $answers;
+
+        // Requirement 4: Server-side purok derivation.
+        // Do not trust the purok sent by the browser. If coordinates (lat/lng) are provided,
+        // re-derive purok from lat/lng with the point-in-polygon check on submit.
+        // Store the result, or null if outside.
+        if (isset($data['lat'], $data['lng']) && is_numeric($data['lat']) && is_numeric($data['lng'])) {
+            $barangayBoundary = null;
+            $path = config('reports.gis.barangay_boundary_path');
+            if (is_string($path) && trim($path) !== '' && is_file($path) && is_readable($path)) {
+                $decoded = json_decode((string) file_get_contents($path), true);
+                if (is_array($decoded)) {
+                    $barangayBoundary = ($decoded['type'] ?? null) === 'FeatureCollection'
+                        ? ($decoded['features'][0]['geometry'] ?? null)
+                        : (($decoded['type'] ?? null) === 'Feature' ? ($decoded['geometry'] ?? null) : $decoded);
+                }
+            }
+
+            $detected = app(BoundaryService::class)->detectLocation(
+                (float) $data['lat'],
+                (float) $data['lng'],
+                $barangayBoundary
+            );
+
+            if (($detected['status'] ?? null) === 'exact' && ! empty($detected['purok']['id'])) {
+                $data['purok_id'] = (int) $detected['purok']['id'];
+            } else {
+                $data['purok_id'] = null;
+            }
+        }
 
         if (! $request->filled('lat') && ! $request->filled('purok_id') && ! $request->filled('landmark')) {
             return back()->withInput()

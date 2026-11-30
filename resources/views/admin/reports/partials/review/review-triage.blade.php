@@ -281,7 +281,14 @@
               </div>
             </div>
             <div class="text-[11px] text-slate-600">
-              Resident-selected Purok: @if($residentPurok)<strong class="text-slate-800" data-resident-display>{{ $residentPurok->name }}</strong>@else<span class="italic text-slate-400">Not provided</span>@endif
+              Resident Purok:
+              @if($report->lat !== null && $report->lng !== null)
+                <strong class="text-slate-800" data-resident-display>{{ $residentPurok?->name ?? 'Outside provisional boundary' }}</strong> <span class="text-slate-400 font-normal">(from pin)</span>
+              @elseif($residentPurok)
+                <strong class="text-slate-800" data-resident-display>{{ $residentPurok->name }}</strong>
+              @else
+                <span class="italic text-slate-400">Not provided</span>
+              @endif
               <span data-ai-value-display class="sr-only"></span>
             </div>
             <select id="final-purok" name="purok_id" data-final-control @disabled($emergencyActionOnly)

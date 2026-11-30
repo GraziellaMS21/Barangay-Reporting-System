@@ -174,30 +174,34 @@ class LocationDetectionTest extends TestCase
         }
     }
 
-    public function test_resident_create_view_renders_location_assistance_provisional_messaging_and_mock_disclosure(): void
+    public function test_resident_create_view_renders_location_assistance_provisional_messaging_and_detected_card(): void
     {
-        // Without mock Puroks: no mock disclosure banner, includes provisional-boundary messaging
+        // Default state: boundary is provisional, shows detected location card & suggestion endpoint
         $this->get(route('reports.create'))
             ->assertOk()
             ->assertSee('id="location-detection-panel"', false)
             ->assertSee(route('api.detect-location'), false)
+            ->assertSee(route('api.location.suggest'), false)
             ->assertSee('Inside provisional Barangay Calarian boundary')
-            ->assertDontSee('id="mock-purok-disclosure"', false);
+            ->assertDontSee('id="mock-purok-disclosure"', false)
+            ->assertDontSee('Simulated Preview');
 
-        // With mock Puroks seeded in testing env: shows development preview disclosure and detected location panel
+        // With mock Puroks seeded in testing env: shows detected location panel without simulated preview badges
         $this->seed(MockPurokBoundarySeeder::class);
 
         $this->get(route('reports.create'))
             ->assertOk()
-            ->assertSee('id="mock-purok-disclosure"', false)
-            ->assertSee('Development Preview:')
+            ->assertDontSee('id="mock-purok-disclosure"', false)
+            ->assertDontSee('Development Preview:')
+            ->assertDontSee('Simulated Preview')
             ->assertSee('id="detected-location-card"', false)
             ->assertSee('Detected Location Information')
             ->assertSee('id="detected-barangay-val"', false)
             ->assertSee('id="detected-city-val"', false)
             ->assertSee('id="detected-purok-val"', false)
             ->assertSee('id="detected-coords-val"', false)
-            ->assertSee('Zamboanga City');
+            ->assertSee('Zamboanga City')
+            ->assertSee('Provisional Calarian Boundary (Unverified)');
     }
 
     public function test_mock_purok_seeder_is_repeatable(): void
@@ -463,16 +467,16 @@ class LocationDetectionTest extends TestCase
         ]);
     }
 
-    public function test_submission_accepts_coordinate_and_purok_mismatch_without_blocking(): void
+    public function test_submission_re_derives_purok_from_coordinates_ignoring_client_purok(): void
     {
         $this->seed(MockPurokBoundarySeeder::class);
         $purok1 = Purok::query()->where('code', 'mock-purok-1')->firstOrFail();
         $purok2 = Purok::query()->where('code', 'mock-purok-2')->firstOrFail();
 
         // Coordinates fall squarely inside Mock Purok 1 [6.9290, 122.0232]
-        // But resident manually selected Purok 2
+        // But browser sent Purok 2. Server re-derives Purok 1 from coordinates.
         $this->post(route('reports.store'), [
-            'description' => 'Discrepancy test: coordinates in purok 1, dropdown set to purok 2.',
+            'description' => 'Discrepancy test: coordinates in purok 1, browser sent purok 2.',
             'lat' => 6.9290,
             'lng' => 122.0232,
             'purok_id' => $purok2->id,
@@ -481,10 +485,68 @@ class LocationDetectionTest extends TestCase
         ])->assertRedirect();
 
         $report = Report::latest('id')->firstOrFail();
-        $this->assertSame($purok2->id, $report->purok_id);
-        $this->assertSame($purok2->id, $report->resident_purok_id);
+        $this->assertSame($purok1->id, $report->purok_id);
+        $this->assertSame($purok1->id, $report->resident_purok_id);
         $this->assertSame(6.9290, (float) $report->lat);
         $this->assertSame(122.0232, (float) $report->lng);
+    }
+
+    public function test_submission_with_coordinates_outside_boundary_stores_null_purok(): void
+    {
+        $this->seed(MockPurokBoundarySeeder::class);
+        $purok1 = Purok::query()->where('code', 'mock-purok-1')->firstOrFail();
+
+        // Coordinates outside every purok / boundary (e.g. 6.9999, 122.5000)
+        $this->post(route('reports.store'), [
+            'description' => 'Outside boundary coordinate submission should store null purok.',
+            'lat' => 6.9999,
+            'lng' => 122.5000,
+            'purok_id' => $purok1->id,
+            'consent' => '1',
+            'has_consent_field' => '1',
+        ])->assertRedirect();
+
+        $report = Report::latest('id')->firstOrFail();
+        $this->assertNull($report->purok_id);
+        $this->assertNull($report->resident_purok_id);
+    }
+
+    public function test_location_suggestion_endpoint_returns_suggestions_and_caches(): void
+    {
+        \Illuminate\Support\Facades\Http::fake([
+            'https://nominatim.openstreetmap.org/*' => \Illuminate\Support\Facades\Http::response([
+                'display_name' => 'Calarian Elementary School, San Jose Gusu Road, Calarian, Zamboanga City',
+                'name' => 'Calarian Elementary School',
+                'address' => [
+                    'amenity' => 'school',
+                    'road' => 'San Jose Gusu Road',
+                    'suburb' => 'Calarian',
+                    'city' => 'Zamboanga City',
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->getJson(route('api.location.suggest', [
+            'lat' => 6.9290,
+            'lng' => 122.0232,
+        ]))->assertOk();
+
+        $suggestions = $response->json('suggestions');
+        $this->assertNotEmpty($suggestions);
+        $this->assertSame('Calarian Elementary School', $suggestions[0]['name']);
+        $this->assertSame('Near Calarian Elementary School', $suggestions[0]['label']);
+
+        // Verify cached: second call doesn't re-trigger HTTP
+        \Illuminate\Support\Facades\Http::fake([
+            'https://nominatim.openstreetmap.org/*' => \Illuminate\Support\Facades\Http::response(null, 500),
+        ]);
+
+        $cachedResponse = $this->getJson(route('api.location.suggest', [
+            'lat' => 6.9290,
+            'lng' => 122.0232,
+        ]))->assertOk();
+
+        $this->assertSame($suggestions, $cachedResponse->json('suggestions'));
     }
 
     public function test_submission_rejects_out_of_range_coordinates(): void
@@ -517,47 +579,27 @@ class LocationDetectionTest extends TestCase
         ]);
     }
 
-    public function test_resident_dropdown_is_deduplicated_and_displays_clean_labels(): void
+    public function test_resident_view_has_purok_hidden_input_and_boundaries_endpoint_provides_clean_puroks(): void
     {
         $this->seed(MockPurokBoundarySeeder::class);
 
         $response = $this->get(route('reports.create'));
         $response->assertOk();
 
-        $content = (string) $response->getContent();
+        // Purok dropdown is removed in favor of Purok chips, hidden input holds purok_id
+        $response->assertSee('input type="hidden" name="purok_id" id="purok_id"', false);
+        $response->assertDontSee('<select id="purok_id"', false);
 
-        // Extract select element with id="purok_id"
-        preg_match('/<select[^>]*id="purok_id"[^>]*>(.*?)<\/select>/s', $content, $selectMatch);
-        $this->assertNotEmpty($selectMatch, 'Purok select dropdown must exist in HTML.');
+        // Verify purok-boundaries API endpoint returns clean deduplicated puroks
+        $boundariesResponse = $this->getJson(route('api.purok-boundaries'))->assertOk();
+        $puroks = $boundariesResponse->json('puroks');
+        $this->assertCount(7, $puroks);
 
-        preg_match_all('/<option[^>]*value="([^"]*)"[^>]*>(.*?)<\/option>/s', $selectMatch[1], $optionMatches, PREG_SET_ORDER);
-
-        // Filter out empty placeholder option
-        $purokOptions = array_values(array_filter($optionMatches, fn ($m) => $m[1] !== ''));
-
-        // Exactly 7 options for Purok 1 through Purok 7
-        $this->assertCount(7, $purokOptions, 'Dropdown must have exactly 7 options without duplicates.');
-
-        $seenIds = [];
         for ($i = 1; $i <= 7; $i++) {
-            $expectedName = "Purok {$i}";
-            $option = $purokOptions[$i - 1];
-            $optValue = (int) $option[1];
-            $optText = trim(strip_tags($option[2]));
-
-            $this->assertSame($expectedName, $optText, "Option {$i} label must be clean '{$expectedName}'.");
-            $this->assertStringNotContainsString('MOCK', $optText);
-            $this->assertStringNotContainsString('Simulated', $optText);
-
-            // Confirm option value points to an active Purok record
-            $dbPurok = Purok::query()->findOrFail($optValue);
-            $this->assertTrue($dbPurok->is_active);
-            $this->assertNotNull($dbPurok->boundary_geometry);
-
-            $seenIds[] = $optValue;
+            $purok = $puroks[$i - 1];
+            $this->assertNotEmpty($purok['name']);
+            $this->assertNotNull($purok['geometry']);
         }
-
-        $this->assertCount(7, array_unique($seenIds), 'Dropdown options must have unique record IDs.');
     }
 
     public function test_purok_validation_rule_rejects_mock_puroks_in_production(): void

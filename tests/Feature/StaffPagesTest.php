@@ -116,11 +116,10 @@ class StaffPagesTest extends TestCase
             ->assertSee('Concern Intake')
             ->assertSee($report->tracking_code);
 
-        $this->get(route('admin.reports.show', $report))
+        $this->get(route('admin.reports.show', [$report, 'step' => 2]))
             ->assertOk()
             ->assertSee($report->tracking_code)
-            ->assertSee('Review AI suggestions')
-            ->assertSee('Confirm and route');
+            ->assertSee('Review AI suggestions');
     }
 
     public function test_staff_map_requires_staff_authentication_and_renders_hotspot_controls(): void

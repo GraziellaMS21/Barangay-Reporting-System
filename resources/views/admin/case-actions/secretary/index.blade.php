@@ -12,55 +12,57 @@
         </div>
     </div>
 
-    <!-- 7 Operational Metrics Cards -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+    <!-- Operational Metrics Cards (4-Card Harmonized Grid) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
         <!-- Today's Hearings -->
-        <div class="rounded-xl border border-blue-200 bg-white p-4 shadow-sm">
-            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Today's Hearings</span>
-            <p class="mt-2 text-2xl font-black text-blue-700">{{ $todayHearings->count() }}</p>
-            <p class="mt-1 text-[11px] text-slate-500">Scheduled for today</p>
+        <div class="card rounded-2xl bg-white p-5 shadow-sm border border-slate-200 flex items-center justify-between group min-h-[110px]">
+            <div class="flex flex-col justify-center min-w-0 pr-3">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Today's Hearings</span>
+                <p class="mt-1 text-3xl font-extrabold text-blue-700">{{ $todayHearings->count() }}</p>
+                <p class="mt-1 text-xs text-slate-500 truncate">{{ $upcomingHearings->count() }} scheduled in next 7 days</p>
+            </div>
+            <div class="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 bg-blue-50 text-blue-600">
+                <i class="fa-solid fa-calendar-day text-lg"></i>
+            </div>
         </div>
 
-        <!-- Next 7 Days Hearings -->
-        <div class="rounded-xl border border-indigo-200 bg-white p-4 shadow-sm">
-            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Next 7 Days</span>
-            <p class="mt-2 text-2xl font-black text-indigo-700">{{ $upcomingHearings->count() }}</p>
-            <p class="mt-1 text-[11px] text-slate-500">Upcoming hearings</p>
+        <!-- Overdue & Near Deadline Cases -->
+        <div class="card rounded-2xl bg-white p-5 shadow-sm border border-red-200/80 bg-gradient-to-br from-white to-red-50/30 flex items-center justify-between group min-h-[110px]">
+            <div class="flex flex-col justify-center min-w-0 pr-3">
+                <span class="text-xs font-semibold uppercase tracking-wider text-red-600 flex items-center gap-1.5">
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-red-500"></span>
+                    Overdue Cases
+                </span>
+                <p class="mt-1 text-3xl font-extrabold text-red-600">{{ $casesOverdue->count() }}</p>
+                <p class="mt-1 text-xs text-red-700/80 font-medium truncate">{{ $casesNearDeadline->count() }} near 15-day deadline</p>
+            </div>
+            <div class="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 bg-red-100/80 text-red-600">
+                <i class="fa-solid fa-hourglass-half text-lg"></i>
+            </div>
         </div>
 
         <!-- Summons Awaiting Service -->
-        <div class="rounded-xl border border-amber-200 bg-white p-4 shadow-sm">
-            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Awaiting Service</span>
-            <p class="mt-2 text-2xl font-black text-amber-700">{{ $pendingSummons->count() }}</p>
-            <p class="mt-1 text-[11px] text-slate-500">Pending summons notices</p>
+        <div class="card rounded-2xl bg-white p-5 shadow-sm border border-slate-200 flex items-center justify-between group min-h-[110px]">
+            <div class="flex flex-col justify-center min-w-0 pr-3">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Awaiting Service</span>
+                <p class="mt-1 text-3xl font-extrabold text-amber-600">{{ $pendingSummons->count() }}</p>
+                <p class="mt-1 text-xs text-slate-500 truncate">Pending summons notices</p>
+            </div>
+            <div class="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 bg-amber-50 text-amber-600">
+                <i class="fa-solid fa-truck-fast text-lg"></i>
+            </div>
         </div>
 
-        <!-- Cases Near Deadline -->
-        <div class="rounded-xl border border-yellow-200 bg-white p-4 shadow-sm">
-            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Near Deadline</span>
-            <p class="mt-2 text-2xl font-black text-yellow-600">{{ $casesNearDeadline->count() }}</p>
-            <p class="mt-1 text-[11px] text-slate-500">Day 12–14 of 15</p>
-        </div>
-
-        <!-- Overdue Cases -->
-        <div class="rounded-xl border border-red-200 bg-white p-4 shadow-sm">
-            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Overdue Cases</span>
-            <p class="mt-2 text-2xl font-black text-red-600">{{ $casesOverdue->count() }}</p>
-            <p class="mt-1 text-[11px] text-slate-500">Exceeded 15 working days</p>
-        </div>
-
-        <!-- Ready for Next Step -->
-        <div class="rounded-xl border border-slate-300 bg-white p-4 shadow-sm">
-            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Ready for Next Step</span>
-            <p class="mt-2 text-2xl font-black text-slate-700">{{ $casesReadyForNextStep->count() }}</p>
-            <p class="mt-1 text-[11px] text-slate-500">Mediation finished / unsettled</p>
-        </div>
-
-        <!-- Referrals Awaiting Follow-up -->
-        <div class="rounded-xl border border-emerald-200 bg-white p-4 shadow-sm">
-            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Referral Follow-ups</span>
-            <p class="mt-2 text-2xl font-black text-emerald-700">{{ $referralsDue->count() }}</p>
-            <p class="mt-1 text-[11px] text-slate-500">Awaiting agency follow-up</p>
+        <!-- Mediation / Conciliation Ready for Action -->
+        <div class="card rounded-2xl bg-white p-5 shadow-sm border border-slate-200 flex items-center justify-between group min-h-[110px]">
+            <div class="flex flex-col justify-center min-w-0 pr-3">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Next Action Docket</span>
+                <p class="mt-1 text-3xl font-extrabold text-slate-900">{{ $casesReadyForNextStep->count() + $referralsDue->count() }}</p>
+                <p class="mt-1 text-xs text-slate-500 truncate">{{ $casesReadyForNextStep->count() }} ready for CFA &middot; {{ $referralsDue->count() }} referrals due</p>
+            </div>
+            <div class="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 bg-slate-100 text-slate-700">
+                <i class="fa-solid fa-scale-balanced text-lg"></i>
+            </div>
         </div>
     </div>
 

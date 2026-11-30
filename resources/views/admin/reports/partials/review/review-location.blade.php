@@ -56,7 +56,9 @@
           <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
             <div>
               <strong>Purok:</strong>
-              @if($residentPurok)
+              @if($report->lat !== null && $report->lng !== null)
+                <span>{{ $residentPurok?->name ?? 'Outside provisional boundary' }} <span class="text-slate-400 font-normal">(from pin)</span></span>
+              @elseif($residentPurok)
                 <span>{{ $residentPurok->name }}</span>
               @else
                 <span class="italic text-slate-400">Not provided</span>

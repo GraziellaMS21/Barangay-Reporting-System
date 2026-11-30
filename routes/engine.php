@@ -64,6 +64,10 @@ Route::post('/api/detect-location', [ReportController::class, 'detectLocation'])
     ->middleware('throttle:30,1')
     ->name('api.detect-location');
 
+Route::get('/api/location/suggest', [ReportController::class, 'suggestLocation'])
+    ->middleware('throttle:30,1')
+    ->name('api.location.suggest');
+
 Route::get('/api/purok-boundaries', [ReportController::class, 'purokBoundaries'])
     ->middleware('throttle:60,1')
     ->name('api.purok-boundaries');

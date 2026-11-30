@@ -997,6 +997,28 @@
       box-shadow: 0 0 0 1px #3b82f6;
     }
 
+    .landmark-suggestion-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      padding: 0.2rem 0.6rem;
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: #334155;
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s ease;
+    }
+
+    .landmark-suggestion-chip:hover {
+      background: #e2e8f0;
+      border-color: #94a3b8;
+      color: #0f172a;
+    }
+
     .map-boundary-legend .legend-hint {
       margin: 0.35rem 0 0;
       font-size: 0.71rem;
@@ -1442,6 +1464,7 @@
       <input type="hidden" name="category_id" id="category_id_input" value="{{ $selectedCategory }}">
       <input type="hidden" name="lat" id="lat" value="{{ old('lat') }}">
       <input type="hidden" name="lng" id="lng" value="{{ old('lng') }}">
+      <input type="hidden" name="purok_id" id="purok_id" value="{{ old('purok_id', $concernDraft['purok_id'] ?? '') }}">
       <input type="hidden" name="is_ongoing" id="is_ongoing" value="{{ old('is_ongoing') !== null ? old('is_ongoing') : '' }}">
       <input type="hidden" name="is_recurring" id="is_recurring" value="{{ old('is_recurring') !== null ? old('is_recurring') : '' }}">
       <div id="voice-provenance-container"></div>
@@ -1786,16 +1809,40 @@
                 <div id="map" class="map-frame" data-custom-map="true" style="height:320px;min-height:280px;" aria-label="Choose the report location on the map"></div>
               </div>
 
-              <!-- Map Boundaries & Puroks Legend -->
-              <div id="map-boundary-legend" class="map-boundary-legend" role="region" aria-label="Map Boundary Legend">
+              <div id="nearby-line" style="display:none;margin-top:0.55rem;padding:0.45rem 0.75rem;background:#fffbeb;border:1px solid #fde68a;border-radius:999px;font-size:0.8rem;"></div>
+              <div id="nearby-list" style="display:none;margin-top:0.35rem;font-size:0.82rem;"></div>
+            </div>
+
+            <!-- Right Column: Inputs + Landmarks + Map Boundaries & Puroks -->
+            <div id="step2-location-inputs" style="display:flex;flex-direction:column;gap:0.9rem;">
+              <div class="field" style="margin:0;">
+                <label for="landmark" style="display:block;font-size:0.85rem;font-weight:700;color:var(--wiz-ink);margin-bottom:0.35rem;">
+                  <i class="fa-solid fa-signs-post" style="color:var(--wiz-blue);margin-right:0.3rem;"></i>
+                  <span data-i18n="lbl_landmark">Landmark or Street</span>
+                </label>
+                <input type="text" id="landmark" name="landmark" class="wizard-input" maxlength="255" value="{{ old('landmark', $concernDraft['landmark'] ?? '') }}"
+                  placeholder="e.g. Near the chapel, beside school">
+
+                <!-- Landmark Suggestions Container -->
+                <div id="landmark-suggestions-container" style="display:none;margin-top:0.5rem;">
+                  <div style="display:flex;align-items:center;gap:0.4rem;font-size:0.75rem;color:var(--wiz-muted);font-weight:600;margin-bottom:0.3rem;">
+                    <i class="fa-solid fa-wand-magic-sparkles" style="color:var(--wiz-blue);font-size:0.7rem;"></i>
+                    <span data-i18n="loc_suggested_label">Suggested from your pin:</span>
+                  </div>
+                  <div id="landmark-suggestions-loading" style="display:none;align-items:center;gap:0.4rem;font-size:0.75rem;color:var(--wiz-muted);padding:0.25rem 0;">
+                    <i class="fa-solid fa-spinner fa-spin" style="font-size:0.72rem;"></i>
+                    <span data-i18n="loc_suggested_loading">Finding nearby landmarks...</span>
+                  </div>
+                  <div id="landmark-suggestions-list" style="display:flex;flex-wrap:wrap;gap:0.35rem;"></div>
+                </div>
+              </div>
+
+              <!-- Map Boundaries & Puroks Card (Relocated under Landmark) -->
+              <div id="map-boundary-legend" class="map-boundary-legend" role="region" aria-label="Map Boundary Legend" style="margin-top:0;">
                 <div class="legend-header">
                   <span class="legend-title">
                     <i class="fa-solid fa-layer-group" style="color:var(--wiz-blue);margin-right:0.35rem;" aria-hidden="true"></i>
                     <span data-i18n="legend_title">Map Boundaries &amp; Puroks</span>
-                  </span>
-                  <span class="legend-simulated-pill">
-                    <i class="fa-solid fa-flask" style="font-size:0.68rem;margin-right:0.25rem;" aria-hidden="true"></i>
-                    <span data-i18n="legend_preview_badge">Simulated Preview</span>
                   </span>
                 </div>
                 <div class="legend-items-list">
@@ -1807,35 +1854,7 @@
                     <!-- Populated dynamically from API data -->
                   </div>
                 </div>
-                <p class="legend-hint" data-i18n="legend_hint">Click anywhere on the map or inside any Purok to place your pin.</p>
-              </div>
-
-              <div id="nearby-line" style="display:none;margin-top:0.55rem;padding:0.45rem 0.75rem;background:#fffbeb;border:1px solid #fde68a;border-radius:999px;font-size:0.8rem;"></div>
-              <div id="nearby-list" style="display:none;margin-top:0.35rem;font-size:0.82rem;"></div>
-            </div>
-
-            <!-- Right Column: Inputs + GPS CTA -->
-            <div id="step2-location-inputs" style="display:flex;flex-direction:column;gap:0.9rem;">
-              <div class="field" style="margin:0;">
-                <label for="purok_id" style="display:block;font-size:0.85rem;font-weight:700;color:var(--wiz-ink);margin-bottom:0.35rem;">
-                  <i class="fa-solid fa-building-user" style="color:var(--wiz-blue);margin-right:0.3rem;"></i>
-                  <span data-i18n="lbl_purok">Purok</span>
-                </label>
-                <select id="purok_id" name="purok_id" class="wizard-select">
-                  <option value="" data-i18n="opt_select_purok">Select purok</option>
-                  @foreach($puroks as $purok)
-                    <option value="{{ $purok->id }}" @selected(old('purok_id', $concernDraft['purok_id'] ?? null) == $purok->id)>{{ $purok->display_name }}</option>
-                  @endforeach
-                </select>
-              </div>
-
-              <div class="field" style="margin:0;">
-                <label for="landmark" style="display:block;font-size:0.85rem;font-weight:700;color:var(--wiz-ink);margin-bottom:0.35rem;">
-                  <i class="fa-solid fa-signs-post" style="color:var(--wiz-blue);margin-right:0.3rem;"></i>
-                  <span data-i18n="lbl_landmark">Landmark or Street</span>
-                </label>
-                <input type="text" id="landmark" name="landmark" class="wizard-input" maxlength="255" value="{{ old('landmark', $concernDraft['landmark'] ?? '') }}"
-                  placeholder="e.g. Near the chapel, beside school">
+                <p class="legend-hint" data-i18n="legend_hint">Click a Purok to highlight it and drop a pin, or click anywhere on the map.</p>
               </div>
 
               <div>
@@ -1856,19 +1875,8 @@
             </div>
           </div>
 
-          @php
-            $hasMockPuroks = app()->environment('local', 'testing')
-                && $puroks->contains(fn ($p): bool => str_starts_with((string) $p->code, 'mock-'));
-          @endphp
-
           <!-- Step 2: Geographic Boundary & Purok Detection Assistance -->
           <div id="location-detection-panel" style="margin-top:0.9rem;display:flex;flex-direction:column;gap:0.6rem;">
-            @if($hasMockPuroks)
-              <div id="mock-purok-disclosure" style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:0.55rem 0.85rem;font-size:0.78rem;color:#92400e;display:flex;align-items:center;gap:0.45rem;" role="note">
-                <i class="fa-solid fa-flask" aria-hidden="true"></i>
-                <span data-i18n="loc_mock_notice">Development Preview: Purok boundaries are simulated for this prototype and have not yet been verified by Barangay Calarian.</span>
-              </div>
-            @endif
 
             <!-- Detected Location Information Panel -->
             <div id="detected-location-card" class="detected-location-card">
@@ -1914,14 +1922,6 @@
                     <strong id="loc-detect-title" style="display:block;font-size:0.85rem;"></strong>
                     <p id="loc-detect-desc" style="margin:0.15rem 0 0;font-size:0.79rem;line-height:1.4;"></p>
                   </div>
-                </div>
-                <div id="loc-detect-actions" style="display:none;align-items:center;gap:0.45rem;flex-shrink:0;">
-                  <button type="button" id="btn-confirm-detected-purok" onclick="confirmDetectedPurok()" style="background:var(--wiz-blue);color:#fff;border:none;border-radius:8px;padding:0.35rem 0.75rem;font-size:0.78rem;font-weight:700;cursor:pointer;" data-i18n="loc_btn_confirm_purok">
-                    Confirm Purok
-                  </button>
-                  <button type="button" id="btn-dismiss-detected-purok" onclick="dismissDetectedPurok()" style="background:#ffffff;color:var(--wiz-muted);border:1px solid #cbd5e1;border-radius:8px;padding:0.35rem 0.65rem;font-size:0.78rem;font-weight:600;cursor:pointer;" data-i18n="loc_btn_dismiss">
-                    Dismiss
-                  </button>
                 </div>
               </div>
             </div>
@@ -2293,7 +2293,6 @@
         ai_class_uncertain: "Needs More Information",
         ai_confidence_prefix: "AI Confidence:",
         ai_confidence_suffix: "(advisory only)",
-        loc_mock_notice: "Development Preview: Purok boundaries are simulated for this prototype and have not yet been verified by Barangay Calarian.",
         loc_detect_loading: "Checking Barangay & Purok boundaries...",
         loc_btn_confirm_purok: "Confirm Purok",
         loc_btn_dismiss: "Dismiss",
@@ -2328,10 +2327,11 @@
         loc_info_simulated: "(Simulated)",
         loc_info_calarian: "Calarian",
         legend_title: "Map Boundaries & Puroks",
-        legend_preview_badge: "Simulated Preview",
         legend_calarian_boundary: "Provisional Calarian Boundary (Unverified)",
-        legend_mock_puroks: "Mock Puroks 1–7 (Simulated)",
-        legend_hint: "Click anywhere on the map or inside any Purok to place your pin."
+        legend_mock_puroks: "Mock Puroks 1–7",
+        legend_hint: "Click a Purok to highlight it and drop a pin, or click anywhere on the map.",
+        loc_suggested_label: "Suggested from your pin:",
+        loc_suggested_loading: "Finding nearby landmarks..."
       },
       fil: {
         hero_title: "Mag-ulat ng concern sa Barangay Calarian",
@@ -2444,7 +2444,6 @@
         ai_class_uncertain: "Kailangan ng Karagdagang Impormasyon",
         ai_confidence_prefix: "Kumpiyansa ng AI:",
         ai_confidence_suffix: "(gabay lamang)",
-        loc_mock_notice: "Paunang Bersyon: Ginaya lamang ang mga hangganan ng Purok para sa prototype na ito at hindi pa beripikado ng Barangay Calarian.",
         loc_detect_loading: "Sinusuri ang hangganan ng Barangay at Purok...",
         loc_btn_confirm_purok: "Kumpirmahin ang Purok",
         loc_btn_dismiss: "Balewalain",
@@ -2479,10 +2478,11 @@
         loc_info_simulated: "(Pansamantala)",
         loc_info_calarian: "Calarian",
         legend_title: "Mga Hangganan at Purok sa Mapa",
-        legend_preview_badge: "Pansamantalang Silip",
         legend_calarian_boundary: "Pansamantalang Hangganan ng Calarian (Hindi Opisyal)",
-        legend_mock_puroks: "Mga Mock Purok 1–7 (Pansamantala)",
-        legend_hint: "Mag-click kahit saan sa mapa o sa loob ng anumang Purok upang ilagay ang iyong pin."
+        legend_mock_puroks: "Mga Mock Purok 1–7",
+        legend_hint: "Pindutin ang isang Purok upang mai-highlight at malagyan ng pin, o mag-click kahit saan sa mapa.",
+        loc_suggested_label: "Iminungkahi mula sa iyong pin:",
+        loc_suggested_loading: "Naghahanap ng mga kalapit na landmark..."
       }
     };
 
@@ -3173,45 +3173,39 @@
       loadMapBoundaries(mapInstance);
 
       let marker = null;
-      placePin = function(lat, lng) {
-        if (marker) {
-          marker.setLatLng([lat, lng]);
-          marker.setZIndexOffset(1000);
-        } else {
-          marker = L.marker([lat, lng], { draggable: true }).addTo(mapInstance);
-          window.markerInstance = marker;
-          marker.setZIndexOffset(1000);
-          marker.on('dragend', e => {
-            const p = e.target.getLatLng();
-            document.getElementById('lat').value = p.lat;
-            document.getElementById('lng').value = p.lng;
-            updateLocationStatusPill();
-            const step2Err = document.getElementById('step2-error');
-            if (step2Err) step2Err.classList.remove('is-visible');
-            triggerNearbyReportsCheck();
-            scheduleLocationDetection(p.lat, p.lng);
-          });
+      placePin = function(lat, lng, source = 'map-click') {
+        if (typeof setLocationState === 'function') {
+          setLocationState({ lat, lng, source });
         }
-        window.markerInstance = marker;
-        document.getElementById('lat').value = lat;
-        document.getElementById('lng').value = lng;
-        updateLocationStatusPill();
-        const step2Err = document.getElementById('step2-error');
-        if (step2Err) step2Err.classList.remove('is-visible');
-        triggerNearbyReportsCheck();
-        scheduleLocationDetection(lat, lng);
       };
       window.placePin = placePin;
 
       const oldLat = parseFloat(document.getElementById('lat')?.value);
       const oldLng = parseFloat(document.getElementById('lng')?.value);
+      const oldPurok = parseInt(document.getElementById('purok_id')?.value, 10);
+      const oldLandmark = (document.getElementById('landmark')?.value || '').trim();
+
       if (!Number.isNaN(oldLat) && !Number.isNaN(oldLng)) {
-        placePin(oldLat, oldLng);
+        setLocationState({
+          lat: oldLat,
+          lng: oldLng,
+          purokId: !Number.isNaN(oldPurok) ? oldPurok : null,
+          landmark: oldLandmark,
+          source: 'init'
+        });
         mapInstance.setView([oldLat, oldLng], 16);
+      } else if (!Number.isNaN(oldPurok) || oldLandmark) {
+        setLocationState({
+          lat: null,
+          lng: null,
+          purokId: !Number.isNaN(oldPurok) ? oldPurok : null,
+          landmark: oldLandmark,
+          source: 'init'
+        });
       }
 
       mapInstance.on('click', e => {
-        if (placePin) placePin(e.latlng.lat, e.latlng.lng);
+        if (placePin) placePin(e.latlng.lat, e.latlng.lng, 'map-click');
       });
 
       // ResizeObserver to detect when map container becomes visible in Step 2 or changes size
@@ -3381,15 +3375,101 @@
         `;
         chip.addEventListener('click', () => {
           const entry = purokLayersMap.get(purok.id);
-          if (entry && mapInstance) {
-            try {
-              mapInstance.fitBounds(entry.layer.getBounds().pad(0.18));
-            } catch (e) {}
-            highlightPurokPolygon(purok.id);
+          if (entry) {
+            let targetPoint = null;
+            if (entry.layer && typeof entry.layer.getBounds === 'function') {
+              const bounds = entry.layer.getBounds();
+              if (mapInstance) {
+                try {
+                  mapInstance.fitBounds(bounds.pad(0.18));
+                } catch (e) {}
+              }
+              const center = bounds.getCenter();
+              // Check if center is inside polygon; if not, find a guaranteed internal point
+              if (isPointInsidePolygon([center.lat, center.lng], purok.geometry)) {
+                targetPoint = center;
+              } else {
+                targetPoint = getPolygonInternalPoint(purok.geometry) || center;
+              }
+            }
+            if (targetPoint) {
+              setLocationState({
+                lat: targetPoint.lat,
+                lng: targetPoint.lng,
+                purokId: purok.id,
+                source: 'purok-chip'
+              });
+            }
           }
         });
         container.appendChild(chip);
       });
+    }
+
+    function isPointInsidePolygon(point, geometry) {
+      if (!geometry || !geometry.coordinates) return false;
+      const ptLat = point[0];
+      const ptLng = point[1];
+
+      function pointInRing(pt, ring) {
+        let inside = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const xi = ring[i][0], yi = ring[i][1];
+          const xj = ring[j][0], yj = ring[j][1];
+          const intersect = ((yi > ptLat) !== (yj > ptLat))
+              && (ptLng < (xj - xi) * (ptLat - yi) / (yj - yi) + xi);
+          if (intersect) inside = !inside;
+        }
+        return inside;
+      }
+
+      if (geometry.type === 'Polygon') {
+        const rings = geometry.coordinates;
+        if (!rings || !rings.length) return false;
+        if (!pointInRing([ptLat, ptLng], rings[0])) return false;
+        for (let k = 1; k < rings.length; k++) {
+          if (pointInRing([ptLat, ptLng], rings[k])) return false; // in hole
+        }
+        return true;
+      } else if (geometry.type === 'MultiPolygon') {
+        for (const poly of geometry.coordinates) {
+          if (!poly || !poly.length) continue;
+          if (pointInRing([ptLat, ptLng], poly[0])) {
+            let inHole = false;
+            for (let k = 1; k < poly.length; k++) {
+              if (pointInRing([ptLat, ptLng], poly[k])) { inHole = true; break; }
+            }
+            if (!inHole) return true;
+          }
+        }
+        return false;
+      }
+      return false;
+    }
+
+    function getPolygonInternalPoint(geometry) {
+      if (!geometry || !geometry.coordinates) return null;
+      let rings = [];
+      if (geometry.type === 'Polygon') {
+        rings = [geometry.coordinates[0]];
+      } else if (geometry.type === 'MultiPolygon') {
+        rings = geometry.coordinates.map(p => p[0]);
+      }
+      for (const ring of rings) {
+        if (!ring || ring.length < 3) continue;
+        for (let i = 0; i < ring.length - 1; i++) {
+          const midLat = (ring[i][1] + ring[i + 1][1]) / 2;
+          const midLng = (ring[i][0] + ring[i + 1][0]) / 2;
+          // Test point slightly inward from vertex towards center or next point
+          const testPt = [ring[i][1], ring[i][0]];
+          if (isPointInsidePolygon([midLat, midLng], geometry)) {
+            return { lat: midLat, lng: midLng };
+          }
+        }
+        // Fallback to first coordinate [lng, lat]
+        return { lat: ring[0][1], lng: ring[0][0] };
+      }
+      return null;
     }
 
     function highlightPurokPolygon(targetId) {
@@ -3461,7 +3541,7 @@
             initReportMap();
           }
           if (placePin) {
-            placePin(pos.coords.latitude, pos.coords.longitude);
+            placePin(pos.coords.latitude, pos.coords.longitude, 'gps');
           }
           if (mapInstance) {
             mapInstance.setView([pos.coords.latitude, pos.coords.longitude], 16);
@@ -4000,16 +4080,12 @@
 
       // Purok (Step 2)
       if (data.purok_id) {
-        const purokSel = document.getElementById('purok_id');
-        if (purokSel && (!purokSel.value || purokSel.dataset.aiFilled === 'true')) {
-          purokSel.value = data.purok_id;
-          purokSel.dataset.aiFilled = 'true';
-          purokSel.dispatchEvent(new Event('change', { bubbles: true }));
-          addVoiceBadge('purok', purokSel.parentElement ? purokSel.parentElement.querySelector('label') : purokSel);
-          filledByVoice.add('purok');
-          filledCount++;
-          filledOtherSteps = true;
+        if (typeof setLocationState === 'function') {
+          setLocationState({ purokId: data.purok_id, source: 'voice' });
         }
+        filledByVoice.add('purok');
+        filledCount++;
+        filledOtherSteps = true;
       }
 
       // Landmark (Step 2)
@@ -4451,27 +4527,123 @@
       });
     });
 
-    // --- Step 2: Geographic Boundary & Purok Detection Assistance ---
+    // --- Step 2: Location Single Source of Truth & Detection ---
+    const locationState = {
+      lat: null,
+      lng: null,
+      purokId: null,
+      landmark: '',
+      source: null // 'map-click' | 'gps' | 'purok-chip' | 'init' | 'restore'
+    };
+
     let locDetectTimer = null;
     let locDetectSeq = 0;
     let locDetectLastResult = null;
-    let locDetectDecision = null; // null | 'confirmed' | 'dismissed'
-    let locPurokManuallyEdited = false;
+    let landmarkSuggestTimer = null;
+    let landmarkUserTyped = false;
 
-    const purokDropdownEl = document.getElementById('purok_id');
-    if (purokDropdownEl) {
-      purokDropdownEl.addEventListener('change', () => {
-        locPurokManuallyEdited = true;
-        if (typeof highlightPurokPolygon === 'function') {
-          highlightPurokPolygon(purokDropdownEl.value ? parseInt(purokDropdownEl.value, 10) : null);
-        }
-        if (locDetectLastResult && locDetectLastResult.status === 'exact' && locDetectDecision !== 'confirmed') {
-          locDetectDecision = 'dismissed';
-          renderLocationDetectionResult();
-        } else {
-          renderDetectedLocationCard();
-        }
+    // Track if user explicitly modified the landmark field manually
+    const landmarkInputEl = document.getElementById('landmark');
+    if (landmarkInputEl) {
+      if (landmarkInputEl.value.trim() !== '') {
+        landmarkUserTyped = true;
+      }
+      landmarkInputEl.addEventListener('input', () => {
+        landmarkUserTyped = true;
+        locationState.landmark = landmarkInputEl.value;
+        updateLocationStatusPill();
+        const step2Err = document.getElementById('step2-error');
+        if (step2Err) step2Err.classList.remove('is-visible');
       });
+    }
+
+    function setLocationState(patch) {
+      if ('lat' in patch) locationState.lat = patch.lat != null ? Number(patch.lat) : null;
+      if ('lng' in patch) locationState.lng = patch.lng != null ? Number(patch.lng) : null;
+      if ('purokId' in patch) locationState.purokId = patch.purokId != null ? parseInt(patch.purokId, 10) : null;
+      if ('landmark' in patch) locationState.landmark = patch.landmark || '';
+      if ('source' in patch) locationState.source = patch.source;
+
+      renderLocationState();
+
+      if ('lat' in patch || 'lng' in patch) {
+        if (locationState.lat != null && locationState.lng != null) {
+          triggerNearbyReportsCheck();
+          scheduleLocationDetection(locationState.lat, locationState.lng);
+          scheduleLandmarkSuggestions(locationState.lat, locationState.lng);
+        } else {
+          clearLandmarkSuggestions();
+        }
+      }
+    }
+
+    function renderLocationState() {
+      // 1. Hidden inputs
+      const latEl = document.getElementById('lat');
+      const lngEl = document.getElementById('lng');
+      const purokEl = document.getElementById('purok_id');
+      if (latEl) latEl.value = locationState.lat != null ? locationState.lat : '';
+      if (lngEl) lngEl.value = locationState.lng != null ? locationState.lng : '';
+      if (purokEl) purokEl.value = locationState.purokId != null ? locationState.purokId : '';
+
+      // 2. Map Marker
+      if (locationState.lat != null && locationState.lng != null && window.mapInstance) {
+        if (window.markerInstance) {
+          window.markerInstance.setLatLng([locationState.lat, locationState.lng]);
+        } else if (typeof L !== 'undefined') {
+          const m = L.marker([locationState.lat, locationState.lng], { draggable: true }).addTo(window.mapInstance);
+          window.markerInstance = m;
+          m.setZIndexOffset(1000);
+          m.on('drag', e => {
+            const pos = e.target.getLatLng();
+            locationState.lat = pos.lat;
+            locationState.lng = pos.lng;
+            locationState.source = 'map-drag';
+            updateDetectedLocationCoords(pos.lat, pos.lng);
+            runLivePointInPurokCheck(pos.lat, pos.lng);
+          });
+          m.on('dragend', e => {
+            const pos = e.target.getLatLng();
+            setLocationState({
+              lat: pos.lat,
+              lng: pos.lng,
+              source: 'map-drag'
+            });
+          });
+        }
+      }
+
+      // 3. Highlight Purok Polygon & Chip
+      if (typeof highlightPurokPolygon === 'function') {
+        highlightPurokPolygon(locationState.purokId);
+      }
+
+      // 4. Update Detected Location card & status pill
+      renderDetectedLocationCard();
+      updateLocationStatusPill();
+
+      const step2Err = document.getElementById('step2-error');
+      if (step2Err && (locationState.lat != null || locationState.purokId != null || (locationState.landmark && locationState.landmark.trim() !== ''))) {
+        step2Err.classList.remove('is-visible');
+      }
+    }
+
+    // Live point-in-polygon during drag to immediately update chip and state
+    function runLivePointInPurokCheck(lat, lng) {
+      let matchedPurokId = null;
+      if (typeof purokLayersMap !== 'undefined') {
+        purokLayersMap.forEach((entry, id) => {
+          if (!matchedPurokId && entry.purok && isPointInsidePolygon([lat, lng], entry.purok.geometry)) {
+            matchedPurokId = entry.purok.id;
+          }
+        });
+      }
+      locationState.purokId = matchedPurokId;
+      const purokEl = document.getElementById('purok_id');
+      if (purokEl) purokEl.value = matchedPurokId != null ? matchedPurokId : '';
+      if (typeof highlightPurokPolygon === 'function') {
+        highlightPurokPolygon(matchedPurokId);
+      }
     }
 
     function updateDetectedLocationCoords(lat, lng) {
@@ -4507,10 +4679,8 @@
 
       const dict = getAiDict();
       const res = locDetectLastResult;
-      const latInp = document.getElementById('lat');
-      const lngInp = document.getElementById('lng');
-      const lat = latInp ? parseFloat(latInp.value) : null;
-      const lng = lngInp ? parseFloat(lngInp.value) : null;
+      const lat = locationState.lat;
+      const lng = locationState.lng;
 
       if (cityVal) {
         cityVal.textContent = 'Zamboanga City';
@@ -4598,22 +4768,12 @@
           badge.style.color = '#64748b';
         }
       }
-
-      if (typeof highlightPurokPolygon === 'function') {
-        if (res && res.status === 'exact' && res.purok) {
-          highlightPurokPolygon(res.purok.id);
-        } else {
-          const selPurok = document.getElementById('purok_id')?.value;
-          highlightPurokPolygon(selPurok ? parseInt(selPurok, 10) : null);
-        }
-      }
     }
 
     function scheduleLocationDetection(lat, lng) {
       if (locDetectTimer) clearTimeout(locDetectTimer);
       locDetectSeq += 1;
       const currentSeq = locDetectSeq;
-      locDetectDecision = null;
       updateDetectedLocationCoords(lat, lng);
 
       locDetectTimer = setTimeout(() => {
@@ -4649,11 +4809,29 @@
           locDetectLastResult = { status: 'boundary_data_unavailable', candidates: [] };
         } else {
           locDetectLastResult = json;
+          // Synchronize purokId with point-in-polygon detection result:
+          // A purok can never show as selected while the pin is outside it.
+          if (json.status === 'exact' && json.purok && json.purok.id) {
+            locationState.purokId = json.purok.id;
+          } else {
+            locationState.purokId = null;
+          }
+          const purokEl = document.getElementById('purok_id');
+          if (purokEl) purokEl.value = locationState.purokId != null ? locationState.purokId : '';
+          if (typeof highlightPurokPolygon === 'function') {
+            highlightPurokPolygon(locationState.purokId);
+          }
         }
         renderLocationDetectionResult();
       } catch (err) {
         if (seq !== locDetectSeq) return;
         locDetectLastResult = { status: 'boundary_data_unavailable', candidates: [] };
+        locationState.purokId = null;
+        const purokEl = document.getElementById('purok_id');
+        if (purokEl) purokEl.value = '';
+        if (typeof highlightPurokPolygon === 'function') {
+          highlightPurokPolygon(null);
+        }
         renderLocationDetectionResult();
       } finally {
         if (seq === locDetectSeq && loadingEl) {
@@ -4667,12 +4845,10 @@
       const iconEl = document.getElementById('loc-detect-icon');
       const titleEl = document.getElementById('loc-detect-title');
       const descEl = document.getElementById('loc-detect-desc');
-      const actionsEl = document.getElementById('loc-detect-actions');
       if (!box || !locDetectLastResult) return;
 
       const dict = getAiDict();
       const res = locDetectLastResult;
-      if (actionsEl) actionsEl.style.display = 'none';
 
       if (res.status === 'no_coordinates') {
         box.style.display = 'none';
@@ -4685,15 +4861,8 @@
         box.style.borderColor = '#a7f3d0';
         box.style.color = '#065f46';
         if (iconEl) iconEl.className = 'fa-solid fa-circle-check';
-        if (titleEl) titleEl.textContent = `${dict.loc_exact_title || 'Suggested Purok:'} ${formatResidentPurokName(res.purok.name)}`;
-        if (locDetectDecision === 'confirmed') {
-          if (descEl) descEl.textContent = dict.loc_exact_confirmed || 'Confirmed and selected.';
-        } else if (locDetectDecision === 'dismissed') {
-          if (descEl) descEl.textContent = dict.loc_exact_dismissed || 'Suggestion dismissed. You can select your Purok manually.';
-        } else {
-          if (descEl) descEl.textContent = dict.loc_exact_desc || 'Please confirm to apply this Purok, or dismiss to choose manually.';
-          if (actionsEl) actionsEl.style.display = 'flex';
-        }
+        if (titleEl) titleEl.textContent = `${dict.loc_exact_title || 'Purok Identified:'} ${formatResidentPurokName(res.purok.name)}`;
+        if (descEl) descEl.textContent = dict.loc_exact_confirmed || 'Matched to boundaries and selected.';
       } else if (res.status === 'boundary_ambiguous') {
         box.style.background = '#fffbeb';
         box.style.borderColor = '#fde68a';
@@ -4715,7 +4884,7 @@
         box.style.color = '#1e40af';
         if (iconEl) iconEl.className = 'fa-solid fa-location-dot';
         if (titleEl) titleEl.textContent = dict.loc_unresolved_title || 'Purok could not be identified automatically';
-        if (descEl) descEl.textContent = dict.loc_unresolved_desc || 'Please select your Purok from the dropdown or enter a landmark.';
+        if (descEl) descEl.textContent = dict.loc_unresolved_desc || 'Please select your Purok from the chips or enter a landmark.';
       } else if (res.status === 'boundary_data_unavailable' && res.in_barangay === true) {
         box.style.background = '#eff6ff';
         box.style.borderColor = '#bfdbfe';
@@ -4724,7 +4893,6 @@
         if (titleEl) titleEl.textContent = dict.loc_in_provisional_title || 'Inside provisional Barangay Calarian boundary';
         if (descEl) descEl.textContent = dict.loc_in_provisional_desc || 'Automatic Purok identification is unavailable because Purok boundary data is not configured. Please select your Purok or enter a landmark manually.';
       } else {
-        // boundary_data_unavailable (in_barangay null) or invalid_boundary_data
         box.style.background = '#f8fafc';
         box.style.borderColor = '#e2e8f0';
         box.style.color = '#475569';
@@ -4737,27 +4905,77 @@
       renderDetectedLocationCard();
     }
 
-    function confirmDetectedPurok() {
-      if (!locDetectLastResult || locDetectLastResult.status !== 'exact' || !locDetectLastResult.purok) return;
-      const sel = document.getElementById('purok_id');
-      if (sel) {
-        const targetVal = String(locDetectLastResult.purok.id);
-        const opt = Array.from(sel.options).find(o => o.value === targetVal);
-        if (opt) {
-          sel.value = targetVal;
-          updateLocationStatusPill();
-          const step2Err = document.getElementById('step2-error');
-          if (step2Err) step2Err.classList.remove('is-visible');
+    // --- Landmark Suggestions (OSM Reverse Geocoding) ---
+    function scheduleLandmarkSuggestions(lat, lng) {
+      if (landmarkSuggestTimer) clearTimeout(landmarkSuggestTimer);
+      const container = document.getElementById('landmark-suggestions-container');
+      const loading = document.getElementById('landmark-suggestions-loading');
+      const list = document.getElementById('landmark-suggestions-list');
+
+      if (container) container.style.display = 'block';
+      if (loading) loading.style.display = 'flex';
+      if (list) list.innerHTML = '';
+
+      // Debounce 800ms after pin placement stops
+      landmarkSuggestTimer = setTimeout(async () => {
+        try {
+          const res = await fetch(`{{ route('api.location.suggest') }}?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`, {
+            headers: { 'Accept': 'application/json' }
+          });
+          if (loading) loading.style.display = 'none';
+          if (!res.ok) return;
+          const data = await res.json();
+          renderLandmarkSuggestions(data.suggestions || []);
+        } catch (e) {
+          if (loading) loading.style.display = 'none';
         }
-      }
-      locDetectDecision = 'confirmed';
-      renderLocationDetectionResult();
+      }, 800);
     }
 
-    function dismissDetectedPurok() {
-      if (!locDetectLastResult) return;
-      locDetectDecision = 'dismissed';
-      renderLocationDetectionResult();
+    function clearLandmarkSuggestions() {
+      if (landmarkSuggestTimer) clearTimeout(landmarkSuggestTimer);
+      const container = document.getElementById('landmark-suggestions-container');
+      const list = document.getElementById('landmark-suggestions-list');
+      if (container) container.style.display = 'none';
+      if (list) list.innerHTML = '';
+    }
+
+    function renderLandmarkSuggestions(suggestions) {
+      const container = document.getElementById('landmark-suggestions-container');
+      const list = document.getElementById('landmark-suggestions-list');
+      if (!list || !container) return;
+      list.innerHTML = '';
+
+      if (!suggestions || !suggestions.length) {
+        container.style.display = 'none';
+        return;
+      }
+
+      container.style.display = 'block';
+      suggestions.forEach((item, index) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'landmark-suggestion-chip';
+        chip.innerHTML = `<i class="fa-solid fa-location-dot" style="color:var(--wiz-blue);font-size:0.68rem;"></i> <span>${escapeHtml(item.label || item.name)}</span>`;
+        chip.addEventListener('click', () => {
+          const input = document.getElementById('landmark');
+          if (input) {
+            input.value = item.label || item.name;
+            landmarkUserTyped = true;
+            setLocationState({ landmark: input.value });
+          }
+        });
+        list.appendChild(chip);
+
+        // Auto-fill into Landmark input if field is untouched & empty (first suggestion)
+        if (index === 0 && !landmarkUserTyped) {
+          const input = document.getElementById('landmark');
+          if (input && input.value.trim() === '') {
+            input.value = item.label || item.name;
+            setLocationState({ landmark: input.value });
+          }
+        }
+      });
     }
   </script>
 @endsection

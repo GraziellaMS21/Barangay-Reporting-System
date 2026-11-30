@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Voice;
 
+use App\Events\ReportSubmitted;
 use App\Models\Category;
 use App\Models\FiscalYear;
 use App\Models\Permission;
@@ -15,6 +16,7 @@ use App\Services\RoutingService;
 use App\Services\Voice\VoiceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -86,11 +88,11 @@ class ResidentVoiceIntakeTest extends TestCase
         $response = $this->get(route('reports.create'));
 
         $response->assertOk();
-        $response->assertSee('Quick report by voice');
-        $response->assertSee('or fill in the form yourself below', false);
+        $response->assertSee('Voice Reporting Assistant');
+        $response->assertSee('Report your concern through an automated voice session');
         $response->assertSee('My recording is processed by AI and seen by barangay staff only');
         $response->assertSee('I agree, start recording');
-        $response->assertSee('Choose a category (optional)');
+        $response->assertSee('Choose a category');
         $response->assertDontSee('Choose a category *');
     }
 
@@ -257,6 +259,7 @@ class ResidentVoiceIntakeTest extends TestCase
         ]);
 
         // 2. Resident submits report, accepting category & purok from voice, but editing description
+        Event::fake([ReportSubmitted::class]);
         $response = $this->post(route('reports.store'), [
             'has_consent_field' => '1',
             'consent' => '1',

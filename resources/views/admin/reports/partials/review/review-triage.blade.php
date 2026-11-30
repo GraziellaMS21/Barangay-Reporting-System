@@ -193,6 +193,11 @@
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <span class="text-xs font-extrabold text-slate-900">Incident Description</span>
             <div class="flex items-center gap-1.5 flex-wrap">
+              @if(!empty($voiceProvenance['description']['filled']))
+                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ !empty($voiceProvenance['description']['edited']) ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-blue-50 text-blue-700 border border-blue-200' }}">
+                  {{ !empty($voiceProvenance['description']['edited']) ? 'Edited after recording' : 'From recording' }}
+                </span>
+              @endif
               <span class="review-badge {{ $descriptionFinalState === 'Accepted' ? 'review-badge-green' : ($descriptionFinalState === 'Edited' ? 'review-badge-amber' : ($descriptionFinalState === 'AI suggested' ? 'review-badge-blue' : 'review-badge-gray')) }}"
                     data-final-state hidden>{{ $descriptionFinalState }}</span>
             </div>

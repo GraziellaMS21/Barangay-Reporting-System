@@ -34,6 +34,23 @@ The audited public tracking-code exposure was reproduced and corrected. Public m
 
 Historical report rows and status history are preserved, but existing public codes are revoked as credentials and no private keys are backfilled without a safe delivery channel. These residents require verified staff-assisted reissue; a controlled self-service recovery flow remains unimplemented. Staff-entered phone reports are also staff-managed and do not currently issue a resident key. Focused regression results: tracking authorization 5/5 tests (47 assertions), resident lifecycle 14/14 (113), staff pages 9/9 (111), report privacy 27/27 (165), and notification workflow 17/17 (77). Targeted Pint passed; full Pint still reports 14 unrelated files. Full TR9 browser/UAT verification remains open.
 
+## FC1.2 – FC1.4 Resident Portal Completion (2026-11-30; branch `feature/fc1-resident-portal`)
+
+- **FC1.2 AI Assistance & Voice Reporting**:
+  - Reordered Step 1 layout: Voice Reporting Assistant strip → Description with character count → Optional Category chips → AI Assistance ("Here's what we understood") → Predefined Category Questions → Emergency Indicator → Navigation controls.
+  - Redesigned Voice Reporting Assistant modal as a simulated calling session: multi-stage visual prompter, Web Speech API speech synthesis toggle ("Voice guide: ON/OFF"), audio start chime, Web Speech API spoken consent recognition ("Yes"/"No" in EN, Tagalog, Bisaya, Spanish) with prominent manual consent fallback buttons. Safeguards ensure recording only begins after explicit affirmative consent.
+  - Implemented deterministic prefill of supported category questions from explicit transcription/description keywords without inventing answers.
+  - Integrated Shared AI Assistance: voice analysis outputs populate the resident AI assistance card directly without triggering redundant Gemini API calls. Outdated AI suggestions are automatically invalidated if the description is modified.
+  - Hidden numerical confidence percentages on resident UI. Manual reporting remains completely unblocked if AI services are down.
+- **FC1.3 Location Detection & Three-Step Form Alignment**:
+  - Verified Leaflet map, GPS locator, Point-in-Polygon boundary detection, and provisional Calarian GeoJSON.
+  - Aligned wizard panels: Step 1 (Issue Details), Step 2 (Location), Step 3 (Photo, Contact & Submit).
+- **FC1.4 Concern & Complaint Submission Verification**:
+  - Verified secure online submission generating 256-bit private resident access key, delivered securely via session to the confirmation receipt.
+  - Verified duplicate submission prevention within 20 seconds.
+  - Verified dispute complaint workflow routing to separate Complaint Intake without auto-generating barangay cases.
+  - Comprehensive automated test verification: 44 voice tests passed (230 assertions), 10 focused resident tests passed (62 assertions), 29 location tests passed (378 assertions). Pint code styling passed.
+
 This document records a code-verified implementation snapshot against the authoritative master specification [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md). Its original baseline was `dev` at `29b038d` (`2026-11-28`); the branch subsequently advanced to `ae365cd` on `2026-11-29`. A limited Member 4 read-only verification of the latter is recorded in § 7 and is not a full system re-audit.
 
 > [!IMPORTANT]

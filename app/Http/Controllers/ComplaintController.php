@@ -8,6 +8,7 @@ use App\Services\GeminiService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class ComplaintController extends Controller
@@ -86,7 +87,14 @@ class ComplaintController extends Controller
         $narrative = $validated['incident_narrative'] ?? $validated['what_happened'] ?? '';
         $rightsRelief = $validated['rights_and_relief'] ?? trim(($validated['rights_violated'] ?? '').' '.($validated['relief_requested'] ?? ''));
 
+        // Generate non-predictable, random tracking reference (FC3.3.1)
+        do {
+            $trackingCode = 'TRK-'.strtoupper(Str::random(8));
+        } while (ComplaintIntake::where('tracking_code', $trackingCode)->exists());
+
         $intake = ComplaintIntake::create([
+            'tracking_code' => $trackingCode,
+            'source' => 'online_portal',
             'complainant_name' => $validated['complainant_name'],
             'complainant_alias' => $validated['complainant_alias'] ?? null,
             'complainant_age' => $validated['complainant_age'] ?? null,
@@ -120,7 +128,7 @@ class ComplaintController extends Controller
             Log::warning('Complaint AI analysis exception in controller: '.$e->getMessage());
         }
 
-        return redirect()->route('complaint.received');
+        return redirect()->route('complaint.received')->with('tracking_code', $trackingCode);
     }
 
     /**

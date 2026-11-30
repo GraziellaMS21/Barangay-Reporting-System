@@ -31,6 +31,20 @@
         Your dispute complaint request has been forwarded to the <strong>Office of the Lupong Tagapamayapa</strong> at Barangay Calarian.
       </p>
 
+      @if(session('tracking_code'))
+      <div style="background: #f0fdf4; border: 1.5px dashed #16a34a; border-radius: 12px; padding: 1.1rem 1.25rem; text-align: center; margin-bottom: 1.75rem;">
+        <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: #15803d; letter-spacing: 0.06em; margin-bottom: 0.35rem;">
+          Official Intake Tracking Reference
+        </div>
+        <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 1.45rem; font-weight: 800; color: #166534; letter-spacing: 0.08em;">
+          {{ session('tracking_code') }}
+        </div>
+        <p style="font-size: 0.8rem; color: #4b5563; margin: 0.35rem 0 0; line-height: 1.4;">
+          Please present this tracking reference when inquiring or completing your in-person sworn signing at the Barangay Hall.
+        </p>
+      </div>
+      @endif
+
       <!-- Legal Instructions Card -->
       <div style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 14px; padding: 1.25rem 1.5rem; text-align: left; margin-bottom: 1.75rem;">
         <h3 style="font-size: 1rem; font-weight: 700; color: #1e293b; margin: 0 0 0.65rem; display: flex; align-items: center; gap: 0.5rem;">

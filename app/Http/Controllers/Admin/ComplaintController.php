@@ -199,6 +199,50 @@ class ComplaintController extends Controller
         $blotterPreview = $this->numberingService->preview('blotter', $fy);
         $caseNumberPreview = $this->numberingService->preview('case', $fy);
 
+        // FC3.3.2: 30-Day Repeat Activity Analysis (Advisory flags only - never auto-reject)
+        $sinceDate = now()->subDays(30);
+
+        // Normalize complainant contact (handles 09xx, +639xx, spaces, dashes)
+        $rawContact = (string) $complaint->complainant_contact;
+        $normContact = (string) preg_replace('/\D+/', '', $rawContact);
+        if (str_starts_with($normContact, '63') && strlen($normContact) === 12) {
+            $normContact = '0'.substr($normContact, 2);
+        }
+
+        // Normalize respondent name for exact matching (lowercase, stripped punctuation, normalized whitespace)
+        $cleanRespName = strtolower(trim((string) $complaint->respondent_name));
+        $cleanRespName = (string) preg_replace('/[.,\-\/]/', ' ', $cleanRespName);
+        $cleanRespName = (string) preg_replace('/\s+/', ' ', $cleanRespName);
+
+        // Query all intakes in 30 days excluding current complaint across all sources (online, walk_in, concern_handoff)
+        $recentIntakes = ComplaintIntake::query()
+            ->where('id', '!=', $complaint->id)
+            ->where('created_at', '>=', $sinceDate)
+            ->get(['id', 'complainant_contact', 'respondent_name']);
+
+        $contactRepeatCount = 0;
+        if ($normContact !== '') {
+            $contactRepeatCount = $recentIntakes->filter(function ($item) use ($normContact) {
+                $itemDigits = (string) preg_replace('/\D+/', '', (string) $item->complainant_contact);
+                if (str_starts_with($itemDigits, '63') && strlen($itemDigits) === 12) {
+                    $itemDigits = '0'.substr($itemDigits, 2);
+                }
+
+                return $itemDigits !== '' && $itemDigits === $normContact;
+            })->count();
+        }
+
+        $respondentRepeatCount = 0;
+        if ($cleanRespName !== '') {
+            $respondentRepeatCount = $recentIntakes->filter(function ($item) use ($cleanRespName) {
+                $itemResp = strtolower(trim((string) $item->respondent_name));
+                $itemResp = (string) preg_replace('/[.,\-\/]/', ' ', $itemResp);
+                $itemResp = (string) preg_replace('/\s+/', ' ', $itemResp);
+
+                return $itemResp !== '' && $itemResp === $cleanRespName;
+            })->count();
+        }
+
         return view('admin.complaints.show', [
             'intake' => $complaint,
             'caseTypes' => $caseTypes,
@@ -206,6 +250,8 @@ class ComplaintController extends Controller
             'staffUsers' => $staffUsers,
             'blotterPreview' => $blotterPreview,
             'caseNumberPreview' => $caseNumberPreview,
+            'contactRepeatCount' => $contactRepeatCount,
+            'respondentRepeatCount' => $respondentRepeatCount,
         ]);
     }
 
@@ -369,8 +415,13 @@ class ComplaintController extends Controller
      */
     public function reject(Request $request, ComplaintIntake $complaint): RedirectResponse
     {
+        if ($complaint->status === 'docketed') {
+            return redirect()->back()
+                ->with('error', 'Cannot reject an intake that has already been docketed into an official Barangay Case.');
+        }
+
         $validated = $request->validate([
-            'outcome_reason' => ['required', 'string', 'max:50'],
+            'outcome_reason' => ['required', 'string', 'max:100'],
             'explanation_note' => ['required', 'string', 'min:5', 'max:1000'],
         ]);
 
@@ -401,6 +452,11 @@ class ComplaintController extends Controller
      */
     public function requestClarification(Request $request, ComplaintIntake $complaint): RedirectResponse
     {
+        if ($complaint->status === 'docketed') {
+            return redirect()->back()
+                ->with('error', 'Cannot request clarification on an intake that has already been docketed into an official Barangay Case.');
+        }
+
         $validated = $request->validate([
             'clarification_notes' => ['required', 'string', 'min:5', 'max:1000'],
         ]);
@@ -430,6 +486,11 @@ class ComplaintController extends Controller
      */
     public function refer(Request $request, ComplaintIntake $complaint): RedirectResponse
     {
+        if ($complaint->status === 'docketed') {
+            return redirect()->back()
+                ->with('error', 'Cannot refer an intake that has already been docketed into an official Barangay Case.');
+        }
+
         $validated = $request->validate([
             'referral_target' => ['required', 'string', 'max:100'],
             'referral_reason' => ['required', 'string', 'min:5', 'max:1000'],

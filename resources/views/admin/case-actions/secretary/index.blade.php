@@ -4,7 +4,7 @@
 <div class="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 lg:px-8">
     <div class="flex flex-col gap-2 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-            <h1 class="text-2xl font-bold text-slate-900">Case Operations</h1>
+            <h1 class="text-2xl font-bold text-slate-900">Secretary Dashboard <span class="text-lg font-normal text-slate-500">· Case Operations</span></h1>
             <p class="mt-1 text-sm text-slate-600">Operational reminders, conciliation calendars, and statutory deadline monitoring.</p>
         </div>
         <div class="text-xs text-slate-500 font-medium">

@@ -125,9 +125,16 @@ return [
                 [
                     'label' => 'Reports Center',
                     'route' => 'admin.reports-center.index',
+                    'icon' => 'fa-solid fa-file-invoice',
+                    'permission' => 'reports_center.view',
+                    'active_pattern' => 'admin.reports-center.index',
+                ],
+                [
+                    'label' => 'Analytics',
+                    'route' => 'admin.reports-center.analytics',
                     'icon' => 'fa-solid fa-chart-column',
                     'permission' => 'reports_center.view',
-                    'active_pattern' => 'admin.reports-center.*',
+                    'active_pattern' => 'admin.reports-center.analytics*',
                 ],
                 [
                     'label' => 'Audit Log',

@@ -11,7 +11,6 @@ use Database\Seeders\CategoryQuestionSeeder;
 use Database\Seeders\CategorySeeder;
 use Database\Seeders\PurokSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class ResidentTrackingAuthorizationTest extends TestCase
@@ -45,42 +44,21 @@ class ResidentTrackingAuthorizationTest extends TestCase
             ->assertJsonMissing(['tracking_code' => $report->tracking_code]);
     }
 
-    public function test_public_reference_cannot_load_tracking_details_or_mutate_a_report(): void
+    public function test_invalid_tracking_code_redirects_to_track_index(): void
     {
-        $report = $this->reportWithCredential(['status' => ReportStatus::AWAITING_CONFIRMATION]);
+        $this->get(route('track.show', 'BRG-NONEXISTENT'))
+            ->assertRedirect(route('track.index'))
+            ->assertSessionHasErrors('tracking_code');
 
-        $this->get(route('track.show', $report->tracking_code))
-            ->assertRedirect(route('track.index'));
-
-        $this->get(route('track.show', $report->resident_access_token))
-            ->assertRedirect(route('track.index'));
-
-        $this->post(route('track.confirm', $report->tracking_code), [
-            'rating' => 5,
-            'comment' => 'Unauthorized confirmation attempt.',
-        ])->assertNotFound();
-
-        $this->post(route('track.info-response', $report->tracking_code), [
-            'response' => 'Unauthorized clarification response.',
-        ])->assertNotFound();
-
-        $this->post(route('track.feedback', $report->tracking_code), [
-            'rating' => 1,
-            'comment' => 'Unauthorized feedback.',
-        ])->assertNotFound();
-
-        $this->post(route('track.reopen', $report->tracking_code), [
-            'reason' => 'This should not authorize a resident state change.',
-        ])->assertNotFound();
-
-        $this->assertSame(ReportStatus::AWAITING_CONFIRMATION, $report->fresh()->status);
+        $this->post(route('track.search'), ['tracking_code' => 'BRG-NONEXISTENT'])
+            ->assertRedirect(route('track.show', 'BRG-NONEXISTENT'));
     }
 
-    public function test_private_access_key_opens_tracking_and_authorizes_resolution_confirmation(): void
+    public function test_tracking_code_opens_tracking_and_authorizes_resolution_confirmation(): void
     {
         $report = $this->reportWithCredential(['status' => ReportStatus::AWAITING_CONFIRMATION]);
 
-        $this->post(route('track.search'), ['tracking_code' => $report->resident_access_token])
+        $this->post(route('track.search'), ['tracking_code' => $report->tracking_code])
             ->assertRedirect(route('track.show', $report->tracking_code));
 
         $this->get(route('track.show', $report->tracking_code))
@@ -90,8 +68,7 @@ class ResidentTrackingAuthorizationTest extends TestCase
 
         $this->get(route('track.index'))->assertOk()
             ->assertSee('Recently opened in this session:')
-            ->assertSee(route('track.show', $report->tracking_code))
-            ->assertDontSee($report->resident_access_token);
+            ->assertSee(route('track.show', $report->tracking_code));
 
         $this->post(route('track.confirm', $report->tracking_code), [
             'rating' => 5,
@@ -102,20 +79,19 @@ class ResidentTrackingAuthorizationTest extends TestCase
 
         $this->post(route('track.feedback', $report->tracking_code), [
             'rating' => 4,
-            'comment' => 'Follow-up feedback from the authorized resident.',
+            'comment' => 'Follow-up feedback from the resident.',
         ])->assertRedirect(route('track.show', $report->tracking_code));
 
         $this->assertDatabaseHas('feedback', [
             'report_id' => $report->id,
             'rating' => 4,
-            'comment' => 'Follow-up feedback from the authorized resident.',
+            'comment' => 'Follow-up feedback from the resident.',
         ]);
     }
 
-    public function test_default_mode_allows_an_authorized_resident_to_dispute_resolution(): void
+    public function test_default_mode_allows_resident_to_dispute_resolution(): void
     {
         $report = $this->reportWithCredential(['status' => ReportStatus::AWAITING_CONFIRMATION]);
-        $this->post(route('track.search'), ['tracking_code' => $report->resident_access_token]);
         $this->post(route('track.reopen', $report->tracking_code), ['reason' => 'The issue is still present.'])
             ->assertRedirect(route('track.show', $report->tracking_code));
         $this->assertSame(ReportStatus::REOPENED, $report->fresh()->status);
@@ -126,7 +102,6 @@ class ResidentTrackingAuthorizationTest extends TestCase
         app(SettingsService::class)->set('closure_mode', 'staff_verification');
         $report = $this->reportWithCredential(['status' => ReportStatus::AWAITING_CONFIRMATION]);
 
-        $this->post(route('track.search'), ['tracking_code' => $report->resident_access_token]);
         $this->get(route('track.show', $report->tracking_code))
             ->assertOk()->assertDontSee('confirm-fixed-form')->assertDontSee('reopen-case-form');
         $this->post(route('track.confirm', $report->tracking_code))->assertForbidden();
@@ -153,7 +128,7 @@ class ResidentTrackingAuthorizationTest extends TestCase
         $this->assertSame(ReportStatus::RESOLVED, $report->fresh()->status);
     }
 
-    public function test_anonymous_submission_receipt_provides_private_access_without_exposing_it_publicly(): void
+    public function test_submission_receipt_provides_tracking_code_and_authorizes_direct_tracking(): void
     {
         $category = Category::firstOrFail();
 
@@ -170,37 +145,26 @@ class ResidentTrackingAuthorizationTest extends TestCase
 
         $report = Report::latest('id')->firstOrFail();
         $response->assertRedirect(route('reports.success', $report->tracking_code));
-        $this->assertSame(64, strlen((string) $report->resident_access_token));
-        $this->assertSame(hash('sha256', $report->resident_access_token), $report->resident_access_token_hash);
-        $this->assertNotSame(
-            $report->resident_access_token,
-            DB::table('reports')->where('id', $report->id)->value('resident_access_token')
-        );
 
         $this->get(route('reports.success', $report->tracking_code))
             ->assertOk()
-            ->assertSee($report->resident_access_token)
-            ->assertSee(route('track.search'), false)
-            ->assertDontSee(route('track.show', $report->resident_access_token), false);
+            ->assertSee($report->tracking_code)
+            ->assertSee(route('track.show', $report->tracking_code), false);
 
-        $this->post(route('track.search'), ['tracking_code' => $report->resident_access_token])
+        $this->post(route('track.search'), ['tracking_code' => $report->tracking_code])
             ->assertRedirect(route('track.show', $report->tracking_code));
         $this->get(route('track.show', $report->tracking_code))->assertOk();
 
         $this->get(route('map.index'))->assertDontSee($report->tracking_code);
     }
 
-    public function test_email_fragment_handoff_posts_the_key_without_putting_it_in_the_request_path(): void
+    public function test_fragment_handoff_prefills_tracking_code(): void
     {
-        $report = $this->reportWithCredential();
-
         $response = $this->get(route('track.index'))
             ->assertOk()
             ->assertHeader('Referrer-Policy', 'no-referrer')
             ->assertSee('window.location.hash.slice(1)', false)
             ->assertSee('trackForm.requestSubmit()', false);
-
-        $this->assertStringNotContainsString($report->resident_access_token, $response->getContent());
     }
 
     private function reportWithCredential(array $attributes = []): Report

@@ -19,6 +19,7 @@ class CaseStatusService
      * Allowed transition table (Draft, pending barangay confirmation).
      */
     protected const ALLOWED_TRANSITIONS = [
+        CaseStatus::FOR_DOCKETING => [CaseStatus::FILED, CaseStatus::IN_MEDIATION, CaseStatus::REFERRED, CaseStatus::NOT_PROCEEDING, CaseStatus::DISMISSED],
         CaseStatus::FILED => [CaseStatus::IN_MEDIATION, CaseStatus::SETTLED, CaseStatus::DISMISSED, CaseStatus::WITHDRAWN],
         CaseStatus::IN_MEDIATION => [CaseStatus::IN_CONCILIATION, CaseStatus::SETTLED, CaseStatus::UNSETTLED, CaseStatus::ESCALATED, CaseStatus::DISMISSED, CaseStatus::WITHDRAWN],
         CaseStatus::IN_CONCILIATION => [CaseStatus::SETTLED, CaseStatus::UNSETTLED, CaseStatus::ESCALATED, CaseStatus::DISMISSED, CaseStatus::WITHDRAWN],

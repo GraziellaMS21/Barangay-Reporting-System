@@ -24,43 +24,57 @@
 @endphp
 
 <div class="space-y-4">
-    <!-- Top-Level High-Level Stage Stepper (4 Stages) -->
+    <!-- Top-Level High-Level Stage Stepper: Docket → Mediation → Resolve -->
     <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
         <div class="flex items-center justify-between gap-2 overflow-x-auto pb-1">
             @php
-                $isResolved = in_array($case->status, [\App\Support\CaseStatus::SETTLED, \App\Support\CaseStatus::ESCALATED, \App\Support\CaseStatus::DISMISSED, \App\Support\CaseStatus::WITHDRAWN], true);
+                $isForDocketing = $case->status === \App\Support\CaseStatus::FOR_DOCKETING;
+                $isResolved = in_array($case->status, [
+                    \App\Support\CaseStatus::SETTLED,
+                    \App\Support\CaseStatus::ESCALATED,
+                    \App\Support\CaseStatus::DISMISSED,
+                    \App\Support\CaseStatus::WITHDRAWN,
+                    \App\Support\CaseStatus::REFERRED,
+                    \App\Support\CaseStatus::NOT_PROCEEDING,
+                ], true);
+                $isMediation = ! $isForDocketing && ! $isResolved;
             @endphp
 
+            <!-- Step 1: Docket -->
             <div class="flex items-center gap-2 shrink-0">
-                <span class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-bold"><i class="fa-solid fa-check"></i></span>
-                <span class="text-xs font-semibold text-emerald-800">1. Review</span>
+                @if($isForDocketing)
+                    <span class="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold animate-pulse">1</span>
+                    <span class="text-xs font-bold text-blue-800">1. Docket</span>
+                @else
+                    <span class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-bold"><i class="fa-solid fa-check"></i></span>
+                    <span class="text-xs font-semibold text-emerald-800">1. Docket</span>
+                @endif
             </div>
-            <div class="h-px bg-emerald-200 flex-1 min-w-[20px]"></div>
+            <div class="h-px {{ $isForDocketing ? 'bg-slate-200' : 'bg-emerald-200' }} flex-1 min-w-[20px]"></div>
 
-            <div class="flex items-center gap-2 shrink-0">
-                <span class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-bold"><i class="fa-solid fa-check"></i></span>
-                <span class="text-xs font-semibold text-emerald-800">2. Docket</span>
-            </div>
-            <div class="h-px {{ $isResolved ? 'bg-emerald-200' : 'bg-blue-200' }} flex-1 min-w-[20px]"></div>
-
+            <!-- Step 2: Mediation (Summons & Appearance) -->
             <div class="flex items-center gap-2 shrink-0">
                 @if($isResolved)
                     <span class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-bold"><i class="fa-solid fa-check"></i></span>
-                    <span class="text-xs font-semibold text-emerald-800">3. Mediation</span>
+                    <span class="text-xs font-semibold text-emerald-800">2. Mediation (summons &amp; appearance)</span>
+                @elseif($isMediation)
+                    <span class="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold">2</span>
+                    <span class="text-xs font-bold text-blue-800">2. Mediation (summons &amp; appearance)</span>
                 @else
-                    <span class="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold">3</span>
-                    <span class="text-xs font-bold text-blue-800">3. Mediation</span>
+                    <span class="w-6 h-6 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center text-xs font-bold">2</span>
+                    <span class="text-xs font-medium text-slate-400">2. Mediation (summons &amp; appearance)</span>
                 @endif
             </div>
             <div class="h-px {{ $isResolved ? 'bg-emerald-200' : 'bg-slate-200' }} flex-1 min-w-[20px]"></div>
 
+            <!-- Step 3: Resolve (Settlement / Escalation) -->
             <div class="flex items-center gap-2 shrink-0">
                 @if($isResolved)
                     <span class="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs font-bold"><i class="fa-solid fa-flag-checkered text-[10px]"></i></span>
-                    <span class="text-xs font-bold text-emerald-800">4. Resolve</span>
+                    <span class="text-xs font-bold text-emerald-800">3. Resolve (settlement / escalation)</span>
                 @else
-                    <span class="w-6 h-6 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center text-xs font-bold">4</span>
-                    <span class="text-xs font-medium text-slate-400">4. Resolve</span>
+                    <span class="w-6 h-6 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center text-xs font-bold">3</span>
+                    <span class="text-xs font-medium text-slate-400">3. Resolve (settlement / escalation)</span>
                 @endif
             </div>
         </div>

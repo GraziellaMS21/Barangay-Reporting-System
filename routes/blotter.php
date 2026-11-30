@@ -7,6 +7,7 @@ Route::middleware(['auth', 'role:staff'])->prefix('admin/blotter')->name('admin.
     Route::middleware(['permission:cases.create'])->group(function () {
         Route::get('/create', [BlotterController::class, 'create'])->name('create');
         Route::post('/', [BlotterController::class, 'store'])->name('store');
+        Route::post('/{blotter}/convert-to-complaint', [BlotterController::class, 'convertToComplaint'])->name('convert-to-complaint');
     });
 
     Route::middleware(['permission:cases.view'])->group(function () {

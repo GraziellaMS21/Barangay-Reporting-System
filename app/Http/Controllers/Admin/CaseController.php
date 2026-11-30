@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\BarangayCase;
 use App\Models\CaseNote;
+use App\Models\CaseStatusLog;
 use App\Models\CaseType;
 use App\Models\ComplaintIntake;
 use App\Models\Purok;
@@ -23,6 +24,7 @@ use App\Support\CaseStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -264,7 +266,213 @@ class CaseController extends Controller
         $summonsStats = $this->summonsCounter->forCase($case);
         $nextStep = app(KatarungangPambarangayService::class)->determineNextStep($case);
 
-        return view('admin.cases.show', compact('case', 'staffMembers', 'summonsStats', 'nextStep'));
+        $caseTypes = CaseType::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
+        $puroks = Purok::query()->orderBy('name')->get();
+
+        $fy = $this->fiscalYearService->forNewRecord();
+        $caseNumberPreview = $this->numberingService->preview('case', $fy);
+        $blotterPreview = $this->numberingService->preview('blotter', $fy);
+
+        return view('admin.cases.show', compact(
+            'case',
+            'staffMembers',
+            'summonsStats',
+            'nextStep',
+            'caseTypes',
+            'puroks',
+            'caseNumberPreview',
+            'blotterPreview'
+        ));
+    }
+
+    /**
+     * Confirm and docket a case that is in 'for_docketing' status.
+     * Generates official case number and blotter reference number strictly at this moment.
+     */
+    public function docket(Request $request, BarangayCase $case): RedirectResponse
+    {
+        // 1. Guard against double docketing
+        if ($case->status !== CaseStatus::FOR_DOCKETING && ! empty($case->case_number)) {
+            return redirect()->route('admin.cases.show', $case)
+                ->with('info', "This case is already docketed as {$case->case_number}.");
+        }
+
+        // 2. Validate KP eligibility (all 4 criteria required) and docket inputs
+        $validated = $request->validate([
+            'case_type_id' => ['required', 'exists:case_types,id'],
+            'purok_id' => ['nullable', 'exists:puroks,id'],
+            'assigned_to' => ['nullable', 'exists:users,id'],
+            'message_to_complainant' => ['nullable', 'string', 'max:500'],
+            'is_confidential' => ['nullable', 'boolean'],
+            'kp_eligibility' => ['required', 'array'],
+            'kp_eligibility.same_barangay' => ['required'],
+            'kp_eligibility.kp_matter' => ['required'],
+            'kp_eligibility.non_confidential' => ['required'],
+            'kp_eligibility.residency_verified' => ['required'],
+        ], [
+            'case_type_id.required' => 'Official Case Type is required before docketing.',
+            'kp_eligibility.same_barangay.required' => 'KP eligibility requires confirming both parties reside in Barangay Calarian or adjacent areas.',
+            'kp_eligibility.kp_matter.required' => 'KP eligibility requires confirming the dispute falls under Lupon jurisdiction.',
+            'kp_eligibility.non_confidential.required' => 'Disputes involving VAWC or child protection cannot be docketed under KP.',
+            'kp_eligibility.residency_verified.required' => 'Please confirm complainant residency verification before docketing.',
+        ]);
+
+        $docketedCase = DB::transaction(function () use ($case, $validated, $request) {
+            $locked = BarangayCase::where('id', $case->id)->lockForUpdate()->first();
+            if (! $locked) {
+                throw new \DomainException('Case record not found.');
+            }
+
+            // Generate official numbers strictly at this moment
+            $fy = $this->fiscalYearService->forNewRecord();
+            $caseNumber = $this->numberingService->next('case', $fy);
+            $blotterNumber = $this->numberingService->next('blotter', $fy);
+            $caseType = CaseType::findOrFail($validated['case_type_id']);
+
+            $oldStatus = $locked->status;
+            $updatedTitle = "{$caseType->name}: ".preg_replace('/^[^:]+:\s*/', '', $locked->title);
+
+            $locked->update([
+                'case_number' => $caseNumber,
+                'blotter_record_number' => $blotterNumber,
+                'case_type_id' => $caseType->id,
+                'purok_id' => $validated['purok_id'] ?? $locked->purok_id,
+                'assigned_to' => $validated['assigned_to'] ?? $locked->assigned_to,
+                'title' => substr($updatedTitle, 0, 150),
+                'is_confidential' => (bool) ($validated['is_confidential'] ?? false),
+                'eligibility_checklist' => $validated['kp_eligibility'],
+                'status' => CaseStatus::FILED,
+                'filed_on' => now()->toDateString(),
+            ]);
+
+            // Update linked complaint intake if exists
+            if ($locked->complaintIntake) {
+                $locked->complaintIntake->update([
+                    'status' => 'docketed',
+                    'reviewed_by' => $request->user()->id,
+                    'reviewed_at' => now(),
+                ]);
+            }
+
+            // Record status transition log
+            CaseStatusLog::create([
+                'case_id' => $locked->id,
+                'user_id' => $request->user()->id,
+                'from_status' => $oldStatus,
+                'to_status' => CaseStatus::FILED,
+                'note' => "Case officially docketed as {$caseNumber} (Blotter Ref: {$blotterNumber}).".(! empty($validated['message_to_complainant']) ? ' Note: '.$validated['message_to_complainant'] : ''),
+                'created_at' => now(),
+            ]);
+
+            $this->audit->log(
+                by: $request->user(),
+                action: 'case.docketed',
+                subject: $locked,
+                old: ['status' => $oldStatus, 'case_number' => null],
+                new: ['status' => CaseStatus::FILED, 'case_number' => $caseNumber, 'blotter_record_number' => $blotterNumber]
+            );
+
+            return $locked;
+        });
+
+        return redirect()->route('admin.cases.show', $docketedCase)
+            ->with('success', "Barangay Case {$docketedCase->case_number} officially docketed (Blotter Ref: {$docketedCase->blotter_record_number}). Proceed to mediation.");
+    }
+
+    /**
+     * Refer a case that is in 'for_docketing' status outside Lupon jurisdiction.
+     */
+    public function referDocketing(Request $request, BarangayCase $case): RedirectResponse
+    {
+        $validated = $request->validate([
+            'referral_target' => ['required', 'string', 'max:150'],
+            'referral_reason' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+
+        $fullReason = "Referred to {$validated['referral_target']}: {$validated['referral_reason']}";
+
+        $oldStatus = $case->status;
+        $case->update([
+            'status' => CaseStatus::REFERRED,
+            'outcome_note' => $fullReason,
+        ]);
+
+        if ($case->complaintIntake) {
+            $case->complaintIntake->update([
+                'status' => 'referred',
+                'outcome_reason' => $fullReason,
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => now(),
+            ]);
+        }
+
+        CaseStatusLog::create([
+            'case_id' => $case->id,
+            'user_id' => $request->user()->id,
+            'from_status' => $oldStatus,
+            'to_status' => CaseStatus::REFERRED,
+            'note' => $fullReason,
+            'created_at' => now(),
+        ]);
+
+        $this->audit->log(
+            by: $request->user(),
+            action: 'case.referred_from_docketing',
+            subject: $case,
+            old: ['status' => $oldStatus],
+            new: ['status' => CaseStatus::REFERRED, 'outcome_note' => $fullReason]
+        );
+
+        return redirect()->route('admin.cases.show', $case)
+            ->with('status', "Case formally referred to {$validated['referral_target']}.");
+    }
+
+    /**
+     * Mark a case in 'for_docketing' status as not proceeding (exempt matter, outside jurisdiction, etc.).
+     */
+    public function notProceeding(Request $request, BarangayCase $case): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:150'],
+            'explanation' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+
+        $fullReason = $validated['reason'].': '.$validated['explanation'];
+
+        $oldStatus = $case->status;
+        $case->update([
+            'status' => CaseStatus::NOT_PROCEEDING,
+            'outcome_note' => $fullReason,
+        ]);
+
+        if ($case->complaintIntake) {
+            $case->complaintIntake->update([
+                'status' => 'rejected',
+                'outcome_reason' => $fullReason,
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => now(),
+            ]);
+        }
+
+        CaseStatusLog::create([
+            'case_id' => $case->id,
+            'user_id' => $request->user()->id,
+            'from_status' => $oldStatus,
+            'to_status' => CaseStatus::NOT_PROCEEDING,
+            'note' => $fullReason,
+            'created_at' => now(),
+        ]);
+
+        $this->audit->log(
+            by: $request->user(),
+            action: 'case.not_proceeding',
+            subject: $case,
+            old: ['status' => $oldStatus],
+            new: ['status' => CaseStatus::NOT_PROCEEDING, 'outcome_note' => $fullReason]
+        );
+
+        return redirect()->route('admin.cases.show', $case)
+            ->with('status', 'Case marked as not proceeding.');
     }
 
     /**

@@ -42,7 +42,7 @@ class ScopeAssignedReports
         return DB::transaction(function () use ($request, $next, $query, $user): Response {
             $report = $query->lockForUpdate()->firstOrFail();
             abort_unless((int) $report->assigned_to === (int) $user->id, 403);
-            if ($request->routeIs('assignments.thread.store')) {
+            if ($request->routeIs('assignments.thread.store', 'assignments.info-requests.store')) {
                 $request->route()->setParameter('report', $report);
 
                 return $next($request);

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
+use App\Models\InfoRequest;
 use App\Models\Office;
 use App\Models\Permission;
 use App\Models\Report;
@@ -61,10 +62,8 @@ class AssignedReportWorkspaceTest extends TestCase
             'update_type' => 'work_started', 'message' => 'Inspection is underway.', 'internal_note' => 'Need another shovel.',
         ])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('status_logs', ['report_id' => $report->id, 'user_id' => $worker->id, 'note' => 'Inspection is underway.', 'internal_note' => 'Need another shovel.', 'on_behalf_of_id' => null]);
-        $this->post(route('assignments.resolve', $report), ['note' => 'Drain cleared.'])->assertSessionHasErrors('proof_photos');
-        $this->post(route('assignments.resolve', $report), [
-            'note' => 'Drain cleared.', 'proof_photos' => [UploadedFile::fake()->image('proof.jpg')],
-        ])->assertSessionHasNoErrors();
+        $this->post(route('assignments.resolve', $report), ['note' => 'Drain cleared.'])
+            ->assertSessionHasNoErrors();
         $this->assertSame('awaiting_confirmation', $report->fresh()->status);
 
         $otherAssignment = Report::factory()->create(['assigned_to' => $worker->id, 'office_id' => $worker->office_id, 'status' => 'routed']);
@@ -131,7 +130,7 @@ class AssignedReportWorkspaceTest extends TestCase
         $this->actingAs($worker)->get(route('assignments.show', $otherReport))->assertOk()->assertDontSee('Post update');
         $this->post(route('assignments.return', $otherReport), ['reason' => 'Wrong destination.'])->assertForbidden();
         $this->post(route('assignments.resolve', $report), [
-            'note' => 'Work completed.', 'proof_photos' => [UploadedFile::fake()->image('proof.jpg')],
+            'note' => 'Work completed.',
         ])->assertSessionHasNoErrors();
         $this->assertSame('awaiting_confirmation', $report->fresh()->status);
         $this->get(route('assignments.show', $report))->assertOk()->assertSee('For Verification')->assertDontSee('Verify and close');
@@ -164,12 +163,92 @@ class AssignedReportWorkspaceTest extends TestCase
             ->assertSee('Private question for intake.')->assertSee('Concern reassigned to');
         $this->get(route('assignments.thread.photo', [$report, $message]))->assertOk();
 
-        $token = Report::generateResidentAccessToken();
-        $report->forceFill(['resident_access_token' => $token, 'resident_access_token_hash' => hash('sha256', $token)])->save();
         $this->post(route('logout'));
-        $this->post(route('track.search'), ['tracking_code' => $token]);
+        $this->post(route('track.search'), ['tracking_code' => $report->tracking_code]);
         $this->get(route('track.show', $report->tracking_code))->assertOk()
             ->assertDontSee('Private question for intake.')->assertDontSee('Private answer from intake.');
+    }
+
+    public function test_assigned_worker_can_ask_reporter_for_more_info_with_user_scoped_thread(): void
+    {
+        [$worker, $other, $report] = $this->assignments();
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        // Admin asks an earlier question
+        InfoRequest::create([
+            'report_id' => $report->id,
+            'requested_by' => $admin->id,
+            'question' => 'Admin question: What is the nearest landmark?',
+            'response' => 'Beside the blue chapel.',
+            'responded_at' => now()->subHours(2),
+        ]);
+
+        // Worker accesses the assigned workspace
+        $this->actingAs($worker);
+        $this->get(route('assignments.show', $report))
+            ->assertOk()
+            ->assertSee('Ask Reporter for More Info')
+            ->assertSee('data-chat-user-scope="'.$worker->id.'"', false);
+
+        // Worker submits an info request via assignments route
+        $this->postJson(route('assignments.info-requests.store', $report), [
+            'question' => 'Worker question: Are the workers on site already?',
+            'user_id' => $worker->id,
+        ])->assertCreated()
+            ->assertJsonPath('messages.0.sender', 'staff')
+            ->assertJsonPath('messages.0.text', 'Worker question: Are the workers on site already?');
+
+        $workerRequest = InfoRequest::where('requested_by', $worker->id)->latest('id')->firstOrFail();
+        $workerRequest->update([
+            'response' => 'Yes, they arrived 10 minutes ago.',
+            'responded_at' => now(),
+        ]);
+
+        // Worker fetches user-scoped thread
+        $threadResponse = $this->getJson(route('assignments.info-requests.index', ['report' => $report, 'user_id' => $worker->id]))
+            ->assertOk();
+
+        // Worker thread only contains worker's question and resident reply, hiding admin question
+        $messages = collect($threadResponse->json('messages'));
+        $this->assertTrue($messages->contains('text', 'Worker question: Are the workers on site already?'));
+        $this->assertTrue($messages->contains('text', 'Yes, they arrived 10 minutes ago.'));
+        $this->assertFalse($messages->contains('text', 'Admin question: What is the nearest landmark?'));
+        $this->assertFalse($messages->contains('text', 'Beside the blue chapel.'));
+    }
+
+    public function test_internal_notes_are_not_shown_in_timelines(): void
+    {
+        [$worker, $other, $report] = $this->assignments();
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        // Staff saves internal note
+        $secretBody = 'Private note: Check with council before road dig.';
+        $report->internalNotes()->create([
+            'user_id' => $worker->id,
+            'body' => $secretBody,
+        ]);
+
+        // Worker logs a status update with internal note
+        $report->statusLogs()->create([
+            'from_status' => 'routed',
+            'to_status' => 'in_progress',
+            'user_id' => $worker->id,
+            'note' => 'Starting drainage clearing.',
+            'internal_note' => 'Private contractor note.',
+            'visible_to_resident' => true,
+        ]);
+
+        // In assignments workspace: the timeline does NOT show the internal notes
+        $this->actingAs($worker);
+        $assignedView = $this->get(route('assignments.show', $report))->assertOk();
+        $assignedView->assertSee('Starting drainage clearing.');
+        $assignedView->assertDontSee('Private contractor note.');
+
+        // In admin review triage: activity timeline does NOT show internal note
+        $this->actingAs($admin);
+        $adminView = $this->get(route('admin.reports.show', $report))->assertOk();
+        $adminView->assertSee('Starting drainage clearing.');
+        $adminView->assertDontSee('Private contractor note.');
     }
 
     private function assignments(): array

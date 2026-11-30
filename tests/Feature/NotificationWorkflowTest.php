@@ -581,12 +581,11 @@ class NotificationWorkflowTest extends TestCase
 
         $this->authorizeResidentReport($report);
 
-        $trackingUrl = route('track.index').'#'.$report->resident_access_token;
+        $trackingUrl = route('track.show', $report->tracking_code);
         $adminReviewUrl = route('admin.reports.show', $report);
 
         $receivedHtml = (new ReportReceivedMail($report))->render();
         $this->assertStringContainsString($trackingUrl, $receivedHtml);
-        $this->assertStringNotContainsString(route('track.show', $report->tracking_code), $receivedHtml);
         $this->assertStringContainsString($report->tracking_code, $receivedHtml);
         $this->assertStringNotContainsString('/admin/reports/', $receivedHtml);
         $this->assertStringNotContainsString('storage/app', $receivedHtml);

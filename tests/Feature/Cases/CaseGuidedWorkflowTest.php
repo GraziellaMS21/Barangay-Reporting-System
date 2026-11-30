@@ -62,9 +62,9 @@ class CaseGuidedWorkflowTest extends TestCase
         $response->assertOk();
         $response->assertSee('Action Required');
         $response->assertSee('Print the complaint for in-person signing');
-        $response->assertSee('1. Review');
-        $response->assertSee('2. Docket');
-        $response->assertSee('3. Mediation');
+        $response->assertSee('1. Docket');
+        $response->assertSee('2. Mediation');
+        $response->assertSee('3. Resolve');
     }
 
     public function test_milestone_1_marks_signed_complaint_received(): void

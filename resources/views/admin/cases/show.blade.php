@@ -5,6 +5,7 @@
 @section('content')
 @php
     $statusColors = [
+        'for_docketing' => 'blue',
         'filed' => 'blue',
         'in_mediation' => 'amber',
         'settled' => 'green',
@@ -12,6 +13,8 @@
         'escalated' => 'red',
         'dismissed' => 'slate',
         'withdrawn' => 'slate',
+        'referred' => 'blue',
+        'not_proceeding' => 'slate',
     ];
     $currentColor = $statusColors[$case->status] ?? 'slate';
 
@@ -55,7 +58,7 @@
         <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
             <div>
                 <div class="flex items-center flex-wrap gap-2.5">
-                    <h1 class="text-2xl font-bold font-mono text-slate-900">{{ $case->case_number }}</h1>
+                    <h1 class="text-2xl font-bold font-mono text-slate-900">{{ $case->case_number ?: '[For Docketing]' }}</h1>
                     
                     @if($case->is_confidential)
                         <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800 border border-red-200" title="Confidential dispute under RA 10173">
@@ -216,6 +219,143 @@
                 <!-- Guided Post-Docket Workflow & Stepper -->
                 @if(isset($nextStep))
                     @include('admin.cases.partials.next-step-panel', ['case' => $case, 'nextStep' => $nextStep])
+                @endif
+
+                @if($case->status === \App\Support\CaseStatus::FOR_DOCKETING)
+                    <!-- Step 1: Docket This Case Action Station -->
+                    <div class="bg-white rounded-2xl border-2 border-blue-500 shadow-md p-6 space-y-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                            <div>
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-200">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse"></span>
+                                    Step 1: Docket This Case
+                                </span>
+                                <h2 class="text-lg font-bold text-slate-900 mt-1">Official Case Docketing &amp; Screening</h2>
+                                <p class="text-xs text-slate-500 mt-0.5">Complete KP eligibility screening and assign classification to generate official docket numbers.</p>
+                            </div>
+
+                            <!-- Secondary Actions: Refer or Not Proceeding -->
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="openDocketReferModal()" class="px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors">
+                                    <i class="fa-solid fa-share mr-1"></i> Refer
+                                </button>
+                                <button type="button" onclick="openNotProceedingModal()" class="px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors">
+                                    <i class="fa-solid fa-ban mr-1"></i> Not Proceeding
+                                </button>
+                            </div>
+                        </div>
+
+                        <form action="{{ route('admin.cases.docket', $case) }}" method="POST" id="confirmDocketForm" class="space-y-6">
+                            @csrf
+
+                            <!-- 1. KP Eligibility Checklist (4 existing checks) -->
+                            <div class="space-y-3">
+                                <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                                    <i class="fa-solid fa-clipboard-check text-emerald-600"></i>
+                                    <span>Katarungang Pambarangay (KP) Eligibility Criteria</span>
+                                </h3>
+                                <div class="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs">
+                                    <label class="flex items-start gap-2.5 cursor-pointer">
+                                        <input type="checkbox" name="kp_eligibility[same_barangay]" id="kp_case_same_barangay" value="1" onchange="checkCaseDocketReady()" class="mt-0.5 rounded text-blue-600 focus:ring-blue-500">
+                                        <span class="text-slate-800 font-medium">Parties reside in Barangay Calarian (or adjacent barangays without territorial conflict).</span>
+                                    </label>
+                                    <label class="flex items-start gap-2.5 cursor-pointer">
+                                        <input type="checkbox" name="kp_eligibility[kp_matter]" id="kp_case_kp_matter" value="1" onchange="checkCaseDocketReady()" class="mt-0.5 rounded text-blue-600 focus:ring-blue-500">
+                                        <span class="text-slate-800 font-medium">Dispute falls under Lupon jurisdiction (punishable by imprisonment not exceeding 1 year or fine not exceeding ₱5,000).</span>
+                                    </label>
+                                    <label class="flex items-start gap-2.5 cursor-pointer">
+                                        <input type="checkbox" name="kp_eligibility[non_confidential]" id="kp_case_non_confidential" value="1" onchange="checkCaseDocketReady()" class="mt-0.5 rounded text-blue-600 focus:ring-blue-500">
+                                        <span class="text-slate-800 font-medium">Screened against exempt matters (does NOT involve VAWC RA 9262, Child Abuse RA 7610, or urgent police matters).</span>
+                                    </label>
+                                    <label class="flex items-start gap-2.5 cursor-pointer">
+                                        <input type="checkbox" name="kp_eligibility[residency_verified]" id="kp_case_residency_verified" value="1" onchange="checkCaseDocketReady()" class="mt-0.5 rounded text-blue-600 focus:ring-blue-500">
+                                        <span class="text-slate-800 font-medium">Complainant residency status confirmed by official records or verified declaration.</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <!-- 2. Classification, Purok, Conciliator -->
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <div>
+                                    <label for="case_case_type_id" class="block text-xs font-bold text-slate-700 mb-1">Official Case Type <span class="text-red-600">*</span></label>
+                                    <select name="case_type_id" id="case_case_type_id" required onchange="checkCaseDocketReady()" class="w-full text-xs rounded-lg border-slate-300 focus:ring-blue-500 p-2.5 bg-white border">
+                                        <option value="">-- Select Case Type --</option>
+                                        @foreach($caseTypes ?? [] as $type)
+                                            <option value="{{ $type->id }}" @selected(old('case_type_id', $case->case_type_id) == $type->id)>{{ $type->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label for="case_purok_id" class="block text-xs font-bold text-slate-700 mb-1">Purok Area</label>
+                                    <select name="purok_id" id="case_purok_id" class="w-full text-xs rounded-lg border-slate-300 focus:ring-blue-500 p-2.5 bg-white border">
+                                        <option value="">-- Barangay-wide / Not specified --</option>
+                                        @foreach($puroks ?? [] as $purok)
+                                            <option value="{{ $purok->id }}" @selected(old('purok_id', $case->purok_id) == $purok->id)>{{ $purok->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label for="case_assigned_to" class="block text-xs font-bold text-slate-700 mb-1">Assigned Conciliator / Officer</label>
+                                    <select name="assigned_to" id="case_assigned_to" class="w-full text-xs rounded-lg border-slate-300 focus:ring-blue-500 p-2.5 bg-white border">
+                                        <option value="">-- Select Lupon Conciliator --</option>
+                                        @foreach($staffMembers ?? [] as $staff)
+                                            <option value="{{ $staff->id }}" @selected(old('assigned_to', $case->assigned_to ?? auth()->id()) == $staff->id)>{{ $staff->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- 3. Optional message to complainant & Confidentiality -->
+                            <div class="space-y-3">
+                                <div>
+                                    <label for="case_message_to_complainant" class="block text-xs font-bold text-slate-700 mb-1">Message to Complainant (Optional Notification Note)</label>
+                                    <input type="text" name="message_to_complainant" id="case_message_to_complainant" placeholder="e.g. Please proceed to the Barangay Hall on summons schedule..." class="w-full text-xs rounded-lg border-slate-300 focus:ring-blue-500 p-2.5 bg-white border text-slate-800" />
+                                </div>
+
+                                <label class="flex items-center gap-2 cursor-pointer text-xs text-slate-700">
+                                    <input type="checkbox" name="is_confidential" value="1" @checked($case->is_confidential) class="rounded text-red-600 focus:ring-red-500" />
+                                    <span class="font-semibold text-slate-800">Mark case as confidential (restricted staff access under RA 10173)</span>
+                                </label>
+                            </div>
+
+                            <!-- 4. Preview & Confirmation Action -->
+                            <div class="p-4 bg-blue-50/60 rounded-xl border border-blue-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                <div class="flex items-center gap-4 text-xs">
+                                    <div>
+                                        <span class="block text-[10px] font-bold uppercase text-blue-900">Docket Number Preview</span>
+                                        <span class="font-mono font-bold text-base text-blue-700">{{ $caseNumberPreview ?? '2026-001' }}</span>
+                                    </div>
+                                    <div class="h-8 w-px bg-blue-200"></div>
+                                    <div>
+                                        <span class="block text-[10px] font-bold uppercase text-slate-600">Blotter Ref Preview</span>
+                                        <span class="font-mono font-bold text-sm text-slate-800">{{ $blotterPreview ?? 'BLT-2026-0001' }}</span>
+                                    </div>
+                                </div>
+
+                                <button type="submit"
+                                        id="btn-confirm-case-docket"
+                                        disabled
+                                        class="px-6 py-2.5 rounded-xl font-bold text-xs text-white bg-slate-300 cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-xs">
+                                    <i class="fa-solid fa-stamp"></i>
+                                    <span>Confirm and Docket Case</span>
+                                </button>
+                            </div>
+
+                            <!-- Validation helper message -->
+                            <div id="case-docket-validation-hint" class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+                                <div class="font-bold flex items-center gap-1.5 text-amber-800">
+                                    <i class="fa-solid fa-circle-info text-amber-600"></i>
+                                    <span>Required before docketing:</span>
+                                </div>
+                                <ul class="list-disc list-inside text-[11px] text-amber-800 space-y-0.5 ml-1">
+                                    <li id="hint-case-type" class="text-amber-800">Select an Official Case Type</li>
+                                    <li id="hint-checklist" class="text-amber-800">Confirm all 4 KP Eligibility checklist criteria</li>
+                                </ul>
+                            </div>
+                        </form>
+                    </div>
                 @endif
 
                 <!-- Structured Facts & Narrative Card -->
@@ -1117,7 +1257,128 @@
 
 @include('admin.cases.partials.workflow-modals', ['case' => $case, 'staffMembers' => $staffMembers])
 
+<!-- Referral Modal from Docketing -->
+<div id="docketReferModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+            <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <i class="fa-solid fa-share text-blue-600"></i>
+                <span>Refer Case Outside Lupon Jurisdiction</span>
+            </h3>
+            <button type="button" onclick="closeDocketReferModal()" class="text-slate-400 hover:text-slate-600">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+        <form action="{{ route('admin.cases.refer', $case) }}" method="POST" class="space-y-4">
+            @csrf
+            <div>
+                <label for="docket_referral_target" class="block text-xs font-bold text-slate-700 mb-1">
+                    Target Agency / Forum <span class="text-red-500">*</span>
+                </label>
+                <select name="referral_target" id="docket_referral_target" required class="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white">
+                    <option value="PNP Women & Children Protection Desk (WCPD)">PNP Women &amp; Children Protection Desk (WCPD)</option>
+                    <option value="City Social Welfare & Development (CSWD)">City Social Welfare &amp; Development (CSWD)</option>
+                    <option value="City Prosecutor's Office">City Prosecutor's Office (Inquest/Preliminary Investigation)</option>
+                    <option value="Public Attorney's Office (PAO)">Public Attorney's Office (PAO)</option>
+                    <option value="Adjacent Barangay (Proper Jurisdiction)">Adjacent Barangay (Proper Jurisdiction)</option>
+                    <option value="Other Agency">Other Agency</option>
+                </select>
+            </div>
+            <div>
+                <label for="docket_referral_reason" class="block text-xs font-bold text-slate-700 mb-1">
+                    Reason for Referral <span class="text-red-500">*</span>
+                </label>
+                <textarea name="referral_reason" id="docket_referral_reason" rows="3" required minlength="5" placeholder="Document statutory or jurisdictional reason for referral..." class="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-blue-500"></textarea>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeDocketReferModal()" class="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800">
+                    Cancel
+                </button>
+                <button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs">
+                    Confirm Referral
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Not Proceeding Modal from Docketing -->
+<div id="notProceedingModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+            <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <i class="fa-solid fa-ban text-red-600"></i>
+                <span>Mark Case as Not Proceeding</span>
+            </h3>
+            <button type="button" onclick="closeNotProceedingModal()" class="text-slate-400 hover:text-slate-600">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+        <form action="{{ route('admin.cases.not-proceeding', $case) }}" method="POST" class="space-y-4">
+            @csrf
+            <div>
+                <label for="not_proceeding_reason" class="block text-xs font-bold text-slate-700 mb-1">Reason <span class="text-red-500">*</span></label>
+                <select name="reason" id="not_proceeding_reason" required class="w-full text-xs rounded-lg border border-slate-300 p-2.5 bg-white">
+                    <option value="">-- Select Reason --</option>
+                    <option value="Exempt matter / VAWC RA 9262 / Child Protection RA 7610">Exempt matter / VAWC RA 9262 / Child Protection RA 7610</option>
+                    <option value="Offense punishable by imprisonment exceeding 1 year or fine exceeding ₱5,000">Offense punishable by imprisonment exceeding 1 year or fine exceeding ₱5,000</option>
+                    <option value="Lack of territorial jurisdiction / Parties non-residents">Lack of territorial jurisdiction / Parties non-residents</option>
+                    <option value="Dispute resolved informally before docketing">Dispute resolved informally before docketing</option>
+                    <option value="Withdrawn by complainant">Withdrawn by complainant</option>
+                </select>
+            </div>
+            <div>
+                <label for="not_proceeding_explanation" class="block text-xs font-bold text-slate-700 mb-1">Detailed Explanation <span class="text-red-500">*</span></label>
+                <textarea name="explanation" id="not_proceeding_explanation" rows="3" required minlength="5" placeholder="Document administrative or legal basis..." class="w-full text-xs rounded-lg border border-slate-300 p-2.5 bg-white"></textarea>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeNotProceedingModal()" class="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800">
+                    Cancel
+                </button>
+                <button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg shadow-xs">
+                    Confirm Not Proceeding
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
+    function checkCaseDocketReady() {
+        const caseType = document.getElementById('case_case_type_id')?.value;
+        const sameBrgy = document.getElementById('kp_case_same_barangay')?.checked;
+        const kpMatter = document.getElementById('kp_case_kp_matter')?.checked;
+        const nonConf = document.getElementById('kp_case_non_confidential')?.checked;
+        const resVer = document.getElementById('kp_case_residency_verified')?.checked;
+
+        const allChecked = sameBrgy && kpMatter && nonConf && resVer;
+        const isReady = caseType && allChecked;
+
+        const btn = document.getElementById('btn-confirm-case-docket');
+        const hint = document.getElementById('case-docket-validation-hint');
+        const hintType = document.getElementById('hint-case-type');
+        const hintChecklist = document.getElementById('hint-checklist');
+
+        if (btn) {
+            if (isReady) {
+                btn.disabled = false;
+                btn.className = "px-6 py-2.5 rounded-xl font-bold text-xs text-white bg-blue-600 hover:bg-blue-700 shadow-sm cursor-pointer transition-all flex items-center justify-center gap-2";
+                if (hint) hint.classList.add('hidden');
+            } else {
+                btn.disabled = true;
+                btn.className = "px-6 py-2.5 rounded-xl font-bold text-xs text-white bg-slate-300 cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-xs";
+                if (hint) hint.classList.remove('hidden');
+                if (hintType) hintType.className = caseType ? 'text-slate-400 line-through' : 'text-amber-800 font-semibold';
+                if (hintChecklist) hintChecklist.className = allChecked ? 'text-slate-400 line-through' : 'text-amber-800 font-semibold';
+            }
+        }
+    }
+
+    function openDocketReferModal() { document.getElementById('docketReferModal')?.classList.remove('hidden'); }
+    function closeDocketReferModal() { document.getElementById('docketReferModal')?.classList.add('hidden'); }
+    function openNotProceedingModal() { document.getElementById('notProceedingModal')?.classList.remove('hidden'); }
+    function closeNotProceedingModal() { document.getElementById('notProceedingModal')?.classList.add('hidden'); }
+
     function switchCaseTab(tabKey) {
         document.querySelectorAll('.tab-pane').forEach(el => el.classList.add('hidden'));
         document.querySelectorAll('.tab-btn').forEach(btn => {

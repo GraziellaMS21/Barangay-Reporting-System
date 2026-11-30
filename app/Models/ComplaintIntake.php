@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ComplaintIntake extends Model
 {
@@ -15,6 +16,7 @@ class ComplaintIntake extends Model
         'tracking_code',
         'source',
         'source_report_id',
+        'blotter_id',
         'encoded_by',
         'purok_id',
         'complainant_name',
@@ -42,6 +44,7 @@ class ComplaintIntake extends Model
         'ai_confidence',
         'detected_language',
         'field_provenance',
+        'attachments',
         'confidentiality_screen_passed',
         'consent_at',
         'status',
@@ -59,6 +62,7 @@ class ComplaintIntake extends Model
             'when_happened' => 'datetime',
             'ai_suggestions' => 'array',
             'field_provenance' => 'array',
+            'attachments' => 'array',
             'confidentiality_screen_passed' => 'boolean',
             'consent_at' => 'datetime',
             'reviewed_at' => 'datetime',
@@ -74,6 +78,21 @@ class ComplaintIntake extends Model
     public function sourceReport(): BelongsTo
     {
         return $this->belongsTo(Report::class, 'source_report_id');
+    }
+
+    public function blotter(): BelongsTo
+    {
+        return $this->belongsTo(Blotter::class, 'blotter_id');
+    }
+
+    public function internalNotes(): HasMany
+    {
+        return $this->hasMany(ComplaintNote::class, 'complaint_id')->orderByDesc('created_at');
+    }
+
+    public function clarifications(): HasMany
+    {
+        return $this->hasMany(ComplaintClarification::class, 'complaint_id')->orderBy('created_at');
     }
 
     public function purok(): BelongsTo

@@ -125,6 +125,7 @@
                 $summonsLimit = (int) setting('cases.summons_limit', 3);
                 $isEligible = ($summonsCount >= $summonsLimit && in_array($case->status, [\App\Support\CaseStatus::FILED, \App\Support\CaseStatus::IN_MEDIATION, \App\Support\CaseStatus::UNSETTLED], true));
                 $statusColors = [
+                    'for_docketing' => 'blue',
                     'filed' => 'blue',
                     'in_mediation' => 'amber',
                     'settled' => 'green',
@@ -132,6 +133,8 @@
                     'escalated' => 'red',
                     'dismissed' => 'slate',
                     'withdrawn' => 'slate',
+                    'referred' => 'blue',
+                    'not_proceeding' => 'slate',
                 ];
                 $currentColor = $statusColors[$case->status] ?? 'slate';
             @endphp
@@ -139,7 +142,7 @@
                 <!-- Case No. & Details -->
                 <td class="py-3 pl-4 pr-3 sm:pl-6 text-xs" data-label="Case No.">
                     <a href="{{ route('admin.cases.show', $case) }}" class="font-mono font-bold text-blue-600 hover:underline inline-flex items-center gap-1.5">
-                        <span>{{ $case->case_number }}</span>
+                        <span>{{ $case->case_number ?: '[For Docketing]' }}</span>
                         @if($case->is_confidential)
                             <i class="fa-solid fa-lock text-red-500 text-[10px]" title="Confidential Case"></i>
                         @endif

@@ -33,9 +33,7 @@ class InfoRequestedMail extends Mailable
                 'report' => $this->report,
                 'infoRequest' => $this->infoRequest,
                 'trackingCode' => $this->report->tracking_code,
-                'trackingUrl' => $this->report->resident_access_token
-                    ? route('track.index').'#'.$this->report->resident_access_token
-                    : null,
+                'trackingUrl' => route('track.show', $this->report->tracking_code),
                 'question' => $this->infoRequest->question,
                 'reporterName' => $this->report->reporter_name,
             ],

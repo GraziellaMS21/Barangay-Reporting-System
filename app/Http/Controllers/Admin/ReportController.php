@@ -596,7 +596,6 @@ class ReportController extends Controller
                 'at' => $statusLog->created_at,
                 'title' => $statusLog->update_title.($statusLog->visible_to_resident === false ? ' (Internal)' : ''),
                 'body' => $statusLog->note,
-                'internal_note' => $statusLog->internal_note,
                 'visible_to_resident' => $statusLog->visible_to_resident !== false,
                 'user' => $statusLog->onBehalfOf ? $statusLog->user?->name.' on behalf of '.$statusLog->onBehalfOf->name : $statusLog->user?->name,
             ]);
@@ -614,15 +613,6 @@ class ReportController extends Controller
                 'title' => 'Information request',
                 'body' => $body,
                 'user' => $requester,
-            ]);
-        }
-
-        foreach ($report->internalNotes as $internalNote) {
-            $activityEntries->push([
-                'at' => $internalNote->created_at,
-                'title' => 'Internal note',
-                'body' => $internalNote->body,
-                'user' => $internalNote->user?->name,
             ]);
         }
 
@@ -1367,6 +1357,7 @@ class ReportController extends Controller
     ): RedirectResponse|JsonResponse {
         $validated = $request->validate([
             'question' => ['required', 'string', 'max:2000'],
+            'user_id' => ['nullable', 'integer'],
         ]);
 
         $infoRequest = $report->infoRequests()->create([
@@ -1386,10 +1377,12 @@ class ReportController extends Controller
         // Chat-modal clients send with Accept: application/json and append the
         // message without reloading; normal form posts keep the redirect flow.
         if ($request->expectsJson()) {
+            $scopedUserId = $request->input('user_id') ? (int) $request->input('user_id') : null;
+
             return response()->json([
                 'report_status' => $report->fresh()->status,
-                'summary' => $this->infoThreadSummary($report),
-                'messages' => $this->infoThreadMessages($report),
+                'summary' => $this->infoThreadSummary($report, $scopedUserId),
+                'messages' => $this->infoThreadMessages($report, $scopedUserId),
             ], 201);
         }
 
@@ -1402,8 +1395,11 @@ class ReportController extends Controller
      */
     public function infoThread(Request $request, Report $report): JsonResponse
     {
+        $userId = $request->query('user_id');
+        $scopedUserId = $userId ? (int) $userId : null;
+
         if ($request->boolean('seen')) {
-            $this->markInfoThreadSeen($report);
+            $this->markInfoThreadSeen($report, $scopedUserId);
         }
 
         return response()->json([
@@ -1416,24 +1412,28 @@ class ReportController extends Controller
                 'description' => $report->description,
                 'purok' => $report->purok?->name,
             ],
-            'summary' => $this->infoThreadSummary($report),
-            'messages' => $this->infoThreadMessages($report),
+            'summary' => $this->infoThreadSummary($report, $scopedUserId),
+            'messages' => $this->infoThreadMessages($report, $scopedUserId),
         ]);
     }
 
     /**
      * @return array{count: int, awaiting_reply: bool, unread: int}
      */
-    public function infoThreadSummary(Report $report): array
+    public function infoThreadSummary(Report $report, ?int $userId = null): array
     {
-        $requests = $report->infoRequests()->orderBy('created_at')->with('requester:id,name')->get();
+        $query = $report->infoRequests()->orderBy('created_at');
+        if ($userId !== null) {
+            $query->where('requested_by', $userId);
+        }
+        $requests = $query->with('requester:id,name')->get();
         $last = $requests->last();
         $awaitingReply = $last !== null && $last->responded_at === null;
 
         return [
             'count' => $requests->count(),
             'awaiting_reply' => $awaitingReply,
-            'unread' => $this->unreadInfoReplyCount($report, $requests),
+            'unread' => $this->unreadInfoReplyCount($report, $requests, $userId),
         ];
     }
 
@@ -1442,10 +1442,14 @@ class ReportController extends Controller
      *
      * @return array<int, array{id: int, sender: string, sender_name: string, text: string, at: string}>
      */
-    private function infoThreadMessages(Report $report): array
+    private function infoThreadMessages(Report $report, ?int $userId = null): array
     {
         $messages = [];
-        $requests = $report->infoRequests()->orderBy('created_at')->orderBy('id')->with('requester:id,name')->get();
+        $query = $report->infoRequests()->orderBy('created_at')->orderBy('id');
+        if ($userId !== null) {
+            $query->where('requested_by', $userId);
+        }
+        $requests = $query->with('requester:id,name')->get();
 
         foreach ($requests as $request) {
             $messages[] = [
@@ -1471,10 +1475,11 @@ class ReportController extends Controller
     }
 
     /** Resident replies newer than the staff member's last seen marker. */
-    private function unreadInfoReplyCount(Report $report, ?iterable $requests = null): int
+    private function unreadInfoReplyCount(Report $report, ?iterable $requests = null, ?int $userId = null): int
     {
-        $seenAt = session('info_thread_seen.'.$report->id);
-        $requests ??= $report->infoRequests()->whereNotNull('responded_at')->get();
+        $sessionKey = 'info_thread_seen.'.$report->id.($userId ? '.'.$userId : '');
+        $seenAt = session($sessionKey) ?? session('info_thread_seen.'.$report->id);
+        $requests ??= ($userId ? $report->infoRequests()->where('requested_by', $userId)->whereNotNull('responded_at')->get() : $report->infoRequests()->whereNotNull('responded_at')->get());
 
         return collect($requests)
             ->filter(fn ($request) => $request->responded_at !== null && $request->response)
@@ -1482,15 +1487,19 @@ class ReportController extends Controller
             ->count();
     }
 
-    private function markInfoThreadSeen(Report $report): void
+    private function markInfoThreadSeen(Report $report, ?int $userId = null): void
     {
-        $latestReply = $report->infoRequests()
+        $query = $report->infoRequests()
             ->whereNotNull('responded_at')
-            ->orderByDesc('responded_at')
-            ->value('responded_at');
+            ->orderByDesc('responded_at');
+        if ($userId !== null) {
+            $query->where('requested_by', $userId);
+        }
+        $latestReply = $query->value('responded_at');
 
         if ($latestReply !== null) {
-            session(['info_thread_seen.'.$report->id => $latestReply]);
+            $sessionKey = 'info_thread_seen.'.$report->id.($userId ? '.'.$userId : '');
+            session([$sessionKey => $latestReply]);
         }
     }
 
@@ -1548,7 +1557,7 @@ class ReportController extends Controller
             abort_unless(($reviewer->isAdmin() || $report->reviewed_by === $reviewer->id)
                 && ($report->assigned_to === null || $report->assigned_to === $reviewer->id), 403);
         }
-        $requireProof = ! $staffMode || config('reports.staff_resolution_requires_proof', true);
+        $requireProof = ! $assigneeResolution && (! $staffMode || config('reports.staff_resolution_requires_proof', true));
 
         $files = array_values($validated['proof_photos'] ?? []);
         if ($requireProof && $files === [] && ! $report->proofPhotos()->exists()) {

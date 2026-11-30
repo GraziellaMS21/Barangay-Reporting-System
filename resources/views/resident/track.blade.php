@@ -5,7 +5,7 @@
   <section class="hero hero-compact">
     <div class="hero-inner">
       <h1 data-i18n="hero_title">Track a report</h1>
-      <p data-i18n="hero_desc">Paste the private access key from your receipt or secure email link to see your report updates.</p>
+      <p data-i18n="hero_desc">Enter your tracking code to see your report updates and resolution status.</p>
       <div class="hero-actions">
         <a class="btn btn-ghost" href="{{ route('reports.create') }}">
           <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> <span data-i18n="hero_btn_back">Back to report form</span>
@@ -183,35 +183,33 @@
 
     <form id="track-form" method="POST" action="{{ route('track.search') }}" style="margin-top:1.25rem;">
       @csrf
-      <label class="sr-only" for="tracking_code" data-i18n="lbl_sr_tracking_code">Private access key</label>
+      <label class="sr-only" for="tracking_code" data-i18n="lbl_sr_tracking_code">Tracking code</label>
       <div class="track-input-group">
         <input id="tracking_code" class="track-input-field" type="text" name="tracking_code"
-          placeholder="Paste your private access key" autocomplete="off" required maxlength="100">
+          placeholder="e.g. BRG-XXXXXX" autocomplete="off" required maxlength="100">
         <button type="submit" id="btn-track-submit" class="btn btn-navy" style="min-height:52px;padding:0 1.5rem;font-weight:800;font-size:0.95rem;">
           <i class="fa-solid fa-arrow-right" aria-hidden="true"></i> <span id="track-btn-text" data-i18n="btn_check_status">Check Status</span>
         </button>
       </div>
       <p class="field-hint" style="margin-top:0.6rem;font-size:0.82rem;color:#64748b;">
-        <span data-i18n="hint_example">Paste the 64-character key from your receipt or open the private link in your email. Use your BRG reference when contacting barangay staff.</span>
+        <span data-i18n="hint_example">Example format:</span> <code style="background:#f1f5f9;padding:0.15rem 0.4rem;border-radius:4px;color:var(--blue);font-weight:600;">BRG-XXXXXX</code>
       </p>
 
-      @if($recentReports !== [])
-        <div class="mt-4 border-t border-slate-200 pt-3">
-          <p class="mb-2 text-xs font-bold uppercase text-slate-600" data-i18n="recent_codes_label">Recently opened in this session:</p>
-          <div class="flex flex-wrap gap-2">
-            @foreach($recentReports as $reference)
-              <a class="recent-code-chip" href="{{ route('track.show', $reference) }}">{{ $reference }}</a>
-            @endforeach
-          </div>
+      <div class="mt-4 border-t border-slate-200 pt-3" id="recent-codes-wrap" style="{{ $recentReports !== [] ? '' : 'display:none;' }}">
+        <p class="mb-2 text-xs font-bold uppercase text-slate-600" data-i18n="recent_codes_label">Recently opened in this session:</p>
+        <div class="flex flex-wrap gap-2">
+          @foreach($recentReports as $reference)
+            <a class="recent-code-chip" href="{{ route('track.show', $reference) }}">{{ $reference }}</a>
+          @endforeach
         </div>
-      @endif
+      </div>
     </form>
   </section>
 
   <!-- Help & Instructions Card -->
   <section class="card track-help-card">
     <h3 class="card-title" style="font-size:1.1rem;font-weight:800;color:var(--ink);margin-bottom:1rem;" data-i18n="help_title">
-      <i class="fa-solid fa-circle-question" style="color:var(--blue);"></i> Where can I find my private access key?
+      <i class="fa-solid fa-circle-question" style="color:var(--blue);"></i> Where can I find my tracking code?
     </h3>
 
     <div>
@@ -219,7 +217,7 @@
         <div class="help-step-num">1</div>
         <div>
           <strong style="color:var(--ink);font-size:0.92rem;display:block;" data-i18n="step1_title">Confirmation Screen</strong>
-          <span style="font-size:0.86rem;color:#64748b;" data-i18n="step1_desc">Your private access key is shown on the protected success screen immediately after you submit.</span>
+          <span style="font-size:0.86rem;color:#64748b;" data-i18n="step1_desc">Your tracking code is shown on the confirmation screen immediately after submission.</span>
         </div>
       </div>
 
@@ -235,7 +233,7 @@
         <div class="help-step-num">3</div>
         <div>
           <strong style="color:var(--ink);font-size:0.92rem;display:block;" data-i18n="step3_title">Contact the Barangay Hall</strong>
-          <span style="font-size:0.86rem;color:#64748b;" data-i18n="step3_desc">If you misplaced your code, you can contact the Barangay Calarian office with your name and reported location.</span>
+          <span style="font-size:0.86rem;color:#64748b;" data-i18n="step3_desc">If you misplaced your tracking code, contact Barangay Calarian staff with your name and reported location.</span>
         </div>
       </div>
     </div>
@@ -245,43 +243,43 @@
     const trackI18n = {
       en: {
         hero_title: "Track a report",
-        hero_desc: "Paste the private access key from your receipt or secure email link to see your report updates.",
+        hero_desc: "Enter your tracking code to see your report updates and resolution status.",
         hero_btn_back: "Back to report form",
         track_title: "Look Up Your Report",
         track_desc: "Check live review, office assignments, and resolution proof",
-        lbl_sr_tracking_code: "Private access key",
-        placeholder_code: "Paste your private access key",
+        lbl_sr_tracking_code: "Tracking code",
+        placeholder_code: "e.g. BRG-XXXXXX",
         btn_check_status: "Check Status",
         btn_checking: "Checking...",
-        hint_example: "Paste the 64-character key from your receipt or open the private link in your email. Use your BRG reference when contacting barangay staff.",
+        hint_example: "Enter your tracking code (e.g. BRG-XXXXXX) provided upon submission.",
         recent_codes_label: "Recently opened in this session:",
-        help_title: "Where can I find my private access key?",
+        help_title: "Where can I find my tracking code?",
         step1_title: "Confirmation Screen",
-        step1_desc: "Your private access key is shown on the protected success screen immediately after you submit.",
+        step1_desc: "Your tracking code is shown on the confirmation screen immediately after submission.",
         step2_title: "Personal Notes or Screenshot",
         step2_desc: "If you took a screenshot or copied the code when reporting, check your saved photos or clipboard.",
         step3_title: "Contact the Barangay Hall",
-        step3_desc: "If you misplaced your key, contact Barangay Calarian for staff-assisted recovery. The public reference code cannot restore access."
+        step3_desc: "If you misplaced your tracking code, contact Barangay Calarian staff with your name and reported location."
       },
       fil: {
         hero_title: "Subaybayan ang ulat",
-        hero_desc: "Ilagay ang pribadong access key mula sa resibo o secure na email link upang makita ang mga update sa iyong ulat.",
+        hero_desc: "Ilagay ang iyong tracking code upang makita ang estado at mga update sa iyong ulat.",
         hero_btn_back: "Bumalik sa form ng ulat",
         track_title: "Hanapin ang Iyong Ulat",
         track_desc: "Suriin ang pagsusuri ng kawani, itinalagang tanggapan, at patunay ng pagkakaayos",
-        lbl_sr_tracking_code: "Pribadong access key",
-        placeholder_code: "Ilagay ang pribadong access key",
+        lbl_sr_tracking_code: "Tracking code",
+        placeholder_code: "hal. BRG-XXXXXX",
         btn_check_status: "Suriin ang Estado",
         btn_checking: "Sinusuri...",
-        hint_example: "Ilagay ang 64-character na key mula sa resibo o buksan ang pribadong link sa email. Gamitin ang BRG reference kapag nakikipag-ugnayan sa barangay.",
+        hint_example: "Ilagay ang tracking code (hal. BRG-XXXXXX) na ibinigay sa iyo noong nagsumite ka.",
         recent_codes_label: "Kamakailang binuksan sa session na ito:",
-        help_title: "Saan ko mahahanap ang pribadong access key?",
+        help_title: "Saan ko mahahanap ang tracking code?",
         step1_title: "Screen ng Pagkumpirma",
-        step1_desc: "Ipinapakita ang pribadong access key sa protektadong screen ng kumpirmasyon pagkatapos magsumite.",
+        step1_desc: "Ipinapakita ang tracking code sa screen ng kumpirmasyon pagkatapos magsumite.",
         step2_title: "Mga Tala o Screenshot",
-        step2_desc: "Kung kumuha ka ng screenshot o kinopya ang code noong nag-ulat ka, tingnan ang iyong mga naka-save na larawan o clipboard.",
+        step2_desc: "Kung kumuha ka ng screenshot o kinopya ang code noong nag-ulat ka, tingnan ang iyong mga larawan o clipboard.",
         step3_title: "Makipag-ugnayan sa Barangay Hall",
-        step3_desc: "Kung naiwala mo ang key, makipag-ugnayan sa Barangay Calarian para sa tulong ng kawani. Hindi nagbibigay ng access ang public reference code."
+        step3_desc: "Kung naiwala mo ang tracking code, makipag-ugnayan sa Barangay Calarian gamit ang iyong pangalan at iniulat na lokasyon."
       }
     };
 
@@ -322,10 +320,10 @@
 
 
       const trackForm = document.getElementById('track-form');
-      const accessKeyFromFragment = window.location.hash.slice(1);
-      if (trackForm && /^[a-f0-9]{64}$/i.test(accessKeyFromFragment)) {
+      const fragment = window.location.hash.slice(1).trim();
+      if (trackForm && fragment) {
         const input = document.getElementById('tracking_code');
-        input.value = accessKeyFromFragment.toLowerCase();
+        input.value = fragment.toUpperCase();
         window.history.replaceState(null, document.title, window.location.pathname + window.location.search);
         trackForm.requestSubmit();
       }

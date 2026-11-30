@@ -5,7 +5,7 @@
   <section class="hero hero-compact">
     <div class="hero-inner">
       <h1 data-i18n="hero_title">Thank you for letting us know</h1>
-      <p data-i18n="hero_desc">Your report has been received. Keep the public reference for staff inquiries and the private access key for tracking.</p>
+      <p data-i18n="hero_desc">Your report has been received. Save your tracking code to monitor its status and updates.</p>
     </div>
   </section>
 @endsection
@@ -195,23 +195,13 @@
   </div>
 
   <p style="font-size: 0.88rem; color: #64748b; margin: 0 auto; max-width: 420px;" data-i18n="save_code_hint">
-    Keep this reference code for staff inquiries. Use the private access key below to view or update your report. Do not post the key publicly.
+    Keep this tracking code to check status updates or communicate with barangay staff.
   </p>
 
-  <div class="tracking-code-container" style="margin-top:1rem;">
-    <span style="font-size:0.78rem;text-transform:uppercase;font-weight:700;letter-spacing:0.05em;color:#64748b;">Private resident access key</span>
-    <div class="tracking-code-display" style="font-size:0.78rem;overflow-wrap:anywhere;">{{ $residentAccessToken }}</div>
-    <p style="font-size:0.8rem;color:#64748b;margin:0.5rem 0 0;">This key authorizes viewing and resident actions. Save it privately. Your email receipt, if provided, also contains a secure access link.</p>
-  </div>
-
   <div class="success-actions-wrap">
-    <form method="POST" action="{{ route('track.search') }}" style="display:inline-flex;">
-      @csrf
-      <input type="hidden" name="tracking_code" value="{{ $residentAccessToken }}">
-      <button class="btn btn-gold" type="submit" style="font-weight: 800; min-height: 44px; padding: 0.65rem 1.4rem; display: inline-flex; align-items: center; gap: 0.5rem;" data-i18n="btn_track">
-        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> <span>Track this report</span>
-      </button>
-    </form>
+    <a href="{{ route('track.show', $report->tracking_code) }}" class="btn btn-gold" style="font-weight: 800; min-height: 44px; padding: 0.65rem 1.4rem; display: inline-flex; align-items: center; gap: 0.5rem;" data-i18n="btn_track">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> <span>Track this report</span>
+    </a>
     <button type="button" class="btn btn-outline" onclick="window.print()" style="font-weight: 700; min-height: 44px; padding: 0.65rem 1.4rem; display: inline-flex; align-items: center; gap: 0.5rem;" data-i18n="btn_print_slip">
       <i class="fa-solid fa-print" aria-hidden="true"></i> <span>Print Slip</span>
     </button>
@@ -248,14 +238,14 @@
 const successI18n = {
   en: {
     hero_title: "Thank you for letting us know",
-    hero_desc: "Your report has been received. Keep the public reference for staff inquiries and the private access key for tracking.",
+    hero_desc: "Your report has been received. Save your tracking code to monitor its status and updates.",
     success_title: "Report Submitted Successfully!",
     success_desc: "Your concern has been queued for barangay staff review.",
-    lbl_tracking_code: "Your Public Reference Code",
+    lbl_tracking_code: "Your Unique Tracking Code",
     btn_copy_code: "Copy Tracking Code",
     copied_text: "Copied to Clipboard!",
     copied_aria: "Tracking code copied to clipboard",
-    save_code_hint: "Keep this reference code for staff inquiries. Use the private access key below to view or update your report. Do not post the key publicly.",
+    save_code_hint: "Keep this tracking code to check status updates or communicate with barangay staff.",
     btn_track: "Track this report",
     btn_print_slip: "Print Slip",
     btn_new_report: "Submit another report",
@@ -264,14 +254,14 @@ const successI18n = {
   },
   fil: {
     hero_title: "Salamat sa pagpapaalam sa amin",
-    hero_desc: "Natanggap na ang ulat. Itabi ang public reference para sa tanong sa kawani at ang pribadong access key para sa pagsubaybay.",
+    hero_desc: "Natanggap na ang ulat. Itabi ang iyong tracking code para sa pagsubaybay sa estado nito.",
     success_title: "Matagumpay na Naisumite ang Ulat!",
     success_desc: "Ang iyong ulat ay nakapila na para sa pagsusuri ng kawani ng barangay.",
-    lbl_tracking_code: "Ang Iyong Public Reference Code",
+    lbl_tracking_code: "Ang Iyong Tracking Code",
     btn_copy_code: "Kopyahin ang Tracking Code",
     copied_text: "Nakopya na sa Clipboard!",
     copied_aria: "Nakopya na ang tracking code sa clipboard",
-    save_code_hint: "Itabi ang reference code para sa mga tanong sa kawani. Gamitin ang pribadong access key sa ibaba upang makita o baguhin ang ulat. Huwag ibahagi ang key sa publiko.",
+    save_code_hint: "Itabi ang tracking code na ito upang masubaybayan ang estado o makipag-ugnayan sa kawani ng barangay.",
     btn_track: "Subaybayan ang ulat na ito",
     btn_print_slip: "I-print ang Slip",
     btn_new_report: "Magsumite ng isa pang ulat",

@@ -21,6 +21,7 @@ class BarangayCase extends Model
 
     protected $fillable = [
         'case_number',
+        'blotter_record_number',
         'fiscal_year_id',
         'case_type_id',
         'record_type',

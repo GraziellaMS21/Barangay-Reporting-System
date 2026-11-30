@@ -13,6 +13,8 @@ Route::middleware(['auth', 'role:staff'])->prefix('assignments')->name('assignme
     Route::get('/{report}/photo', [ReportController::class, 'photo'])->name('photo');
     Route::get('/{report}/photos/{photo}', [ReportController::class, 'showPhoto'])->name('photos.show');
     Route::post('/{report}/updates', [ReportController::class, 'storeUpdate'])->name('updates.store');
+    Route::get('/{report}/info-requests', [ReportController::class, 'infoThread'])->name('info-requests.index');
+    Route::post('/{report}/info-requests', [ReportController::class, 'storeInfoRequest'])->name('info-requests.store');
     Route::post('/{report}/resolve', [ReportController::class, 'proposeResolution'])->name('resolve');
     Route::post('/{report}/return-to-staff', [ReportController::class, 'returnToStaff'])->name('return');
 });

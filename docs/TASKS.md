@@ -39,6 +39,10 @@ The FC1–FC7 groupings in the Master Specification provide near-term functional
 
 **FC5 status:** Fully implemented and verified across FC5.1 (personnel, accounts, roles/permissions), FC5.2 (categories, offices, routing, numbering), FC5.3 (Purok and GIS administration), FC5.4-UI (setup wizard layout and hall background alignment), and FC5.4 (floating setup guide widget with persistent state and register integration). Test suites passed: 4 Floating Setup Guide tests (17 assertions), 11 Setup wizard & middleware tests (41 assertions), and 67 Admin feature tests (314 assertions). Pint code styling clean.
 
+**FC6 scope:** Accurate dashboard statistics, reliable statutory Reports Center (printable and exportable official reports with signature blocks and "DRAFT: Unconfirmed" badges), and a new visual Analytics tab providing 6 core views (volume over time, categories & status, Purok distribution with explicit unknown location handling, resolution performance, referral follow-up, and personnel workload) with CSV and print export.
+
+**FC6 status:** Fully implemented and verified across FC6.1 (dashboard statistics & metric reconciliation), FC6.2 (Reports Center 11-report catalog & filters), FC6.3 (exports in CSV, XLSX, PDF, Print with formula injection prevention and history logging), and FC6.4 (new Visual Analytics tab with 6 visual views, matching query definitions, export pipeline, advisory labels, and role authorization). Test suites passed: 6 Monitoring and Reports Center Analytics tests (57 assertions), 8 Reports Center tests (118 assertions), 11 Dashboard tests (74 assertions), 5 Staff/Secretary dashboard tests (58 assertions), and 73 Admin feature tests (371 assertions). Pint code styling clean.
+
 ---
 
 ## 1. Summary of Completed Baseline Milestones

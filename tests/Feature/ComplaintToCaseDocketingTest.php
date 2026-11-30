@@ -7,8 +7,10 @@ use App\Models\CaseParty;
 use App\Models\CaseType;
 use App\Models\ComplaintIntake;
 use App\Models\FiscalYear;
+use App\Models\Party;
 use App\Models\Permission;
 use App\Models\Purok;
+use App\Models\Report;
 use App\Models\User;
 use Database\Seeders\RequiredDataSeeder;
 use Illuminate\Database\QueryException;
@@ -307,19 +309,106 @@ class ComplaintToCaseDocketingTest extends TestCase
     }
 
     /**
-     * FC3.4.6: Direct case create view displays D-6 notice directing staff to Complaints Intake.
+     * FC3.4.6: Direct case create route is closed per D-6 and redirects to Complaints index.
      */
-    public function test_direct_case_create_view_displays_d6_complaint_intake_notice(): void
+    public function test_direct_case_create_route_is_closed_and_redirects_to_complaints(): void
     {
         $response = $this->actingAs($this->staff)->get(route('admin.cases.create'));
 
-        $response->assertOk();
-        $response->assertSee('Notice: Katarungang Pambarangay Intake Procedure');
-        $response->assertSee(route('admin.complaints.create'));
+        $response->assertRedirect(route('admin.complaints.index'));
+        $response->assertSessionHas('warning');
     }
 
     /**
-     * FC3.4.7: Walk-in complaint creation under D-7 assigns official CMP- sequence.
+     * FC3.4.7: Direct case POST without an originating complaint intake is strictly forbidden per D-6.
+     */
+    public function test_direct_case_store_without_complaint_is_forbidden_and_redirects_to_complaints(): void
+    {
+        $response = $this->actingAs($this->staff)->post(route('admin.cases.store'), [
+            'case_type_id' => $this->caseType->id,
+            'filed_on' => now()->toDateString(),
+            'narrative' => 'Attempting direct case creation without originating complaint intake.',
+            'parties' => [
+                ['role' => 'complainant', 'full_name' => 'Direct Complainant', 'residency_status' => 'resident'],
+                ['role' => 'respondent', 'full_name' => 'Direct Respondent', 'residency_status' => 'resident'],
+            ],
+        ]);
+
+        $response->assertRedirect(route('admin.complaints.index'));
+        $response->assertSessionHas('error');
+        $this->assertEquals(0, BarangayCase::count());
+    }
+
+    /**
+     * FC3.4.8: Direct convert report to case route is closed per D-6 and redirects to complaints intake.
+     */
+    public function test_convert_report_to_case_redirects_to_complaints_intake_endorsement(): void
+    {
+        $category = \App\Models\Category::firstOrCreate(['name' => 'Disturbance', 'slug' => 'disturbance']);
+        $report = Report::create([
+            'tracking_code' => 'BRG-REPORT01',
+            'description' => 'Loud disturbance report.',
+            'category_id' => $category->id,
+            'status' => 'under_review',
+            'fiscal_year_id' => $this->fy->id,
+        ]);
+
+        $response = $this->actingAs($this->staff)->post(route('admin.reports.convert-to-case', $report));
+
+        $response->assertRedirect(route('admin.complaints.create', ['source_report_id' => $report->id]));
+        $response->assertSessionHas('warning');
+    }
+
+    /**
+     * FC3.4.9: Docketing integrates PartyMatchingService to reuse existing matching parties.
+     */
+    public function test_docketing_uses_party_matching_service_to_deduplicate_parties(): void
+    {
+        // Pre-existing party in database
+        $existingParty = Party::create([
+            'full_name' => 'Guillermo Eleazar',
+            'contact_number' => '0917-999-0000',
+            'address_line' => 'Purok 1, Calarian',
+            'residency_status' => 'resident',
+        ]);
+
+        $intake = ComplaintIntake::create([
+            'tracking_code' => 'TRK-MATCH0001',
+            'source' => 'online_portal',
+            'complainant_name' => 'Guillermo Eleazar', // Exact match
+            'complainant_contact' => '0917-999-0000',
+            'complainant_address' => 'Purok 1, Calarian',
+            'respondent_name' => 'New Respondent Person',
+            'respondent_address' => 'Purok 1, Calarian',
+            'what_happened' => 'Boundary altercation.',
+            'rights_and_relief' => 'Fence removal.',
+            'confidentiality_screen_passed' => true,
+            'consent_at' => now(),
+            'status' => 'pending',
+            'submitted_at' => now(),
+        ]);
+
+        $response = $this->actingAs($this->staff)->post(route('admin.complaints.docket', $intake), [
+            'case_type_id' => $this->caseType->id,
+            'what_happened' => 'Boundary altercation verified.',
+            'kp_eligibility' => [
+                'same_barangay' => '1',
+                'kp_matter' => '1',
+                'non_confidential' => '1',
+                'residency_verified' => '1',
+            ],
+        ]);
+
+        $response->assertRedirect();
+
+        // Ensure PartyMatchingService reused existing party and did not create duplicate
+        $matchingParties = Party::where('full_name', 'Guillermo Eleazar')->get();
+        $this->assertCount(1, $matchingParties);
+        $this->assertEquals($existingParty->id, $matchingParties->first()->id);
+    }
+
+    /**
+     * FC3.4.10: Walk-in complaint creation under D-7 assigns official CMP- sequence.
      */
     public function test_walk_in_complaint_creation_is_preserved_under_d7(): void
     {
@@ -348,7 +437,7 @@ class ComplaintToCaseDocketingTest extends TestCase
     }
 
     /**
-     * FC3.4.8: Legacy case without originating complaint intake retains legacy marker without fake CMP.
+     * FC3.4.11: Legacy case without originating complaint intake retains legacy marker without fake CMP.
      */
     public function test_legacy_cases_without_complaint_retain_legacy_marker(): void
     {

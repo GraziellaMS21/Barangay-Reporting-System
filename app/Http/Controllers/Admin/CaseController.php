@@ -47,8 +47,13 @@ class CaseController extends Controller
     /**
      * Display a paginated docket list of barangay cases.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
+        // Enforce module separation: Redirect legacy pending_intake tab to dedicated Complaints module
+        if ($request->query('tab') === 'pending_intake') {
+            return redirect()->route('admin.complaints.index');
+        }
+
         $user = $request->user();
         $viewingFy = $this->fiscalYearContext->viewing();
         $selectedFy = $request->query('fiscal_year_id', $viewingFy?->id);
@@ -95,18 +100,6 @@ class CaseController extends Controller
 
         $cases = $query->paginate(20)->withQueryString();
 
-        $activeTab = $request->query('tab', 'docket');
-        $pendingIntakesCount = ComplaintIntake::query()->where('status', 'pending')->count();
-        $pendingIntakes = null;
-
-        if ($activeTab === 'pending_intake') {
-            $pendingIntakes = ComplaintIntake::query()
-                ->where('status', 'pending')
-                ->latest('submitted_at')
-                ->paginate(20)
-                ->withQueryString();
-        }
-
         $caseTypes = CaseType::query()->where('is_active', true)->orderBy('sort_order')->get();
         $puroks = Purok::query()->orderBy('name')->get();
         $staffMembers = User::query()->where('is_active', true)->orderBy('name')->get()
@@ -123,10 +116,7 @@ class CaseController extends Controller
             'purokId',
             'residency',
             'assignedTo',
-            'search',
-            'activeTab',
-            'pendingIntakesCount',
-            'pendingIntakes'
+            'search'
         ));
     }
 
@@ -184,20 +174,27 @@ class CaseController extends Controller
     }
 
     /**
-     * Show the form for docketing a new case.
+     * Show the form for docketing a new case (Gated per Decision D-6).
      */
-    public function create(Request $request): View
+    public function create(Request $request): RedirectResponse
     {
-        $sourceReportId = $request->query('source_report_id');
-        $sourceReport = $sourceReportId ? Report::find($sourceReportId) : null;
-
+        // Enforce Decision D-6: Cases cannot be created directly without an originating complaint intake
         $sourceIntakeId = $request->query('intake_id');
-        $sourceIntake = $sourceIntakeId ? ComplaintIntake::find($sourceIntakeId) : null;
+        if ($sourceIntakeId) {
+            $sourceIntake = ComplaintIntake::find($sourceIntakeId);
+            if ($sourceIntake) {
+                return redirect()->route('admin.complaints.show', $sourceIntake);
+            }
+        }
 
-        $caseTypes = CaseType::query()->where('is_active', true)->orderBy('sort_order')->get();
-        $puroks = Purok::query()->orderBy('name')->get();
+        $sourceReportId = $request->query('source_report_id');
+        if ($sourceReportId) {
+            return redirect()->route('admin.complaints.create', ['source_report_id' => $sourceReportId])
+                ->with('warning', 'Barangay Cases cannot be created directly from reports (Decision D-6). Please endorse as a Complaint Intake first.');
+        }
 
-        return view('admin.cases.create', compact('sourceReport', 'sourceIntake', 'caseTypes', 'puroks'));
+        return redirect()->route('admin.complaints.index')
+            ->with('warning', 'Barangay Cases cannot be created directly (Decision D-6). Every case must originate from an eligible Complaint Intake.');
     }
 
     /**
@@ -205,6 +202,13 @@ class CaseController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        // Enforce Decision D-6: Direct case creation is forbidden without originating complaint intake
+        $sourceIntakeId = $request->input('source_intake_id');
+        if (! $sourceIntakeId || ! ($intake = ComplaintIntake::find($sourceIntakeId))) {
+            return redirect()->route('admin.complaints.index')
+                ->with('error', 'Direct case creation is forbidden per Katarungang Pambarangay rule D-6. Cases must originate from an eligible Complaint Intake.');
+        }
+
         $validated = $request->validate([
             'case_type_id' => ['required', 'exists:case_types,id'],
             'filed_on' => ['required', 'date', 'before_or_equal:today'],
@@ -567,12 +571,12 @@ class CaseController extends Controller
     }
 
     /**
-     * Hook to convert a problem report into a blotter case.
+     * Hook to convert a problem report into a blotter case (Gated per Decision D-6).
      */
     public function convertFromReport(Request $request, Report $report): RedirectResponse
     {
-        return redirect()->route('admin.cases.create', [
+        return redirect()->route('admin.complaints.create', [
             'source_report_id' => $report->id,
-        ]);
+        ])->with('warning', 'Community reports cannot be converted directly into Barangay Cases (Decision D-6). Please endorse as a Complaint Intake first.');
     }
 }

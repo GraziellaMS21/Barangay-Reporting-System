@@ -86,12 +86,12 @@ class StaffCaseIntakeDocketingTest extends TestCase
         $response = $this->actingAs($this->staff)
             ->get(route('admin.cases.index', ['tab' => 'pending_intake']));
 
-        $response->assertOk();
-        $response->assertSee('Pending Intakes');
-        $response->assertSee('Juan Dela Cruz');
-        $response->assertSee('Pedro Penduko');
-        $response->assertSee('Review & Docket');
-        $response->assertSee('Reject');
+        $response->assertRedirect(route('admin.complaints.index'));
+
+        $followed = $this->actingAs($this->staff)->get(route('admin.complaints.index'));
+        $followed->assertOk();
+        $followed->assertSee('Juan Dela Cruz');
+        $followed->assertSee('Pedro Penduko');
     }
 
     public function test_docket_this_prefills_case_creation_form_from_intake(): void
@@ -118,12 +118,7 @@ class StaffCaseIntakeDocketingTest extends TestCase
         $response = $this->actingAs($this->staff)
             ->get(route('admin.cases.create', ['intake_id' => $intake->id]));
 
-        $response->assertOk();
-        $response->assertSee('Docketing from Resident Complaint Intake #'.$intake->id);
-        $response->assertSee('Agricultural boundary encroachment along tree line.');
-        $response->assertSee('Sitio Forestry boundary');
-        $response->assertSee('Maria Makiling');
-        $response->assertSee('Bernardo Carpio');
+        $response->assertRedirect(route('admin.complaints.show', $intake));
     }
 
     public function test_submitting_case_with_source_intake_id_marks_intake_docketed(): void

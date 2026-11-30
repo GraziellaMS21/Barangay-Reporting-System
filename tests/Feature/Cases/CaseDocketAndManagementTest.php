@@ -5,6 +5,7 @@ namespace Tests\Feature\Cases;
 use App\Models\BarangayCase;
 use App\Models\CaseType;
 use App\Models\Category;
+use App\Models\ComplaintIntake;
 use App\Models\FiscalYear;
 use App\Models\Permission;
 use App\Models\Personnel;
@@ -105,7 +106,20 @@ class CaseDocketAndManagementTest extends TestCase
     {
         $this->actingAs($this->staff);
 
+        $intake = ComplaintIntake::create([
+            'complainant_name' => 'Juan Dela Cruz',
+            'complainant_contact' => '0917-111-2222',
+            'complainant_address' => 'Purok 1',
+            'respondent_name' => 'Pedro Penduko',
+            'respondent_address' => 'Baliwasan',
+            'what_happened' => 'Valid dispute narrative.',
+            'status' => 'pending',
+            'consent_at' => now(),
+            'submitted_at' => now(),
+        ]);
+
         $response = $this->post('/admin/cases', [
+            'source_intake_id' => $intake->id,
             'case_type_id' => $this->caseType->id,
             'filed_on' => now()->toDateString(),
             'incident_date' => now()->subDays(2)->toDateString(),
@@ -167,7 +181,20 @@ class CaseDocketAndManagementTest extends TestCase
     {
         $this->actingAs($this->staff);
 
+        $intake = ComplaintIntake::create([
+            'complainant_name' => 'Solo Complainant',
+            'complainant_contact' => '0917-111-3333',
+            'complainant_address' => 'Purok 1',
+            'respondent_name' => 'Respondent X',
+            'respondent_address' => 'Purok 1',
+            'what_happened' => 'Valid dispute narrative.',
+            'status' => 'pending',
+            'consent_at' => now(),
+            'submitted_at' => now(),
+        ]);
+
         $response = $this->post('/admin/cases', [
+            'source_intake_id' => $intake->id,
             'case_type_id' => $this->caseType->id,
             'filed_on' => now()->toDateString(),
             'narrative' => 'This is a valid grievance narrative that has sufficient length.',
@@ -187,7 +214,20 @@ class CaseDocketAndManagementTest extends TestCase
     {
         $this->actingAs($this->staff);
 
+        $intake = ComplaintIntake::create([
+            'complainant_name' => 'Maria Santos',
+            'complainant_contact' => '0917-111-4444',
+            'complainant_address' => 'Purok 1',
+            'respondent_name' => 'Jose Rizal',
+            'respondent_address' => 'Purok 1',
+            'what_happened' => 'Valid dispute narrative.',
+            'status' => 'pending',
+            'consent_at' => now(),
+            'submitted_at' => now(),
+        ]);
+
         $response = $this->post('/admin/cases', [
+            'source_intake_id' => $intake->id,
             'action' => 'issue_summons',
             'case_type_id' => $this->caseType->id,
             'filed_on' => now()->toDateString(),
@@ -226,7 +266,7 @@ class CaseDocketAndManagementTest extends TestCase
         ]);
 
         $response = $this->post("/admin/reports/{$report->id}/convert-to-case");
-        $response->assertRedirect(route('admin.cases.create', ['source_report_id' => $report->id]));
+        $response->assertRedirect(route('admin.complaints.create', ['source_report_id' => $report->id]));
     }
 
     public function test_case_show_renders_workspace_tabs_and_logs_view_audit(): void

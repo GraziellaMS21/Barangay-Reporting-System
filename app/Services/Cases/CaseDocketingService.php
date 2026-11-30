@@ -21,7 +21,8 @@ class CaseDocketingService
     public function __construct(
         protected AuditLogger $audit,
         protected FiscalYearService $fiscalYearService,
-        protected NumberingService $numberingService
+        protected NumberingService $numberingService,
+        protected PartyMatchingService $partyMatchingService
     ) {}
 
     /**
@@ -67,15 +68,18 @@ class CaseDocketingService
             throw ValidationException::withMessages($errors);
         }
 
-        // 4. Atomic Execution inside Database Transaction with concurrency lock
+        // 4. Atomic Execution inside Database Transaction with concurrency lock and post-lock reload
         return DB::transaction(function () use ($complaint, $validated, $actor, $kpEligibility) {
-            // Lock the intake row
+            // Concurrency lock & reload inside transaction
             $locked = ComplaintIntake::where('id', $complaint->id)->lockForUpdate()->first();
             if (! $locked) {
                 throw new DomainException('Complaint intake record could not be found.');
             }
 
-            // Concurrency idempotency check
+            // Reload fresh state from DB to detect concurrent commits
+            $locked->refresh();
+
+            // Concurrency idempotency check post-lock
             if ($locked->status === 'docketed' && $locked->case_id) {
                 $existingCase = BarangayCase::find($locked->case_id);
                 if ($existingCase) {
@@ -134,15 +138,15 @@ class CaseDocketingService
                 'eligibility_checklist' => $kpEligibility,
             ]);
 
-            // Complainant Party
-            $complainantParty = Party::create([
-                'full_name' => $locked->complainant_name,
-                'alias' => $locked->complainant_alias,
-                'contact_number' => $locked->complainant_contact,
-                'address_line' => $locked->complainant_address,
-                'residency_status' => $locked->complainant_residency_claim ?? 'resident',
-                'purok_id' => $validated['purok_id'] ?? null,
-            ]);
+            // Match or create Complainant Party using PartyMatchingService
+            $complainantParty = $this->matchOrCreateParty(
+                fullName: $locked->complainant_name,
+                alias: $locked->complainant_alias,
+                contactNumber: $locked->complainant_contact,
+                addressLine: $locked->complainant_address,
+                residencyStatus: $locked->complainant_residency_claim ?? 'resident',
+                purokId: $validated['purok_id'] ?? null
+            );
 
             CaseParty::create([
                 'case_id' => $case->id,
@@ -151,15 +155,15 @@ class CaseDocketingService
                 'residency_at_filing' => $complainantParty->residency_status,
             ]);
 
-            // Respondent Party
-            $respondentParty = Party::create([
-                'full_name' => $locked->respondent_name,
-                'alias' => $locked->respondent_alias,
-                'contact_number' => $locked->respondent_contact,
-                'address_line' => $locked->respondent_address,
-                'residency_status' => 'resident',
-                'purok_id' => $validated['purok_id'] ?? null,
-            ]);
+            // Match or create Respondent Party using PartyMatchingService
+            $respondentParty = $this->matchOrCreateParty(
+                fullName: $locked->respondent_name,
+                alias: $locked->respondent_alias,
+                contactNumber: $locked->respondent_contact,
+                addressLine: $locked->respondent_address,
+                residencyStatus: 'resident',
+                purokId: $validated['purok_id'] ?? null
+            );
 
             CaseParty::create([
                 'case_id' => $case->id,
@@ -205,5 +209,37 @@ class CaseDocketingService
 
             return $case;
         });
+    }
+
+    /**
+     * Match an existing active party using PartyMatchingService, or create a new party if no exact match is found.
+     */
+    protected function matchOrCreateParty(
+        string $fullName,
+        ?string $alias,
+        ?string $contactNumber,
+        ?string $addressLine,
+        string $residencyStatus,
+        ?int $purokId
+    ): Party {
+        $matches = $this->partyMatchingService->findPossibleDuplicates($fullName, null, $contactNumber);
+
+        // Find exact match by normalized name or alias
+        $exactMatch = $matches->first(function (Party $candidate) use ($fullName) {
+            return strcasecmp(trim($candidate->full_name), trim($fullName)) === 0;
+        });
+
+        if ($exactMatch) {
+            return $exactMatch;
+        }
+
+        return Party::create([
+            'full_name' => $fullName,
+            'alias' => $alias,
+            'contact_number' => $contactNumber,
+            'address_line' => $addressLine,
+            'residency_status' => $residencyStatus,
+            'purok_id' => $purokId,
+        ]);
     }
 }

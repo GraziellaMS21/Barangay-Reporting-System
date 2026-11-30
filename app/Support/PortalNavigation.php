@@ -64,6 +64,10 @@ class PortalNavigation
         $user = $request->user();
         $intended = $request->session()->pull('url.intended');
         if (is_string($intended)) {
+            if (AssignmentWorkspace::appliesTo($user) && ($intended === route('assignments.index') || $intended === url('/assignments'))) {
+                return route('assignments.dashboard');
+            }
+
             foreach ($this->routes($user) as $name) {
                 $url = route($name);
                 if ($intended === $url || str_starts_with($intended, $url.'?')) {

@@ -55,8 +55,21 @@ class StoreReportUpdateRequest extends FormRequest
             'mimes' => 'jpeg,png,jpg,webp',
         ]);
 
+        $forbiddenAssigneeKeys = array_diff(array_keys(Report::UPDATE_TYPES), AssignmentWorkspace::UPDATE_TYPES);
+
         return [
-            'update_type' => ['required', 'string', Rule::in($this->routeIs('assignments.*') ? AssignmentWorkspace::UPDATE_TYPES : array_keys(Report::UPDATE_TYPES))],
+            'update_type' => $this->routeIs('assignments.*')
+                ? [
+                    'required',
+                    'string',
+                    'max:100',
+                    function (string $attribute, mixed $value, \Closure $fail) use ($forbiddenAssigneeKeys): void {
+                        if (in_array($value, $forbiddenAssigneeKeys, true)) {
+                            $fail('The selected update type is not permitted for field assignments.');
+                        }
+                    },
+                ]
+                : ['required', 'string', Rule::in(array_keys(Report::UPDATE_TYPES))],
             'message' => [
                 Rule::requiredIf(function () {
                     $type = $this->input('update_type');

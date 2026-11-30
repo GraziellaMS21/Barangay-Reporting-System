@@ -32,7 +32,7 @@
             {{ $report->statusLogs()->where('to_status', 'returned_to_staff')->reorder('id', 'desc')->value('internal_note') }}
         </p>
     @endif
-    @if($report->status === 'awaiting_confirmation' && setting('closure_mode', 'resident_confirmation') === 'staff_verification')
+    @if($report->status === 'awaiting_confirmation')
         @include('admin.reports.partials.review.verify-assignment')
     @endif
 </div>

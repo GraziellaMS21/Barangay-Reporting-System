@@ -748,7 +748,7 @@
           @endif
 
           <!-- Confirmation or Reopen Choice: Equal Choices -->
-          @if(setting('closure_mode', 'resident_confirmation') !== 'staff_verification' && !$report->resolution_confirmed_at)
+          @if(!$report->resolution_confirmed_at)
             <div style="margin-top:1.25rem;">
               <h4 style="margin:0 0 0.4rem;color:var(--ink);font-size:1.1rem;font-weight:800;">
                 <i class="fa-solid fa-clipboard-question" style="color:var(--blue);margin-right:0.35rem;"></i>

@@ -97,16 +97,16 @@ class ResidentTrackingAuthorizationTest extends TestCase
         $this->assertSame(ReportStatus::REOPENED, $report->fresh()->status);
     }
 
-    public function test_staff_verification_hides_and_rejects_resident_closure_actions(): void
+    public function test_resident_closure_and_reopen_actions_are_retained(): void
     {
         app(SettingsService::class)->set('closure_mode', 'staff_verification');
         $report = $this->reportWithCredential(['status' => ReportStatus::AWAITING_CONFIRMATION]);
 
         $this->get(route('track.show', $report->tracking_code))
-            ->assertOk()->assertDontSee('confirm-fixed-form')->assertDontSee('reopen-case-form');
-        $this->post(route('track.confirm', $report->tracking_code))->assertForbidden();
-        $this->post(route('track.reopen', $report->tracking_code), ['reason' => 'The issue is still present.'])->assertForbidden();
-        $this->assertSame(ReportStatus::AWAITING_CONFIRMATION, $report->fresh()->status);
+            ->assertOk()->assertSee('confirm-fixed-form')->assertSee('reopen-case-form');
+        $this->post(route('track.reopen', $report->tracking_code), ['reason' => 'The issue is still present.'])
+            ->assertRedirect(route('track.show', $report->tracking_code));
+        $this->assertSame(ReportStatus::REOPENED, $report->fresh()->status);
     }
 
     public function test_staff_verification_can_return_for_rework_and_close(): void

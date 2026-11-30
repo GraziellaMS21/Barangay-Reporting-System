@@ -94,8 +94,8 @@
   $hasInfoRequests = $report->infoRequests->isNotEmpty();
   $hasResidentReply = $report->infoRequests->whereNotNull('responded_at')->isNotEmpty();
   $unreadReplies = $infoThreadSummary['unread'] ?? 0;
-  $canOpenInfoChat = $hasInfoRequests || in_array($report->status, ['submitted', 'under_review', 'reopened', 'routed', 'in_progress', 'needs_info'], true);
-  $canTakeNoAction = app(\App\Services\ReportStatusService::class)->canTransition($report->status, \App\Support\ReportStatus::NO_ACTION);
+  $canOpenInfoChat = $report->canOpenInfoChat();
+  $canTakeNoAction = $report->canTakeNoAction();
 @endphp
 
 <style>

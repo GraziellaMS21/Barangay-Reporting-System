@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToFiscalYear;
+use App\Services\ReportStatusService;
+use App\Support\ReportStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -310,6 +312,116 @@ class Report extends Model
     public function linkedReports(): HasMany
     {
         return $this->hasMany(self::class, 'primary_report_id');
+    }
+
+    public function complaintIntakes(): HasMany
+    {
+        return $this->hasMany(ComplaintIntake::class, 'source_report_id');
+    }
+
+    public function blotters(): HasMany
+    {
+        return $this->hasMany(Blotter::class, 'source_report_id');
+    }
+
+    public function linkedComplaintIntake(): ?ComplaintIntake
+    {
+        return $this->complaintIntakes()->first();
+    }
+
+    public function linkedBlotter(): ?Blotter
+    {
+        return $this->blotters()->first();
+    }
+
+    public function canRecordInBlotter(): bool
+    {
+        return ! in_array($this->status, self::CLOSED_STATUSES, true)
+            && ! $this->is_emergency
+            && $this->status !== 'emergency_flagged'
+            && in_array($this->status, ['submitted', 'under_review', 'reopened', 'returned_to_staff', 'needs_info'], true);
+    }
+
+    public function canEndorseToIntake(): bool
+    {
+        return ! in_array($this->status, self::CLOSED_STATUSES, true)
+            && ! $this->is_emergency
+            && $this->status !== 'emergency_flagged'
+            && in_array($this->status, ['submitted', 'under_review', 'reopened', 'returned_to_staff', 'needs_info'], true)
+            && ! $this->complaintIntakes()->exists();
+    }
+
+    public function canTakeNoAction(): bool
+    {
+        if (in_array($this->status, self::CLOSED_STATUSES, true)) {
+            return false;
+        }
+
+        return app(ReportStatusService::class)->canTransition($this->status, ReportStatus::NO_ACTION);
+    }
+
+    public function canFlagEmergency(): bool
+    {
+        return ! $this->is_emergency
+            && $this->status !== 'emergency_flagged'
+            && ! in_array($this->status, self::CLOSED_STATUSES, true);
+    }
+
+    public function canWithdrawRouting(): bool
+    {
+        return in_array($this->status, ['routed', 'in_progress', 'on_hold'], true)
+            && ! in_array($this->status, self::CLOSED_STATUSES, true);
+    }
+
+    public function canOpenInfoChat(): bool
+    {
+        return $this->infoRequests()->exists()
+            || in_array($this->status, ['submitted', 'under_review', 'reopened', 'routed', 'in_progress', 'needs_info'], true);
+    }
+
+    public function canOpenInfoChatInHeader(): bool
+    {
+        return $this->canOpenInfoChat()
+            && ($this->reviewWorkspaceStep() > 1 || $this->isLinkedDuplicate() || in_array($this->status, self::CLOSED_STATUSES, true));
+    }
+
+    public function canMergeDuplicate(): bool
+    {
+        return ! $this->is_emergency
+            && $this->status !== 'emergency_flagged'
+            && in_array($this->status, ['submitted', 'under_review', 'reopened', 'returned_to_staff'], true);
+    }
+
+    public function isRouteable(): bool
+    {
+        return $this->reviewWorkspaceStep() < 3
+            && in_array($this->status, ['submitted', 'under_review', 'reopened', 'needs_info', 'returned_to_staff'], true)
+            && ! $this->is_emergency
+            && $this->status !== 'emergency_flagged';
+    }
+
+    public function hasHeaderActions(): bool
+    {
+        if ($this->canOpenInfoChatInHeader()) {
+            return true;
+        }
+        if ($this->canWithdrawRouting()) {
+            return true;
+        }
+        if ($this->canFlagEmergency()) {
+            return true;
+        }
+        if ($this->canMergeDuplicate() && ! $this->isLinkedDuplicate()) {
+            return true;
+        }
+        if ($this->status === 'merged' || $this->isLinkedDuplicate()) {
+            return true;
+        }
+        if ($this->isRouteable()) {
+            return true;
+        }
+
+        return false;
     }
 
     public function reportLinksAsChild(): HasMany

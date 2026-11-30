@@ -100,10 +100,20 @@ class ComplaintController extends Controller
     /**
      * Show the form for creating a new complaint (walk-in or oral complaint at the office).
      */
-    public function create(Request $request): View
+    public function create(Request $request): View|RedirectResponse
     {
         $sourceReportId = $request->query('source_report_id');
         $sourceReport = $sourceReportId ? Report::find($sourceReportId) : null;
+        if ($sourceReport) {
+            if ($sourceReport->linkedComplaintIntake()) {
+                return redirect()->route('admin.complaints.show', $sourceReport->linkedComplaintIntake())
+                    ->with('warning', 'This concern has already been endorsed to a formal complaint intake.');
+            }
+            if (! $sourceReport->canEndorseToIntake()) {
+                return redirect()->route('admin.reports.show', $sourceReport)
+                    ->withErrors(['report' => 'This report cannot be endorsed to complaint intake in its current state.']);
+            }
+        }
         $caseTypes = CaseType::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
         $puroks = Purok::query()->orderBy('name')->get();
         $fy = $this->fiscalYearService->forNewRecord();
@@ -143,6 +153,18 @@ class ComplaintController extends Controller
             'source' => ['nullable', 'string', 'in:walk_in,online_portal,concern_handoff'],
             'source_report_id' => ['nullable', 'exists:reports,id'],
         ]);
+
+        if (! empty($validated['source_report_id'])) {
+            $sourceReport = Report::find($validated['source_report_id']);
+            if ($sourceReport) {
+                if ($sourceReport->linkedComplaintIntake()) {
+                    return back()->withErrors(['source_report_id' => 'This report has already been endorsed to a complaint intake.'])->withInput();
+                }
+                if (! $sourceReport->canEndorseToIntake()) {
+                    return back()->withErrors(['source_report_id' => 'This report cannot be endorsed to complaint intake in its current state.'])->withInput();
+                }
+            }
+        }
 
         $complaint = DB::transaction(function () use ($validated, $request) {
             $fy = $this->fiscalYearService->forNewRecord();
@@ -194,6 +216,17 @@ class ComplaintController extends Controller
                     'source' => $complaint->source,
                 ]
             );
+
+            if ($complaint->source_report_id && $complaint->sourceReport) {
+                $complaint->sourceReport->statusLogs()->create([
+                    'user_id' => $request->user()->id,
+                    'from_status' => $complaint->sourceReport->status,
+                    'to_status' => $complaint->sourceReport->status,
+                    'update_type' => 'status_note',
+                    'note' => "Endorsed to Formal Complaint Intake ({$complaint->complaint_number}).",
+                    'visible_to_resident' => false,
+                ]);
+            }
 
             return $complaint;
         });

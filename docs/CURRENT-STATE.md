@@ -69,6 +69,24 @@ Admin layout containment work started on `dev` at `9f18d56` (2026-11-30): staff 
 
 ## Verified Dev Audit Snapshot (2026-11-30)
 
+### Admin Concern Review: Step 1 Footer Outcomes & State-Aware Header Actions (2026-12-01)
+- **Step 1 Footer "Other outcomes" Dropdown**:
+  - Placed between "Ask Reporter for More Info" and "Continue to Route & Assign" as a secondary button with caret (`kebab` pattern).
+  - Contains pathway actions: "Record in Blotter", "Endorse to Complaint Intake", and "Take No Action".
+  - Remains enabled while Category and Urgency remain incomplete; only "Continue to Route & Assign" is gated by review validation.
+  - When a complaint intake is already linked (`source_report_id`), "Endorse to Complaint Intake" is replaced with "View Complaint: {number}", preventing duplicate endorsements.
+- **State-Aware Header "Other actions" Menu**:
+  - Removed "Record in Blotter", "Endorse to Complaint Intake", and "Take No Action" from the header menu (triage pathway belongs in Step 1).
+  - Fixed duplicate rendering of "Endorse to Complaint Intake" caused by redundant partial inclusion and manual markup.
+  - "Ask Reporter for More Info" is suppressed from the header while Step 1 is editable, appearing only once the concern advances past Step 1 or is locked.
+  - Added "Withdraw routing" action when a concern is in `routed`, `in_progress`, or `on_hold` status.
+  - Header "Other actions" menu button is completely hidden when no actions are available (`$report->hasHeaderActions()`).
+- **Centralized Rules & Server-Side Enforcement**:
+  - `Report` model defines canonical rules: `canRecordInBlotter()`, `canEndorseToIntake()`, `canTakeNoAction()`, `canFlagEmergency()`, `canWithdrawRouting()`, `canOpenInfoChat()`, `canOpenInfoChatInHeader()`, `hasHeaderActions()`.
+  - `ReportController::withdrawRouting` enforces authorization (staff/admin), validates mandatory reason (min 5 chars), resets `assigned_to`, `office_id`, and `reviewed_at`, reverts status to `under_review`, and logs timeline `status_logs` and `AuditLog`.
+  - `ComplaintController` and `BlotterController` enforce server-side validation against `canEndorseToIntake()` and `canRecordInBlotter()`, reject duplicate complaint endorsements with error, and write timeline entries to `sourceReport` upon creation.
+- **Verification**: `tests/Feature/Admin/ReportReviewOutcomesAndHeaderActionsTest.php` passed (7 tests, 49 assertions). Total suite regression check (`ReportReviewStepperTest`, `NoActionStatusWorkflowTest`, `ReportReviewOutcomesAndHeaderActionsTest`) passed (14 tests, 131 assertions). Pint coding style passed.
+
 The latest comprehensive implementation and integration audit was conducted on `dev` at `60ed46caa7a508bfcda2e4e3583847543db39da1`. At audit start the working tree was clean; after fetch, local `dev` matched `origin/dev` at 0 ahead / 0 behind. The detailed status matrix, confirmed defects, severity, remaining acceptance criteria, and proposed correction sequence are in the **Verified Dev Audit Register** in the Master Specification.
 
 Assessment at the audit baseline: TR1 verified; TR2 prototype with official GIS externally pending; TR3 remains accepted under D-4; TR4 core lifecycle present with critical tracking-authority follow-up; TR5 partial with D-6 enforcement incomplete; TR6 partial with authorization and boundary concerns; TR7 partial with referral lifecycle gaps; TR8 partial with provisional definitions; TR9 incomplete.
@@ -425,3 +443,10 @@ This is a documentation reconciliation check, not TR8 completion, TR9 sign-off, 
   - Implemented consolidated `case_claims` for Barangay Cases, allowing cross-complaints to be added as counterclaims to an existing case under the same case number or split as separate linked cases. Handled KP ineligibility with official issuance of Certificate to Bar Counterclaim.
   - Unified external referrals across Complaints, Blotters, and Concerns via `SharedReferralService` and `<x-shared-referral-modal>`, preserving Blotter's `recorded` status, surfacing warnings when linked records are already referred, and allowing reopening of parent complaints upon referral return/rejection.
   - Verified with 11 automated feature tests in `tests/Feature/ComplaintRelationshipAndReferralTest.php` (62 assertions) and regression tests across community concerns and case docketing (43 tests, 277 assertions). Pint code styling clean.
+
+- **`2026-12-01` (Assignments Navigation, Flexible Update Types & Unified Resolution Confirmation)**:
+  - Ensured internal assignees land directly on `/assignments/dashboard` upon login with only the Dashboard tab marked active in the sidebar navigation.
+  - In `assignments/show.blade.php`: Added bottom margin and separation to the "Acknowledge assignment" block (`mb-4 pb-2 border-b border-slate-100`); enhanced Update Type to retain predefined dropdown options while adding an "Other / Type custom update..." selection with an editable text input allowing free typing.
+  - Updated `StoreReportUpdateRequest` and `ReportController::storeUpdate` to validate and store custom field update strings in `status_logs` and timeline feeds.
+  - Updated resolution business rules: When a Kagawad (assignee) marks a report as resolved, the report moves to `awaiting_confirmation` (For Verification); final verification and closure on the staff side is performed by the assigning official (`sent_by`), reviewing officer (`reviewed_by`), or an administrator, who can verify & close or return for rework.
+  - Retained the resident portal verification flow: Removed closure-mode restrictions from `TrackController::confirmResolution` and `TrackController::reopen`, ensuring residents always have the freedom to review resolution notes and proof photos, confirm resolution with 1-5 star ratings and feedback comments, or reopen the report if not satisfied. Verified with 3 automated feature tests in `AssignmentsWorkflowAndResolutionTest.php` (34 assertions) and existing regression suites (42 tests, 398 assertions). Pint code styling clean.

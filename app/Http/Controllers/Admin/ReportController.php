@@ -1424,6 +1424,10 @@ class ReportController extends Controller
             $this->authorizeAssignmentWork($request, $report);
         }
 
+        if ($validated['status'] === 'no_action' && ! $report->canTakeNoAction()) {
+            return back()->withErrors(['status' => 'Cannot take no action on this report in its current state.'])->withInput();
+        }
+
         try {
             DB::transaction(function () use ($report, $validated, $request, $routingService, $priorityService, $statusService, $assignmentService) {
                 $toStatus = $validated['status'];
@@ -1819,54 +1823,46 @@ class ReportController extends Controller
         ReportStatusService $statusService
     ): RedirectResponse {
         $user = $request->user();
-        if (setting('closure_mode', 'resident_confirmation') === 'staff_verification') {
-            abort_unless($user instanceof User && ($user->isAdmin() || ($user->role === 'staff' && $report->reviewed_by === $user->id)), 403);
-            abort_unless($report->status === ReportStatus::AWAITING_CONFIRMATION, 422);
-            $action = $request->validate(['verification_action' => ['required', 'in:close,rework']])['verification_action'];
-            if ($action === 'rework') {
-                $reason = $request->validate(['reason' => ['required', 'string', 'max:1000']])['reason'];
-                $statusService->transition($report, ReportStatus::IN_PROGRESS, $reason, $user, ['visible_to_resident' => false]);
-            } else {
-                $noPhotoReason = $report->resolutionProofs()->latest('id')->value('no_photo_reason');
-                abort_if(config('reports.staff_resolution_requires_proof', true) && ! $report->proofPhotos()->exists() && blank($noPhotoReason), 422);
-                $statusService->transition($report, ReportStatus::RESOLVED, 'Barangay staff verified the resolution and closed this concern.', $user, ['visible_to_resident' => true]);
-            }
+        abort_unless($user instanceof User, 401);
+        abort_unless($report->status === ReportStatus::AWAITING_CONFIRMATION, 422, 'Only reports awaiting confirmation can be verified and closed.');
 
-            return back()->with('success', $action === 'rework' ? 'Concern returned for rework.' : 'Resolution verified and closed.');
+        $assignedBy = DB::table('report_assignment_history')
+            ->where('active_report_id', $report->id)
+            ->value('sent_by');
+
+        $canVerify = $user->isAdmin()
+            || ($user->role === 'staff' && $report->reviewed_by === $user->id)
+            || ($user->role === 'staff' && (int) $assignedBy > 0 && (int) $assignedBy === (int) $user->id)
+            || ($user->role === 'staff' && $user->hasPermission('reports.assign'));
+
+        abort_unless($canVerify, 403, 'Final confirmation is restricted to the assigning official, review officer, or administrators.');
+
+        $action = $request->input('verification_action', 'close');
+        if ($action === 'rework') {
+            $reason = $request->validate(['reason' => ['required', 'string', 'max:1000']])['reason'];
+            $statusService->transition($report, ReportStatus::IN_PROGRESS, $reason, $user, ['visible_to_resident' => false]);
+
+            return back()->with('success', 'Concern returned for rework.');
         }
 
-        abort_unless($user instanceof User && $user->role === 'admin', 403, 'Manual closure is restricted to administrators.');
+        $noPhotoReason = $report->resolutionProofs()->latest('id')->value('no_photo_reason');
+        abort_if(config('reports.staff_resolution_requires_proof', true) && ! $report->proofPhotos()->exists() && blank($noPhotoReason), 422);
 
-        abort_unless($report->status === ReportStatus::AWAITING_CONFIRMATION, 422, 'Only reports awaiting confirmation can be manually closed.');
-
-        if (! $report->proofPhotos()->exists()) {
-            throw ValidationException::withMessages([
-                'justification' => 'At least one proof photo is required before manual closure.',
-            ]);
-        }
-
-        $validated = $request->validate([
-            'justification' => ['required', 'string', 'min:10', 'max:1000'],
-        ], [
-            'justification.required' => 'A justification is required to manually close this report.',
-            'justification.min' => 'The justification must be at least 10 characters.',
-            'justification.max' => 'The justification cannot exceed 1000 characters.',
-        ]);
+        $justification = $request->input('justification') ?: 'Barangay staff verified the resolution and closed this concern.';
 
         $previousStatus = $report->status;
-        $justification = $validated['justification'];
-
         DB::transaction(function () use ($report, $previousStatus, $justification, $user, $statusService): void {
             $statusService->transition(
                 $report,
                 ReportStatus::RESOLVED,
                 $justification,
-                $user
+                $user,
+                ['visible_to_resident' => true]
             );
 
             AuditLog::query()->create([
                 'user_id' => $user->id,
-                'action' => 'manual_close_report',
+                'action' => 'verify_close_report',
                 'model' => Report::class,
                 'model_id' => $report->id,
                 'old_values' => ['status' => $previousStatus],
@@ -1874,7 +1870,7 @@ class ReportController extends Controller
             ]);
         });
 
-        return back()->with('success', 'Case marked as resolved.');
+        return back()->with('success', 'Resolution verified and closed.');
     }
 
     public function storeUpdate(
@@ -1886,13 +1882,20 @@ class ReportController extends Controller
         $validated = $request->validated();
         $user = $request->user();
 
-        $updateTypeConfig = Report::UPDATE_TYPES[$validated['update_type']] ?? null;
-        abort_unless($updateTypeConfig !== null, 422);
+        $updateType = $validated['update_type'];
+        $updateTypeConfig = Report::UPDATE_TYPES[$updateType] ?? null;
 
-        $targetStatus = $validated['update_type'] === 'waiting_materials' && ($request->routeIs('assignments.*') || $request->has('internal_note'))
-            ? 'on_hold'
-            : $updateTypeConfig['status'];
-        $message = ($validated['message'] ?? null) ?: ($updateTypeConfig['template'] ?? null);
+        if ($request->routeIs('assignments.*') && $updateTypeConfig === null) {
+            $targetStatus = 'in_progress';
+            $message = ($validated['message'] ?? null) ?: $updateType;
+        } else {
+            abort_unless($updateTypeConfig !== null, 422);
+
+            $targetStatus = $updateType === 'waiting_materials' && ($request->routeIs('assignments.*') || $request->has('internal_note'))
+                ? 'on_hold'
+                : $updateTypeConfig['status'];
+            $message = ($validated['message'] ?? null) ?: ($updateTypeConfig['template'] ?? null);
+        }
         $expectedDate = $validated['expected_completion_date'] ?? null;
         $splitMessages = $request->routeIs('assignments.*') || $request->has('internal_note');
         $visibleToResident = $splitMessages ? filled($validated['message'] ?? null) : $request->boolean('visible_to_resident', true);
@@ -1943,6 +1946,67 @@ class ReportController extends Controller
         });
 
         return back()->with('success', 'Progress update posted successfully.');
+    }
+
+    public function withdrawRouting(
+        Request $request,
+        Report $report,
+        ReportStatusService $statusService
+    ): RedirectResponse {
+        $user = $request->user();
+        abort_unless($user instanceof User && $user->is_active && ($user->isAdmin() || $user->isStaff()), 403);
+        abort_unless($report->canWithdrawRouting(), 422, 'Cannot withdraw routing for this report in its current state.');
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:1000'],
+        ], [
+            'reason.required' => 'A reason is required to withdraw routing.',
+            'reason.min' => 'The reason must be at least 5 characters.',
+        ]);
+
+        $reason = $validated['reason'];
+        $fromStatus = $report->status;
+        $oldAssignee = $report->assigned_to;
+        $oldOffice = $report->office_id;
+
+        DB::transaction(function () use ($report, $reason, $user, $statusService, $fromStatus, $oldAssignee, $oldOffice) {
+            $report->assigned_to = null;
+            $report->office_id = null;
+            $report->reviewed_at = null;
+            $report->save();
+
+            $statusService->transition(
+                $report,
+                'under_review',
+                $reason,
+                $user,
+                [
+                    'update_type' => 'status_note',
+                    'note' => "Routing withdrawn: {$reason}",
+                    'visible_to_resident' => false,
+                ]
+            );
+
+            AuditLog::query()->create([
+                'user_id' => $user->id,
+                'action' => 'routing_withdrawn',
+                'model' => Report::class,
+                'model_id' => $report->id,
+                'old_values' => [
+                    'status' => $fromStatus,
+                    'assigned_to' => $oldAssignee,
+                    'office_id' => $oldOffice,
+                ],
+                'new_values' => [
+                    'status' => 'under_review',
+                    'assigned_to' => null,
+                    'office_id' => null,
+                    'reason' => $reason,
+                ],
+            ]);
+        });
+
+        return back()->with('success', 'Routing has been withdrawn. Concern returned to triage review.');
     }
 
     public function returnToStaff(Request $request, Report $report, ReportStatusService $statusService): RedirectResponse

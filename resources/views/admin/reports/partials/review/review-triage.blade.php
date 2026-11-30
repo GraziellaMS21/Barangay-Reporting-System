@@ -366,7 +366,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-2">
             @if($canOpenInfoChat)
-              <button type="button" class="min-h-7 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold px-2.5 py-1 transition"
+              <button type="button" class="min-h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold px-3 py-1.5 transition"
                       data-chat-open data-report-id="{{ $report->id }}"
                       data-chat-tracking="{{ $report->tracking_code }}"
                       data-chat-category="{{ $report->category?->name ?? 'Category not assigned' }}"
@@ -374,6 +374,61 @@
                       data-chat-summary="{{ $report->description }}{{ $report->purok ? ' — '.$report->purok->name : '' }}">
                 Ask Reporter for More Info
               </button>
+            @endif
+
+            {{-- Other outcomes dropdown --}}
+            @php
+              $linkedBlotter = $report->linkedBlotter();
+              $linkedComplaint = $report->linkedComplaintIntake();
+              $casesEnabled = filter_var(\App\Models\Setting::value('cases.enabled') ?? config('cases.enabled', true), FILTER_VALIDATE_BOOLEAN);
+              $canShowBlotter = $casesEnabled && ($linkedBlotter ? auth()->user()?->hasPermission('cases.view') : ($report->canRecordInBlotter() && auth()->user()?->hasPermission('cases.create')));
+              $canShowComplaint = $casesEnabled && ($linkedComplaint ? auth()->user()?->hasPermission('cases.view') : ($report->canEndorseToIntake() && auth()->user()?->hasPermission('cases.create')));
+              $hasOtherOutcomes = $canShowBlotter || $canShowComplaint || $report->canTakeNoAction();
+            @endphp
+
+            @if($hasOtherOutcomes)
+              <div class="kebab relative">
+                <button type="button" class="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold px-3 py-1.5 shadow-xs transition"
+                        data-kebab-toggle aria-haspopup="true" aria-expanded="false" aria-label="Other outcomes">
+                  <span>Other outcomes</span>
+                  <i class="fa-solid fa-chevron-down text-[10px] text-slate-400" aria-hidden="true"></i>
+                </button>
+                <div class="kebab-menu absolute right-0 bottom-full mb-1.5 w-60 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-40 text-xs" hidden>
+                  @if($linkedBlotter && auth()->user()?->hasPermission('cases.view'))
+                    <a href="{{ route('admin.blotter.show', $linkedBlotter) }}" class="w-full px-3.5 py-2 text-left text-blue-700 hover:bg-blue-50 flex items-center gap-2.5 font-medium">
+                      <i class="fa-solid fa-book-bookmark text-blue-600 w-4 text-center" aria-hidden="true"></i>
+                      <span>View Blotter: {{ $linkedBlotter->blotter_number }}</span>
+                    </a>
+                  @elseif($casesEnabled && $report->canRecordInBlotter() && auth()->user()?->hasPermission('cases.create'))
+                    <a href="{{ route('admin.blotter.create', ['source_report_id' => $report->id]) }}" class="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 font-medium">
+                      <i class="fa-solid fa-book-bookmark text-blue-600 w-4 text-center" aria-hidden="true"></i>
+                      <span>Record in Blotter</span>
+                    </a>
+                  @endif
+
+                  @if($linkedComplaint && auth()->user()?->hasPermission('cases.view'))
+                    <a href="{{ route('admin.complaints.show', $linkedComplaint) }}" class="w-full px-3.5 py-2 text-left text-indigo-700 hover:bg-indigo-50 flex items-center gap-2.5 font-medium">
+                      <i class="fa-solid fa-file-shield text-indigo-600 w-4 text-center" aria-hidden="true"></i>
+                      <span>View Complaint: {{ $linkedComplaint->complaint_number ?: ($linkedComplaint->tracking_code ?: 'View Intake') }}</span>
+                    </a>
+                  @elseif($casesEnabled && $report->canEndorseToIntake() && auth()->user()?->hasPermission('cases.create'))
+                    <a href="{{ route('admin.complaints.create', ['source_report_id' => $report->id]) }}" class="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 font-medium">
+                      <i class="fa-solid fa-file-shield text-indigo-600 w-4 text-center" aria-hidden="true"></i>
+                      <span>Endorse to Complaint Intake</span>
+                    </a>
+                  @endif
+
+                  @if($report->canTakeNoAction())
+                    @if($canShowBlotter || $canShowComplaint)
+                      <div class="my-1 border-t border-slate-100"></div>
+                    @endif
+                    <button type="button" class="w-full px-3.5 py-2 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2.5 font-semibold" data-open-dialog="no-action-modal">
+                      <i class="fa-solid fa-ban w-4 text-center" aria-hidden="true"></i>
+                      <span>Take No Action</span>
+                    </button>
+                  @endif
+                </div>
+              </div>
             @endif
             <button type="submit" name="intent" value="save" @disabled($emergencyActionOnly)
                     class="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 shadow-xs transition">

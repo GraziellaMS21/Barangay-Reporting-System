@@ -222,20 +222,30 @@ class ReferralController extends Controller
                 'note' => ['required', 'string', 'min:5', 'max:2000'],
                 'visible_to_resident' => ['nullable', 'boolean'],
                 'internal_note' => ['nullable', 'string', 'max:2000'],
+                'update_type' => ['nullable', 'string', 'max:100'],
+                'expected_completion_date' => ['nullable', 'date', 'after_or_equal:today'],
             ]);
 
             $visibleToResident = $request->boolean('visible_to_resident', true);
 
             DB::transaction(function () use ($referral, $validated, $request, $auditLogger, $visibleToResident) {
                 $oldStatus = $referral->status;
-                $referral->update([
+                $updatePayload = [
                     'status' => 'action_taken',
-                ]);
+                ];
+                if (! empty($validated['expected_completion_date'])) {
+                    $updatePayload['expected_completion_date'] = $validated['expected_completion_date'];
+                }
+                $referral->update($updatePayload);
+
+                $noteText = filled($validated['update_type'] ?? null) && ! str_starts_with($validated['note'], "[{$validated['update_type']}]")
+                    ? "[{$validated['update_type']}] {$validated['note']}"
+                    : $validated['note'];
 
                 ReferralUpdate::create([
                     'referral_id' => $referral->id,
                     'user_id' => $request->user()->id,
-                    'note' => $validated['note'],
+                    'note' => $noteText,
                     'channel' => 'portal',
                     'occurred_at' => now(),
                     'visible_to_resident' => $visibleToResident,
@@ -339,6 +349,7 @@ class ReferralController extends Controller
                 'note' => ['required', 'string', 'min:5', 'max:1000'],
                 'outcome' => ['nullable', 'in:resolved,declined'],
                 'proof_photo' => ['nullable', 'image', 'max:10240'],
+                'no_photo_reason' => ['nullable', 'string', 'max:1000'],
             ]);
 
             $outcome = $validated['outcome'] ?? 'resolved';

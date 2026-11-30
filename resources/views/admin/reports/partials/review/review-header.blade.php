@@ -60,6 +60,7 @@
           </button>
         @endif
 
+        @if($report->hasHeaderActions())
         <div class="kebab relative">
           <button type="button" class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold px-3 py-1.5 rounded-lg shadow-xs transition"
                   data-kebab-toggle aria-haspopup="true" aria-expanded="false" aria-label="More actions">
@@ -71,7 +72,7 @@
             <i class="fa-solid fa-chevron-down text-[10px] text-slate-400" aria-hidden="true"></i>
           </button>
           <div class="kebab-menu absolute right-0 mt-1.5 w-60 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-40 text-xs" hidden>
-            @if($canOpenInfoChat)
+            @if($report->canOpenInfoChatInHeader())
               <button type="button" class="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 font-medium"
                       aria-label="Ask Reporter for Info"
                       data-chat-open data-report-id="{{ $report->id }}"
@@ -83,69 +84,41 @@
                 <span>Ask Reporter for More Info</span>
               </button>
             @endif
-            @if(filter_var(\App\Models\Setting::value('cases.enabled') ?? config('cases.enabled', true), FILTER_VALIDATE_BOOLEAN) && auth()->user()?->hasPermission('cases.create'))
-              @includeIf('admin.cases.partials.convert-button', ['report' => $report, 'formId' => 'kebab-convert-case-form'])
-              @php
-                $linkedBlotter = \App\Models\Blotter::where('source_report_id', $report->id)->first();
-                $linkedComplaint = \App\Models\ComplaintIntake::where('source_report_id', $report->id)->first();
-              @endphp
-              @if($linkedBlotter)
-                <a href="{{ route('admin.blotter.show', $linkedBlotter) }}" class="w-full px-3.5 py-2 text-left text-blue-700 hover:bg-blue-50 flex items-center gap-2.5 font-medium">
-                  <i class="fa-solid fa-book-bookmark text-blue-600 w-4 text-center" aria-hidden="true"></i>
-                  <span>View Blotter: {{ $linkedBlotter->blotter_number }}</span>
-                </a>
-              @else
-                <a href="{{ route('admin.blotter.create', ['source_report_id' => $report->id]) }}" class="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 font-medium">
-                  <i class="fa-solid fa-book-bookmark text-blue-600 w-4 text-center" aria-hidden="true"></i>
-                  <span>Record in Blotter</span>
-                </a>
-              @endif
-              @if($linkedComplaint)
-                <a href="{{ route('admin.complaints.show', $linkedComplaint) }}" class="w-full px-3.5 py-2 text-left text-indigo-700 hover:bg-indigo-50 flex items-center gap-2.5 font-medium">
-                  <i class="fa-solid fa-file-shield text-indigo-600 w-4 text-center" aria-hidden="true"></i>
-                  <span>View Complaint: {{ $linkedComplaint->complaint_number ?: ($linkedComplaint->tracking_code ?: 'No official number yet') }}</span>
-                </a>
-              @else
-                <a href="{{ route('admin.complaints.create', ['source_report_id' => $report->id]) }}" class="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 font-medium">
-                  <i class="fa-solid fa-file-shield text-indigo-600 w-4 text-center" aria-hidden="true"></i>
-                  <span>Endorse to Complaint Intake</span>
-                </a>
-              @endif
+            @if($report->canWithdrawRouting())
+              <button type="button" class="w-full px-3.5 py-2 text-left text-amber-700 hover:bg-amber-50 flex items-center gap-2.5 font-medium"
+                      data-open-dialog="withdraw-routing-modal">
+                <i class="fa-solid fa-rotate-left text-amber-600 w-4 text-center" aria-hidden="true"></i>
+                <span>Withdraw routing</span>
+              </button>
             @endif
-            @if($canMergeDuplicate)
+            @if($report->canMergeDuplicate() && ! $isLinked)
               <button type="button" class="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 font-medium"
                       data-open-dialog="duplicate-modal" title="Mark as duplicate">
                 <i class="fa-solid fa-code-merge text-amber-600 w-4 text-center" aria-hidden="true"></i>
                 <span>Manual Duplicate Merge</span>
               </button>
             @endif
-            @if($report->status === 'merged')
+            @if($report->status === 'merged' || $isLinked)
               <button type="button" class="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 font-medium" data-open-dialog="unmerge-modal">
                 <i class="fa-solid fa-code-branch text-blue-600 w-4 text-center" aria-hidden="true"></i>
                 <span>Unmerge Report</span>
               </button>
             @endif
-            @if(!$emergencyActionOnly && $isRouteable)
+            @if(!$emergencyActionOnly && $report->isRouteable())
               <button type="submit" form="review-form" name="intent" value="save" class="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 font-medium">
                 <i class="fa-regular fa-floppy-disk text-slate-500 w-4 text-center" aria-hidden="true"></i>
                 <span>Save review without routing</span>
               </button>
             @endif
-            @if(!$report->is_emergency && !in_array($report->status, \App\Models\Report::CLOSED_STATUSES, true))
+            @if($report->canFlagEmergency())
               <button type="submit" form="kebab-emergency-form" class="w-full px-3.5 py-2 text-left text-rose-700 hover:bg-rose-50 flex items-center gap-2.5 font-medium">
                 <i class="fa-solid fa-triangle-exclamation text-rose-600 w-4 text-center" aria-hidden="true"></i>
                 <span>Flag as emergency</span>
               </button>
             @endif
-            @if($canTakeNoAction)
-              <div class="my-1 border-t border-slate-100"></div>
-              <button type="button" class="w-full px-3.5 py-2 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2.5 font-semibold" data-open-dialog="no-action-modal">
-                <i class="fa-solid fa-ban w-4 text-center" aria-hidden="true"></i>
-                <span>Take No Action</span>
-              </button>
-            @endif
           </div>
         </div>
+        @endif
       </div>
     </div>
   </header>

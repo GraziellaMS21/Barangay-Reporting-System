@@ -161,10 +161,14 @@ class BlotterController extends Controller
     /**
      * Show the form for recording a new blotter entry.
      */
-    public function create(Request $request): View
+    public function create(Request $request): View|RedirectResponse
     {
         $sourceReportId = $request->query('source_report_id');
         $sourceReport = $sourceReportId ? Report::find($sourceReportId) : null;
+        if ($sourceReport && ! $sourceReport->canRecordInBlotter()) {
+            return redirect()->route('admin.reports.show', $sourceReport)
+                ->withErrors(['report' => 'This report cannot be recorded in blotter in its current state.']);
+        }
         $puroks = Purok::query()->orderBy('name')->get();
         $fy = $this->fiscalYearService->forNewRecord();
         $blotterPreview = $this->numberingService->preview('blotter', $fy);
@@ -194,6 +198,13 @@ class BlotterController extends Controller
             'attachments' => ['nullable', 'array'],
             'attachments.*' => ['nullable', 'file', 'mimes:jpeg,jpg,png,pdf,doc,docx', 'max:10240'],
         ]);
+
+        if (! empty($validated['source_report_id'])) {
+            $sourceReport = Report::find($validated['source_report_id']);
+            if ($sourceReport && ! $sourceReport->canRecordInBlotter()) {
+                return back()->withErrors(['source_report_id' => 'This report cannot be recorded in blotter in its current state.'])->withInput();
+            }
+        }
 
         $blotter = DB::transaction(function () use ($validated, $request) {
             $fy = $this->fiscalYearService->forNewRecord();
@@ -251,6 +262,17 @@ class BlotterController extends Controller
                     'attachments_count' => count($storedAttachments),
                 ]
             );
+
+            if ($blotter->source_report_id && $blotter->sourceReport) {
+                $blotter->sourceReport->statusLogs()->create([
+                    'user_id' => $request->user()->id,
+                    'from_status' => $blotter->sourceReport->status,
+                    'to_status' => $blotter->sourceReport->status,
+                    'update_type' => 'status_note',
+                    'note' => "Incident recorded in Barangay Blotter (Entry #{$blotter->blotter_number}).",
+                    'visible_to_resident' => false,
+                ]);
+            }
 
             return $blotter;
         });

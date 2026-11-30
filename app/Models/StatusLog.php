@@ -72,6 +72,10 @@ class StatusLog extends Model
             return Report::UPDATE_TYPES[$this->update_type]['label'];
         }
 
+        if ($this->update_type) {
+            return ucfirst(str_replace('_', ' ', $this->update_type));
+        }
+
         return Report::STATUSES[$this->to_status] ?? ucfirst(str_replace('_', ' ', $this->to_status));
     }
 }

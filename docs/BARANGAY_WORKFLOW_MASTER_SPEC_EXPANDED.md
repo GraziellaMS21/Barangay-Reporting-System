@@ -1326,7 +1326,7 @@ Report a Concern / File a Complaint / Office walk-in
   - Added secure multi-file upload support (images, PDFs, documents up to 10MB) for original blotter entries and supplemental actions.
   - Implemented secure streaming download endpoints (`admin.blotter.attachment` and `admin.blotter.supplement.attachment`) protected by `cases.view` permission checks.
 - **Concern Handoff & Related Records:**
-  - Added "Record in Blotter" handoff action in Concern Intake review header (`resources/views/admin/reports/partials/review/review-header.blade.php`).
+  - Added "Record in Blotter" handoff action in Concern Intake review Step 1 Triage footer under "Other outcomes" (`resources/views/admin/reports/partials/review/review-triage.blade.php`), keeping pathway alternatives together in triage.
   - Implemented bidirectional linking: Concern shows linked Blotter number; Blotter shows originating Concern tracking code with one-click navigation.
   - Verified non-duplication: handoff records preserve source traceability without auto-generating complaints or cases.
 - **Test Evidence:**

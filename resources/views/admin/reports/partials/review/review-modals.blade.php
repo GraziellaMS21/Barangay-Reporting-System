@@ -219,6 +219,34 @@
     </dialog>
   @endif
 
+  @if($report->canWithdrawRouting())
+    <dialog id="withdraw-routing-modal" class="review-modal">
+      <form method="POST" action="{{ route('admin.reports.withdraw-routing', $report) }}">
+        @csrf
+        <header class="review-modal-header">
+          <strong><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Withdraw Routing</strong>
+          <button type="button" class="review-modal-close" data-close-modal aria-label="Close">&times;</button>
+        </header>
+        <div class="review-modal-body space-y-3">
+          <p class="text-xs text-slate-600 m-0">
+            This concern is currently routed to <strong>{{ $report->office?->name ?? 'an assigned office' }}</strong>{{ $report->assignee ? ' ('.$report->assignee->name.')' : '' }}.
+            Withdrawing routing will reset its assignment, return the concern to the Step 1 review queue, and log this action in the timeline.
+          </p>
+          <div>
+            <label for="withdraw-routing-reason" class="block text-xs font-bold mb-1">Reason for withdrawing routing <span class="text-rose-600">*</span></label>
+            <textarea id="withdraw-routing-reason" name="reason" rows="3" required minlength="5" maxlength="1000"
+                      placeholder="Explain why this concern's routing is being withdrawn (e.g. assigned in error, needs different triage)..."
+                      class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/30"></textarea>
+          </div>
+        </div>
+        <footer class="review-modal-footer">
+          <button type="button" class="review-button review-button-outline" data-close-modal>Cancel</button>
+          <button type="submit" class="review-button bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-3.5 py-2 rounded-lg transition">Confirm Withdrawal</button>
+        </footer>
+      </form>
+    </dialog>
+  @endif
+
   @if($report->status === 'merged')
     <dialog id="unmerge-modal" class="review-modal">
       <form method="POST" action="{{ route('admin.reports.unmerge', $report) }}">

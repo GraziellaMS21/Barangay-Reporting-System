@@ -19,7 +19,16 @@
                   </a>
                 @endforeach
               </div>
-              @if(auth()->user()?->isAdmin() || $report->reviewed_by === auth()->id())
+              @php
+                $assignedBy = \Illuminate\Support\Facades\DB::table('report_assignment_history')
+                    ->where('active_report_id', $report->id)
+                    ->value('sent_by');
+                $canVerify = auth()->user()?->isAdmin()
+                    || (int) $report->reviewed_by === (int) auth()->id()
+                    || ((int) $assignedBy > 0 && (int) $assignedBy === (int) auth()->id())
+                    || (auth()->user()?->isStaff() && auth()->user()?->hasPermission('reports.assign'));
+              @endphp
+              @if($canVerify)
                 <form method="POST" action="{{ route('admin.reports.close', $report) }}" class="space-y-2">
                   @csrf
                   <button class="btn btn-navy" name="verification_action" value="close">Verify &amp; close</button>

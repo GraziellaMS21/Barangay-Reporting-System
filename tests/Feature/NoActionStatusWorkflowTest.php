@@ -145,9 +145,9 @@ class NoActionStatusWorkflowTest extends TestCase
             ->assertSee('Issue is beyond barangay scope and must be addressed with private landowners.');
     }
 
-    public function test_review_page_shows_no_action_button_wherever_can_transition_allows(): void
+    public function test_review_page_shows_no_action_button_in_step_1_triage(): void
     {
-        foreach ([ReportStatus::ROUTED, ReportStatus::IN_PROGRESS, ReportStatus::NEEDS_INFO] as $status) {
+        foreach ([ReportStatus::SUBMITTED, ReportStatus::UNDER_REVIEW] as $status) {
             $report = Report::factory()->create([
                 'purok_id' => $this->purok->id,
                 'category_id' => $this->category->id,
@@ -158,7 +158,7 @@ class NoActionStatusWorkflowTest extends TestCase
                 ->get(route('admin.reports.show', $report))
                 ->assertOk()
                 ->assertSee('data-open-dialog="no-action-modal"', false)
-                ->assertSee('Take no action');
+                ->assertSee('Take No Action');
         }
     }
 }

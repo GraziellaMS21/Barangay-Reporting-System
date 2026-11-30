@@ -189,8 +189,6 @@ class TrackController extends Controller
         string $trackingCode,
         ReportStatusService $statusService
     ): RedirectResponse {
-        abort_if(setting('closure_mode', 'resident_confirmation') === 'staff_verification', 403);
-
         $data = $request->validate([
             'rating' => ['nullable', 'integer', 'between:1,5'],
             'comment' => ['nullable', 'string', 'max:1000'],
@@ -198,7 +196,7 @@ class TrackController extends Controller
 
         $report = $this->authorizedReport($trackingCode);
 
-        if ($report->status !== ReportStatus::AWAITING_CONFIRMATION) {
+        if (! in_array($report->status, [ReportStatus::AWAITING_CONFIRMATION, ReportStatus::RESOLVED], true)) {
             return redirect()->route('track.show', $report->tracking_code)
                 ->withErrors(['status' => 'This report is not awaiting resolution confirmation.']);
         }
@@ -215,13 +213,15 @@ class TrackController extends Controller
                 );
             }
 
-            $statusService->transition(
-                $report,
-                ReportStatus::RESOLVED,
-                'Resident confirmed the problem has been resolved.',
-                null,
-                ['visible_to_resident' => true]
-            );
+            if ($report->status === ReportStatus::AWAITING_CONFIRMATION) {
+                $statusService->transition(
+                    $report,
+                    ReportStatus::RESOLVED,
+                    'Resident confirmed the problem has been resolved.',
+                    null,
+                    ['visible_to_resident' => true]
+                );
+            }
 
             $report->update([
                 'resolution_confirmed_at' => now(),
@@ -240,8 +240,6 @@ class TrackController extends Controller
         string $trackingCode,
         ReportStatusService $statusService
     ): RedirectResponse {
-        abort_if(setting('closure_mode', 'resident_confirmation') === 'staff_verification', 403);
-
         $data = $request->validate([
             'reason' => ['required', 'string', 'min:10', 'max:1000'],
         ], [

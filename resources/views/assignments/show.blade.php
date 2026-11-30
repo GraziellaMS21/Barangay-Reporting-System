@@ -229,7 +229,7 @@
 
             {{-- Action Panels (Only visible when user can work on report) --}}
             @if($canAcknowledge)
-                <form method="POST" action="{{ route('assignments.acknowledge', $report) }}" class="px-5 pt-4">
+                <form method="POST" action="{{ route('assignments.acknowledge', $report) }}" class="px-5 pt-4 pb-2 mb-4 border-b border-slate-100">
                     @csrf
                     <button class="btn btn-small btn-navy">Acknowledge assignment</button>
                 </form>
@@ -296,11 +296,36 @@
                         <form method="POST" action="{{ route('assignments.updates.store', $report) }}" enctype="multipart/form-data" class="space-y-3">
                             @csrf
                             <x-ui.form-field name="update_type" label="Update type" required>
-                                <select id="update_type" name="update_type" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-medium text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500" required>
+                                @php
+                                    $isKnownType = in_array(old('update_type'), \App\Support\AssignmentWorkspace::UPDATE_TYPES, true);
+                                    $isCustom = old('update_type') && ! $isKnownType;
+                                    $defaultType = old('update_type', \App\Support\AssignmentWorkspace::UPDATE_TYPES[0]);
+                                @endphp
+                                <select id="update_type_select" 
+                                        class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-medium text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500" 
+                                        onchange="handleUpdateTypeSelection(this)">
                                     @foreach(\App\Support\AssignmentWorkspace::UPDATE_TYPES as $type)
-                                        <option value="{{ $type }}" @selected(old('update_type') === $type)>{{ \App\Models\Report::UPDATE_TYPES[$type]['label'] }}</option>
+                                        <option value="{{ $type }}" @selected($defaultType === $type)>
+                                            {{ \App\Models\Report::UPDATE_TYPES[$type]['label'] }}
+                                        </option>
                                     @endforeach
+                                    <option value="custom" @selected($isCustom)>
+                                        Other / Type custom update...
+                                    </option>
                                 </select>
+
+                                <div id="custom_update_type_wrap" class="mt-2" style="{{ $isCustom ? '' : 'display: none;' }}">
+                                    <input type="text" 
+                                           id="custom_update_type_input" 
+                                           placeholder="Type custom update (e.g. Cleared drainage, Materials delivered)..." 
+                                           value="{{ $isCustom ? old('update_type') : '' }}"
+                                           maxlength="100"
+                                           class="w-full rounded-lg border border-blue-400 bg-blue-50/40 p-2 text-xs font-medium text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                                           oninput="syncCustomUpdate(this.value)">
+                                    <p class="text-[10px] text-slate-500 mt-0.5">Specify custom on-site action or milestone</p>
+                                </div>
+
+                                <input type="hidden" id="final_update_type" name="update_type" value="{{ old('update_type', \App\Support\AssignmentWorkspace::UPDATE_TYPES[0]) }}" required>
                             </x-ui.form-field>
 
                             <x-ui.form-field name="expected_completion_date" label="Expected completion date">
@@ -424,6 +449,30 @@ function switchActionPanel(panelId, activeBtn) {
     });
     if (activeBtn) {
         activeBtn.className = 'action-tab-btn rounded-lg px-3 py-1.5 text-xs font-bold bg-blue-600 text-white shadow-2xs transition';
+    }
+}
+
+function handleUpdateTypeSelection(select) {
+    const customWrap = document.getElementById('custom_update_type_wrap');
+    const customInput = document.getElementById('custom_update_type_input');
+    const finalInput = document.getElementById('final_update_type');
+    if (!customWrap || !finalInput) return;
+    if (select.value === 'custom') {
+        customWrap.style.display = 'block';
+        if (customInput) {
+            customInput.focus();
+            finalInput.value = customInput.value.trim();
+        }
+    } else {
+        customWrap.style.display = 'none';
+        finalInput.value = select.value;
+    }
+}
+
+function syncCustomUpdate(val) {
+    const finalInput = document.getElementById('final_update_type');
+    if (finalInput) {
+        finalInput.value = val.trim();
     }
 }
 </script>

@@ -8,31 +8,57 @@
   @include('assignments.show')
 @else
 <div class="space-y-4">
-  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-    <a href="{{ route('agency.referrals.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-900 inline-flex items-center">
-      <i class="fa-solid fa-arrow-left mr-1.5"></i> Back to Referrals
+  {{-- Top Navigation & Status Header (Matching assignments/show) --}}
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200/80 pb-3">
+    <a class="text-sm font-semibold text-blue-800 inline-flex items-center gap-1.5 hover:underline" href="{{ route('agency.referrals.index') }}">
+      <span>&larr; Back to Referrals</span>
     </a>
 
-    <div class="flex flex-wrap items-center gap-2">
-      <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition">
+    <div class="flex items-center gap-2 flex-wrap">
+      <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition">
         <i class="fa-solid fa-print"></i>
-        <span>Print / Save as PDF</span>
+        <span>Print</span>
       </button>
 
+      <span class="font-mono text-xs font-bold text-slate-800 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
+        Ref: {{ $referral->reference_no }}
+      </span>
+
       @if($referral->status === 'sent')
-        <x-ui.badge color="amber">Awaiting Acknowledgment</x-ui.badge>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-0.5 text-xs font-bold text-amber-800 border border-amber-200">
+          Awaiting Acknowledgment
+        </span>
       @elseif($referral->status === 'acknowledged')
-        <x-ui.badge color="blue">Acknowledged</x-ui.badge>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-blue-100 px-3 py-0.5 text-xs font-bold text-blue-800 border border-blue-200">
+          Acknowledged
+        </span>
       @elseif($referral->status === 'action_taken' || $referral->status === 'in_progress')
-        <x-ui.badge color="green">Action In Progress</x-ui.badge>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-0.5 text-xs font-bold text-emerald-800 border border-emerald-200">
+          Action In Progress
+        </span>
       @elseif($referral->status === 'on_hold')
-        <x-ui.badge color="amber">On Hold</x-ui.badge>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-0.5 text-xs font-bold text-amber-800 border border-amber-200">
+          On Hold
+        </span>
       @elseif($referral->status === 'returned_to_staff')
-        <x-ui.badge color="red">Returned to Barangay</x-ui.badge>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-red-100 px-3 py-0.5 text-xs font-bold text-red-800 border border-red-200">
+          Returned to Barangay
+        </span>
       @elseif($referral->status === 'closed')
-        <x-ui.badge color="slate">Closed ({{ ucfirst($referral->outcome ?? 'Resolved') }})</x-ui.badge>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-0.5 text-xs font-bold text-slate-700 border border-slate-200">
+          Closed ({{ ucfirst($referral->outcome ?? 'Resolved') }})
+        </span>
       @else
-        <x-ui.badge color="slate">{{ ucfirst(str_replace('_', ' ', $referral->status)) }}</x-ui.badge>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-0.5 text-xs font-bold text-slate-700 border border-slate-200">
+          {{ ucfirst(str_replace('_', ' ', $referral->status)) }}
+        </span>
+      @endif
+
+      @if($referral->report && in_array($referral->report->urgency, ['High', 'Critical'], true))
+        <span class="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-800 border border-red-200">
+          <i class="fa-solid fa-triangle-exclamation text-[10px]"></i>
+          {{ $referral->report->urgency }} priority
+        </span>
       @endif
     </div>
   </div>

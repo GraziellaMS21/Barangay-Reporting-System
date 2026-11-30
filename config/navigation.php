@@ -3,7 +3,7 @@
 return [
     'admin' => [
         ['section' => 'Work', 'items' => [
-            ['route' => 'assignments.dashboard', 'label' => 'Dashboard', 'icon' => 'fa-solid fa-chart-line', 'active_pattern' => 'assignments.dashboard'],
+            ['route' => 'assignments.dashboard', 'label' => 'Dashboard', 'icon' => 'fa-solid fa-chart-line', 'active_pattern' => 'assignments.dashboard*'],
             ['route' => 'assignments.index', 'label' => 'Reports', 'icon' => 'fa-solid fa-inbox', 'active_pattern' => ['assignments.index', 'assignments.show']],
         ]],
         [

@@ -298,7 +298,7 @@
           {{-- Step 2 Footer Action Bar --}}
           <div class="border-t border-slate-100 pt-4 mt-2 flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2 flex-wrap">
-              <button type="button" id="rw-btn-back-step1" class="rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold px-3.5 py-2 transition">
+              <button type="button" id="rw-btn-back-step1" class="min-h-7 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold px-2.5 py-1 transition">
                 &larr; Back to Review
               </button>
               <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1 text-xs font-bold" data-action-summary-text>
@@ -310,17 +310,17 @@
               </span>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
               @if($isRouteable)
                 <button type="submit" form="review-form" name="intent" value="route"
-                        class="btn btn-gold text-xs font-extrabold py-2.5 px-4 rounded-xl inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                        class="btn btn-small btn-gold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                         data-route-submit @if(!$isInitiallyWithin) style="display:none;" @endif>
                   <i class="fa-solid fa-check" aria-hidden="true"></i>
-                  <span>Confirm and route</span>
+                  <span>Confirm and continue to Work &amp; Resolve</span>
                 </button>
               @endif
               <button type="submit" form="review-form" name="intent" value="referral"
-                      class="btn btn-gold text-xs font-extrabold py-2.5 px-4 rounded-xl inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                      class="btn btn-small btn-gold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                       data-referral-submit @if($isInitiallyWithin) style="display:none;" @endif>
                 <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
                 <span data-referral-submit-label>{{ ($defaultAgency && $defaultAgency->has_account) ? 'Send referral' : 'Create referral' }}</span>

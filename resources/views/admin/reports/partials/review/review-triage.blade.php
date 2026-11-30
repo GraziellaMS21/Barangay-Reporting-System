@@ -37,7 +37,7 @@
 
             @if(! $emergencyActionOnly)
               @if($aiNotStarted)
-                <button type="submit" form="review-retry-ai-form" class="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5">
+                <button type="submit" form="review-retry-ai-form" class="inline-flex min-h-6 items-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-2.5 py-1">
                   <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Start AI Analysis
                 </button>
               @endif
@@ -51,17 +51,17 @@
             @if(! $emergencyActionOnly)
               @if($aiPending)
                 <button type="submit" form="review-stop-ai-form" data-stop-ai
-                        class="inline-flex items-center gap-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3 py-1.5 shadow-xs transition">
+                        class="inline-flex min-h-6 items-center gap-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-2.5 py-1 shadow-xs transition">
                   <i class="fa-solid fa-stop" aria-hidden="true"></i> Stop
                 </button>
               @endif
               @if($aiFailed && $aiConfigured)
                 <button type="submit" form="review-retry-ai-form" aria-label="Retry AI analysis" title="Retry AI analysis"
-                        class="inline-flex items-center gap-1.5 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-3 py-1.5 shadow-xs transition">
+                        class="inline-flex min-h-6 items-center gap-1.5 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-2.5 py-1 shadow-xs transition">
                   <i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Try again
                 </button>
               @endif
-              <button type="button" class="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 shadow-xs transition"
+              <button type="button" class="inline-flex min-h-6 items-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-2.5 py-1 shadow-xs transition"
                       data-accept-all @if(! $aiReady) hidden disabled @endif>
                 <i class="fa-solid fa-check-double" aria-hidden="true"></i> Accept all AI suggestions
               </button>
@@ -366,7 +366,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-2">
             @if($canOpenInfoChat)
-              <button type="button" class="rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold px-3.5 py-2 transition"
+              <button type="button" class="min-h-7 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold px-2.5 py-1 transition"
                       data-chat-open data-report-id="{{ $report->id }}"
                       data-chat-tracking="{{ $report->tracking_code }}"
                       data-chat-category="{{ $report->category?->name ?? 'Category not assigned' }}"
@@ -376,7 +376,7 @@
               </button>
             @endif
             <button type="submit" name="intent" value="save" @disabled($emergencyActionOnly)
-                    class="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold px-4 py-2.5 shadow-xs transition">
+                    class="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 shadow-xs transition">
               <span>Continue to Route &amp; Assign</span>
               <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i>
             </button>

@@ -24,7 +24,7 @@ Routing is modularized under `routes/` and registered via `routes/web.php`:
 - `routes/resident.php`: Guest resident submissions, tracking, and resolution feedback.
 - `routes/engine.php`: API utilities (e.g. nearby reports Haversine calculation).
 - `routes/staff.php`: Authenticated staff queue, review cards, assignments, and updates.
-- `routes/assignments.php`: Assigned to me at `GET /assignments` (optional `status`) and `GET /assignments/{report}`. Scoped photo requests use `/{report}/photo` and `/{report}/photos/{photo}`. The only writes are `POST /assignments/{report}/updates`, `/resolve`, and `/return-to-staff`. Each write requires the current assignee and an active work status. Out-of-scope reports return 404. Staff Concern Intake, report review, search, and referral endpoints return 403 for workspace users. The assignments workspace shares staff progress and proof validation.
+- `routes/assignments.php`: Assigned to me at `GET /assignments` (optional `status`) and `GET /assignments/{report}`. Scoped photo requests use `/{report}/photo` and `/{report}/photos/{photo}`. The work actions are `POST /assignments/{report}/acknowledge`, `/updates`, `/resolve`, and `/return-to-staff`. They require an active assignment and return 403 to users outside the current assignment. Out-of-scope reads return 404. Acknowledgement retries preserve the original time and timeline entry.
 - `routes/admin.php`: Administrative settings, user management, and security audit logs.
 - `routes/setup.php`: Onboarding setup wizard (WS1).
 - `routes/settings.php`: Dynamic settings, fiscal years, templates, backups, and search (WS1).
@@ -508,7 +508,7 @@ Protected by `auth`, `role:staff`, `permission:imports.manage`.
 - **Request**:
   - `verified_description`: Text (required; confirmed transcript or corrected text).
   - `verification_note`: Text (optional).
-- **Response**: Redirect back to report review page with success toast. Unblocks "Confirm and route" action.
+- **Response**: Redirect back to report review page with success toast. Satisfies the audio verification requirement for routing.
 
 ---
 

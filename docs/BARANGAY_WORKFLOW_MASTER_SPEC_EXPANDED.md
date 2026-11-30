@@ -1147,6 +1147,8 @@ Concern Intake (TR3)
 
 Eligible assignees use Assigned to me for their own concern updates, resolution proposals, and returns to staff. Staff Intake retains routing and closure authority. The workspace shares existing work actions and applies assignment checks before report details, photos, or actions are available.
 
+The internal assignment lifecycle records acknowledgement as a private timeline event while the report retains its existing status. Progress and resolution proposals update the current assignment. Return and reassignment close the previous assignment record and retain the reason.
+
 ### TR4.7 — Concern Management Lifecycle Testing
 
 **Purpose:** verify the complete ordinary concern lifecycle and its integration with TR3, referrals, resident tracking, and notification behavior.

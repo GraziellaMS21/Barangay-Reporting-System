@@ -171,6 +171,11 @@ class ReportAssignmentService
         }
 
         $this->auditLogger->log($actor, $action, $report, $oldValues, $newValues);
+        $lifecycle = app(ReportAssignmentLifecycle::class);
+        $lifecycle->end($report, $reason ?: null);
+        if (in_array($report->status, ['routed', 'in_progress', 'on_hold', 'needs_info'], true)) {
+            $lifecycle->start($report, actorId: $actor->id);
+        }
         if ($oldAssignedTo !== null) {
             ReportThreadMessage::create([
                 'report_id' => $report->id,

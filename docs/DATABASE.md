@@ -758,3 +758,7 @@ Stores citizen-initiated dispute complaint requests prior to staff review and of
                                      ├── (hasMany) ───────────────────> [summons]
                                      └── (hasMany) ───────────────────> [hearings]
 ```
+
+### Internal assignment history
+
+`report_assignment_history` stores one row per tracked assignment. A unique nullable `active_report_id` identifies the current row. The row stores the assignee, known dispatch and acknowledgement actors and times, first progress and resolution proposal times, and the end time and reason. Backfill reads existing report and timeline evidence and leaves unknown dates unset.

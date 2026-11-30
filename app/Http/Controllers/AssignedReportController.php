@@ -4,13 +4,22 @@ namespace App\Http\Controllers;
 
 use App\Models\Report;
 use App\Models\ReportThreadMessage;
+use App\Services\ReportAssignmentLifecycle;
 use App\Support\AssignmentWorkspace;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class AssignedReportController extends Controller
 {
+    public function acknowledge(Request $request, Report $report, ReportAssignmentLifecycle $lifecycle): RedirectResponse
+    {
+        $lifecycle->acknowledge($report, $request->user());
+
+        return back()->with('success', 'Assignment acknowledged.');
+    }
+
     public function index(Request $request): View
     {
         $status = $request->validate(['status' => ['nullable', Rule::in(array_keys(Report::STATUSES))]])['status'] ?? null;
@@ -24,7 +33,7 @@ class AssignedReportController extends Controller
         return view('agency.referrals.index', compact('reports', 'status'));
     }
 
-    public function show(Request $request, Report $report): View
+    public function show(Request $request, Report $report, ReportAssignmentLifecycle $lifecycle): View
     {
         $report->load(['category', 'purok', 'photos']);
         $timeline = $report->statusLogs()
@@ -41,6 +50,8 @@ class AssignedReportController extends Controller
         $instruction = $thread !== null ? $report->statusLogs()
             ->where('to_status', 'routed')->whereNotNull('notify_user_id')->whereNotNull('internal_note')->latest('id')->value('internal_note') : null;
 
-        return view('agency.referrals.show', compact('report', 'timeline', 'canWork', 'thread', 'instruction'));
+        $canAcknowledge = $canWork && ! $lifecycle->isAcknowledged($report);
+
+        return view('agency.referrals.show', compact('report', 'timeline', 'canWork', 'canAcknowledge', 'thread', 'instruction'));
     }
 }

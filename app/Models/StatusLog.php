@@ -60,6 +60,10 @@ class StatusLog extends Model
 
     public function getUpdateTitleAttribute(): string
     {
+        if ($this->update_type === 'assignment_acknowledged') {
+            return 'Assignment acknowledged';
+        }
+
         if ($this->update_type === 'review_info_edited') {
             return 'Review info edited';
         }

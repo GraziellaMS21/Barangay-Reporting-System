@@ -112,7 +112,8 @@ class ReportStatusService
                 $logData['notify_user_id'] = $recipient;
             }
 
-            $report->statusLogs()->create($logData);
+            $log = $report->statusLogs()->create($logData);
+            app(ReportAssignmentLifecycle::class)->recordTransition($report, $log);
 
             event(new ReportStatusChanged(
                 $report,

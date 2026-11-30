@@ -1360,12 +1360,12 @@ class ReportController extends Controller
         abort_unless($actor instanceof User, 403);
 
         try {
-            $assignmentService->update(
-                $report,
+            DB::transaction(fn () => $assignmentService->update(
+                Report::query()->lockForUpdate()->findOrFail($report->id),
                 $actor,
                 ['assigned_to' => $validated['assigned_to'] ?? null],
                 $validated['assign_reason'] ?? null
-            );
+            ));
         } catch (\InvalidArgumentException $exception) {
             return back()->withErrors(['assigned_to' => $exception->getMessage()])->withInput();
         }
@@ -1548,6 +1548,7 @@ class ReportController extends Controller
         ReportStatusService $statusService,
         ProofPhotoService $proofPhotoService
     ): RedirectResponse {
+        $this->authorizeAssignmentWork($request, $report);
         $proofConfig = config('reports.proof_photos');
 
         $validated = $request->validate([
@@ -1734,6 +1735,7 @@ class ReportController extends Controller
         Report $report,
         ReportStatusService $statusService
     ): RedirectResponse {
+        $this->authorizeAssignmentWork($request, $report);
         $validated = $request->validated();
         $user = $request->user();
 
@@ -1798,6 +1800,7 @@ class ReportController extends Controller
 
     public function returnToStaff(Request $request, Report $report, ReportStatusService $statusService): RedirectResponse
     {
+        $this->authorizeAssignmentWork($request, $report);
         $user = $request->user();
         abort_unless($user instanceof User && $user->is_active && ($user->isAdmin() || $user->role === 'staff'), 403);
         abort_unless($statusService->canTransition($report->status, 'returned_to_staff'), 422);
@@ -1805,6 +1808,12 @@ class ReportController extends Controller
         $statusService->transition($report, 'returned_to_staff', null, $user, ['internal_note' => $reason, 'visible_to_resident' => false]);
 
         return back()->with('success', 'Concern returned to the staff review queue.');
+    }
+
+    private function authorizeAssignmentWork(Request $request, Report $report): void
+    {
+        abort_if(! $request->routeIs('assignments.*') && $report->assigned_to !== null
+            && $report->office()->where('is_internal', true)->where('is_external', false)->exists(), 403);
     }
 
     public function reopenReport(

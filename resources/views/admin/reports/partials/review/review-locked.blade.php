@@ -63,14 +63,14 @@
             <label class="block text-sm">Reason for editing
               <input required name="reason" maxlength="500" class="block w-full rounded-lg border border-slate-300 p-2">
             </label>
-            <button class="btn btn-navy" type="submit">Save</button>
-            <button class="btn btn-outline" type="button" onclick="this.form.reset(); this.closest('details').open = false;">Cancel</button>
+            <button class="btn btn-small btn-navy" type="submit">Save</button>
+            <button class="btn btn-small btn-outline" type="button" onclick="this.form.reset(); this.closest('details').open = false;">Cancel</button>
           </form>
         </details>
       @endif
     </div>
     @if(!$emergencyActionOnly)
-      <button type="button" class="btn btn-navy flex items-center gap-1.5 ml-auto" onclick="document.querySelector('[data-workspace-step=\'2\']')?.click() || (window.setWorkspaceStep && window.setWorkspaceStep(2))">
+      <button type="button" class="btn btn-small btn-navy ml-auto" onclick="document.querySelector('[data-workspace-step=\'2\']')?.click() || (window.setWorkspaceStep && window.setWorkspaceStep(2))">
         <span>Next: Route &amp; Assign</span>
         <i class="fa-solid fa-arrow-right text-xs"></i>
       </button>

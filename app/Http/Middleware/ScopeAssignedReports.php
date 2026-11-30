@@ -32,16 +32,17 @@ class ScopeAssignedReports
             return $next($request);
         }
 
-        $query = AssignmentWorkspace::visibleItems(Report::query(), $user)->whereKey($report instanceof Report ? $report->getKey() : $report);
+        $reportId = $report instanceof Report ? $report->getKey() : $report;
+        $query = AssignmentWorkspace::visibleItems(Report::query(), $user)->whereKey($reportId);
         if ($request->isMethodSafe()) {
             $request->route()->setParameter('report', $query->firstOrFail());
 
             return $next($request);
         }
 
-        return DB::transaction(function () use ($request, $next, $query, $user): Response {
-            $report = $query->lockForUpdate()->firstOrFail();
-            abort_unless((int) $report->assigned_to === (int) $user->id, 403);
+        return DB::transaction(function () use ($request, $next, $query, $user, $reportId): Response {
+            $report = Report::query()->whereKey($reportId)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $report->assigned_to === (int) $user->id && $query->exists(), 403);
             if ($request->routeIs('assignments.thread.store', 'assignments.info-requests.store')) {
                 $request->route()->setParameter('report', $report);
 

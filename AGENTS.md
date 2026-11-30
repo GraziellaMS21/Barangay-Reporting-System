@@ -108,3 +108,19 @@ php artisan config:clear             # Clear cached configuration
     - **Voice Prototype**: Consented voice recordings send the audio clip once to Gemini for transcription/form pre-fill (`Decisions 79–80`); raw transcripts remain staff-only, the form receives a sanitized PII-free description, and spoken contact details are never re-sent in downstream AI calls.
     - **Public Endpoints**: Hide emergency reports and reporter PII from public maps and unauthenticated API responses. Public `tracking_code` values are staff references only; public map/nearby payloads must not expose them. Resident tracking and actions require the separate private access key and an authorized resident session. Never put access keys in public responses or logs.
 - **UI/UX Changes**: Follow [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) and [`docs/UI_UX_SPEC.md`](docs/UI_UX_SPEC.md) (375 px mobile safety, zero horizontal canvas scroll). Optional UI helper skills may be used when available in a developer's local environment, but are never required. Do not redesign existing screens without approval.
+
+## Implementation Completion Rules
+
+- Inspect the existing implementation before modifying code.
+- Break multi-requirement tasks into a tracked implementation checklist.
+- Execute the checklist continuously in dependency order.
+- Preserve existing and unrelated working-tree changes.
+- Do not stop after completing a single subtask.
+- Do not treat partial implementation or passing existing tests as completion.
+- If an implementation attempt fails, investigate and retry using an appropriate alternative.
+- Make reasonable technical decisions independently within the approved scope.
+- Request user intervention only for genuine blockers or significant scope changes.
+- Verify all original requirements and acceptance criteria before concluding.
+- Distinguish implemented functionality from tested functionality.
+- Report all unimplemented requirements and unverified behavior honestly.
+- Do not commit or push unless explicitly instructed.

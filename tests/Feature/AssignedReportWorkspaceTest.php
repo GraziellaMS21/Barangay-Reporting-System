@@ -22,6 +22,23 @@ class AssignedReportWorkspaceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_backfill_preserves_known_dispatch_and_leaves_unknown_dates_null(): void
+    {
+        [$worker, , $report, $otherReport] = $this->assignments();
+        $sent = $report->statusLogs()->create([
+            'from_status' => 'under_review', 'to_status' => 'routed', 'notify_user_id' => $worker->id,
+        ]);
+        $migration = require database_path('migrations/2026_12_09_000002_create_report_assignment_history.php');
+        $migration->backfill();
+
+        $this->assertDatabaseHas('report_assignment_history', [
+            'active_report_id' => $report->id, 'sent_at' => $sent->created_at->toDateTimeString(), 'acknowledged_at' => null,
+        ]);
+        $this->assertDatabaseHas('report_assignment_history', [
+            'active_report_id' => $otherReport->id, 'sent_at' => null, 'acknowledged_at' => null,
+        ]);
+    }
+
     public function test_assignments_and_staff_routes_are_scoped(): void
     {
         [$worker, $other, $report, $otherReport] = $this->assignments();
@@ -35,7 +52,10 @@ class AssignedReportWorkspaceTest extends TestCase
             ->assertDontSee('Private desk note.')->assertDontSee('09179999999');
         $this->get(route('assignments.show', $otherReport))->assertNotFound();
         $this->get(route('assignments.photo', $otherReport))->assertNotFound();
-        $this->post(route('assignments.updates.store', $otherReport))->assertNotFound();
+        $this->post(route('assignments.updates.store', $otherReport))->assertForbidden();
+        $this->post(route('assignments.acknowledge', $otherReport))->assertForbidden();
+        $this->post(route('assignments.resolve', $otherReport))->assertForbidden();
+        $this->post(route('assignments.return', $otherReport))->assertForbidden();
         $this->get(route('admin.reports.index'))->assertForbidden();
         $this->get(route('admin.reports.show', $report))->assertForbidden();
         $this->patch(route('admin.reports.review-info', $report))->assertForbidden();
@@ -49,6 +69,9 @@ class AssignedReportWorkspaceTest extends TestCase
         $this->actingAs($other)->get(route('assignments.show', $report))->assertNotFound();
         $this->actingAsAdmin()->get(route('admin.reports.index'))->assertOk();
         $this->get(route('assignments.index'))->assertForbidden();
+        $this->post(route('admin.reports.updates.store', $report), ['update_type' => 'work_started'])->assertForbidden();
+        $this->post(route('admin.reports.resolve', $report))->assertForbidden();
+        $this->post(route('admin.reports.return-to-staff', $report))->assertForbidden();
     }
 
     public function test_assignee_can_update_propose_resolution_and_return_to_staff(): void
@@ -56,6 +79,10 @@ class AssignedReportWorkspaceTest extends TestCase
         Storage::fake('public');
         [$worker, , $report] = $this->assignments();
         $this->actingAs($worker);
+        $this->post(route('assignments.acknowledge', $report))->assertRedirect();
+        $this->post(route('assignments.acknowledge', $report))->assertRedirect();
+        $this->assertDatabaseHas('report_assignment_history', ['active_report_id' => $report->id, 'acknowledged_by' => $worker->id, 'sent_at' => null]);
+        $this->assertSame(1, $report->statusLogs()->where('update_type', 'assignment_acknowledged')->where('visible_to_resident', false)->count());
         $this->post(route('assignments.updates.store', $report), ['update_type' => 'referred_agency', 'message' => 'Send it out.'])
             ->assertSessionHasErrors('update_type');
         $this->post(route('assignments.updates.store', $report), [
@@ -65,11 +92,16 @@ class AssignedReportWorkspaceTest extends TestCase
         $this->post(route('assignments.resolve', $report), ['note' => 'Drain cleared.'])
             ->assertSessionHasNoErrors();
         $this->assertSame('awaiting_confirmation', $report->fresh()->status);
+        $this->assertDatabaseMissing('report_assignment_history', ['active_report_id' => $report->id, 'in_progress_at' => null]);
+        $this->assertDatabaseMissing('report_assignment_history', ['active_report_id' => $report->id, 'resolved_at' => null]);
 
         $otherAssignment = Report::factory()->create(['assigned_to' => $worker->id, 'office_id' => $worker->office_id, 'status' => 'routed']);
         $this->post(route('assignments.return', $otherAssignment))->assertSessionHasErrors('reason');
         $this->post(route('assignments.return', $otherAssignment), ['reason' => 'Wrong destination.'])->assertSessionHasNoErrors();
         $this->assertSame('returned_to_staff', $otherAssignment->fresh()->status);
+        $this->assertDatabaseHas('report_assignment_history', [
+            'report_id' => $otherAssignment->id, 'active_report_id' => null, 'end_reason' => 'Wrong destination.',
+        ]);
     }
 
     public function test_demo_tanod_routes_to_health_chair_and_infrastructure_chair_cannot_see_it(): void
@@ -154,10 +186,18 @@ class AssignedReportWorkspaceTest extends TestCase
         $this->actingAs($worker)->get(route('assignments.index'))->assertOk()->assertSee('1 unread');
         $this->get(route('assignments.show', $report))->assertOk()->assertSee('Private answer from intake.');
         $this->get(route('assignments.index'))->assertOk()->assertDontSee('1 unread');
+        $this->post(route('assignments.acknowledge', $report))->assertRedirect();
 
         $this->actingAsAdmin()->patch(route('admin.reports.assign', $report), ['assigned_to' => $other->id, 'assign_reason' => 'Changed field responsibility.'])
             ->assertSessionHasNoErrors();
         $this->actingAs($worker)->get(route('assignments.show', $report))->assertNotFound();
+        $this->post(route('assignments.acknowledge', $report))->assertForbidden();
+        $this->assertDatabaseHas('report_assignment_history', [
+            'report_id' => $report->id, 'assignee_id' => $worker->id, 'active_report_id' => null, 'end_reason' => 'Changed field responsibility.',
+        ]);
+        $this->assertDatabaseHas('report_assignment_history', [
+            'active_report_id' => $report->id, 'assignee_id' => $other->id, 'acknowledged_at' => null, 'in_progress_at' => null, 'resolved_at' => null,
+        ]);
         $this->get(route('assignments.thread.photo', [$report, $message]))->assertNotFound();
         $this->actingAs($other)->get(route('assignments.show', $report))->assertOk()
             ->assertSee('Private question for intake.')->assertSee('Concern reassigned to');

@@ -282,6 +282,12 @@
             </div>
 
             {{-- Action Panels (Only visible when user can work on report) --}}
+            @if($canAcknowledge)
+                <form method="POST" action="{{ route('assignments.acknowledge', $report) }}" class="px-5 pt-4">
+                    @csrf
+                    <button class="btn btn-small btn-navy">Acknowledge assignment</button>
+                </form>
+            @endif
             @if($canWork)
                 <div class="p-5 space-y-5">
                     
@@ -354,7 +360,9 @@
                                     </button>
                                 </div>
                             </div>
-                            <input type="hidden" name="message" value="">
+                            <x-ui.form-field name="message" label="Message to resident" hint="Leave blank for an internal update.">
+                                <textarea id="message" name="message" maxlength="2000" rows="3" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500">{{ old('message') }}</textarea>
+                            </x-ui.form-field>
 
                             <x-ui.form-field name="internal_note" label="Internal note" hint="Private note visible only to you. Will not show in the timeline.">
                                 <textarea id="internal_note" name="internal_note" maxlength="2000" rows="2" placeholder="Private memo visible to you only..." class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500">{{ old('internal_note') }}</textarea>

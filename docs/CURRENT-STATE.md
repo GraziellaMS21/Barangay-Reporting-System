@@ -1,8 +1,10 @@
 # Current Implementation State & Code Gap Analysis
 
+Internal assignment history records dispatch, acknowledgement, first progress, resolution proposal, and assignment end. Current assignees can acknowledge from Assigned to me. Acknowledgement is internal, and the assignee work endpoints require current ownership.
+
 The resident AI complaint hint can copy the description, Purok, landmark, and a matching category into the guest session. The complaint form shows the copied narrative and any matching type suggestion, and clears the draft after successful submission. Photos, coordinates, and AI-generated text are outside the handoff.
 
-The concern review stepper opens from persisted status and review completion. Completed panels are read only. Staff can correct reviewed information with a reason on an open concern, and routing is editable again after Return to staff. The staff timeline labels private notes separately from public updates.
+The concern review stepper opens from persisted status and review completion. Completed panels are read only. Staff can correct reviewed information with a reason on an open concern, and routing is editable again after Return to staff. For internal routing, **Confirm and continue to Work & Resolve** is available in Route & Assign for eligible concerns, including reviewed concerns awaiting resident clarification. The staff timeline labels private notes separately from public updates.
 
 
 Internal assignments and external referrals use the agency portal layout and list/detail entry views. Internal concerns retain user-level access and agencies retain office-level referral access, including case referrals. Staff and the current internal assignee can use the private coordination thread with image attachments, unread markers, and a reassignment system entry.

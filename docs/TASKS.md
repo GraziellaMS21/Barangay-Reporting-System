@@ -77,7 +77,7 @@ Per [`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`](BARANGAY_WORKFLOW_MASTER_
 ### Member 2: `TR4–TR5` — Concern Management & Formal Records (**Current audit follow-up; original task IDs retained**)
 - **`TR4` — Concern Management (`TR4.1–TR4.7`)**:
   - TR3 is accepted under D-4. Address TR4 findings identified in the current audit register while preserving approved workflows.
-  - Assigned to me provides scoped access and shares the existing progress, proof, and return-to-staff handlers. See the assignment workspace feature test for seeded accounts.
+  - Assigned to me provides scoped access and shares the existing progress, proof, and return-to-staff handlers. Phase 1 adds acknowledgement and per-assignment milestone history. The staff monitoring interface is a separate phase. See the assignment workspace feature test for seeded accounts.
   - Preserve existing `TR4.1` and `TR4.2` (`ReportAssignmentService`, `reports.assign`, `WorkloadService`) work and address current TR4 findings, then complete any remaining `TR4.3–TR4.7` acceptance criteria.
 - **`TR5` — Complaint, Blotter, and Barangay Case Management (`TR5.1–TR5.9`)**:
   - The TR5.1 code inventory has been performed in the current audit. Correct confirmed findings against D-1, D-6, and D-7 and retain historical records.

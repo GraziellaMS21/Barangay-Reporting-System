@@ -83,7 +83,7 @@
       && ($report->photo_mismatch || ($aiReady && (bool) $aiResult->photo_mismatch));
   $defaultWorkspaceStep = $report->reviewWorkspaceStep();
   $isAfterRoute = $defaultWorkspaceStep === 3;
-  $isRouteable = !$isAfterRoute && in_array($report->status, ['submitted', 'under_review', 'reopened', 'returned_to_staff'], true)
+  $isRouteable = !$isAfterRoute && in_array($report->status, ['submitted', 'under_review', 'reopened', 'needs_info', 'returned_to_staff'], true)
       && !$emergencyActionOnly;
   $isCompleted = in_array($report->status, [...\App\Models\Report::CLOSED_STATUSES, 'closed'], true);
   $priorityLabel = $report->urgency ?: 'not set';

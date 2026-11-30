@@ -1,5 +1,9 @@
 # Testing Strategy & Verification Guide
 
+`AssignedReportWorkspaceTest` verifies assignment milestone backfill, acknowledgement retries, current-assignee authorization, progress, resolution proposal, return reasons, and reassignment resets.
+
+`StaffCaseManagementTest::test_reviewed_concern_awaiting_information_can_continue_to_internal_work` checks that a reviewed concern awaiting clarification offers the internal routing action in step 2 and opens Work & Resolve after staff confirm the route.
+
 The assignment workspace feature suite checks thread privacy, unread counters, authorized photos, and access before and after reassignment alongside the seeded intake and committee workflow.
 
 

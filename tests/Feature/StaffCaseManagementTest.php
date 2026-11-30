@@ -430,6 +430,45 @@ class StaffCaseManagementTest extends TestCase
             ->assertSee('Confirm routing');
     }
 
+    public function test_reviewed_concern_awaiting_information_can_continue_to_internal_work(): void
+    {
+        $office = Office::create([
+            'name' => 'Barangay Works',
+            'type' => 'internal',
+        ]);
+        $report = Report::factory()->create([
+            'status' => ReportStatus::NEEDS_INFO,
+            'reviewed_at' => now(),
+            'category_id' => $this->category->id,
+            'urgency' => 'Medium',
+        ]);
+        $reviewUrl = route('admin.reports.show', $report);
+
+        $this->actingAs($this->staff)
+            ->get($reviewUrl)
+            ->assertOk()
+            ->assertSee('data-default-step="2"', false)
+            ->assertSee('data-route-submit', false)
+            ->assertSee('Confirm and continue to Work & Resolve');
+
+        $this->from($reviewUrl)
+            ->patch(route('admin.reports.review', $report), [
+                'intent' => 'route',
+                'authority_mode' => 'within',
+                'office_id' => $office->id,
+                'category_id' => $this->category->id,
+                'urgency' => $report->urgency,
+                'staff_description' => $report->description,
+                'purok_id' => $report->purok_id,
+                'landmark' => $report->landmark,
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect($reviewUrl);
+
+        $this->assertSame(ReportStatus::ROUTED, $report->fresh()->status);
+        $this->get($reviewUrl)->assertOk()->assertSee('data-default-step="3"', false);
+    }
+
     public function test_review_page_triage_shows_fields_and_kebab_menu(): void
     {
         $report = Report::factory()->create([

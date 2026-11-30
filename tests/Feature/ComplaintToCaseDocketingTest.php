@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\BarangayCase;
 use App\Models\CaseParty;
 use App\Models\CaseType;
+use App\Models\Category;
 use App\Models\ComplaintIntake;
 use App\Models\FiscalYear;
 use App\Models\Party;
@@ -344,7 +345,7 @@ class ComplaintToCaseDocketingTest extends TestCase
      */
     public function test_convert_report_to_case_redirects_to_complaints_intake_endorsement(): void
     {
-        $category = \App\Models\Category::firstOrCreate(['name' => 'Disturbance', 'slug' => 'disturbance']);
+        $category = Category::firstOrCreate(['name' => 'Disturbance', 'slug' => 'disturbance']);
         $report = Report::create([
             'tracking_code' => 'BRG-REPORT01',
             'description' => 'Loud disturbance report.',

@@ -13,6 +13,7 @@ use App\Models\FiscalYear;
 use App\Models\Office;
 use App\Models\Purok;
 use App\Models\Report;
+use App\Models\ReportLink;
 use App\Models\ReportPhoto;
 use App\Models\ReportProofPhoto;
 use App\Models\ReportThreadMessage;
@@ -26,6 +27,7 @@ use App\Services\PriorityService;
 use App\Services\ProofPhotoService;
 use App\Services\ReferralService;
 use App\Services\ReportAssignmentService;
+use App\Services\ReportLinkService;
 use App\Services\ReportReviewService;
 use App\Services\ReportStatusService;
 use App\Services\RoutingService;
@@ -211,6 +213,7 @@ class ReportController extends Controller
             'overdue' => ['nullable', Rule::in(['0', '1'])],
             'year' => ['nullable', 'string', 'max:10'],
             'ai_status' => ['nullable', 'string', Rule::in(['all', 'failed', 'done', 'pending', 'processing'])],
+            'show_linked' => ['nullable', Rule::in(['0', '1'])],
             'q' => ['nullable', 'string', 'max:255'],
             // Whitelisted sorting; unknown values silently fall back to the
             // default order inside applyQueueOrder instead of erroring.
@@ -251,8 +254,16 @@ class ReportController extends Controller
                 'priority_score',
                 'summary',
                 'ai_status',
+                'primary_report_id',
             ])
-            ->with(['purok:id,name', 'category:id,name', 'assignee:id,name', 'office:id,name', 'activeReferral.office:id,name', 'aiResult', 'duplicateSuggestions']);
+            ->withCount('linkedReports')
+            ->with(['purok:id,name', 'category:id,name', 'assignee:id,name', 'office:id,name', 'activeReferral.office:id,name', 'aiResult', 'duplicateSuggestions', 'primaryReport:id,tracking_code']);
+
+        // Default queue shows one row per primary or standalone concern. Linked reports are hidden from the default list.
+        // If searching by keyword/code or if show_linked is toggled on, show linked reports.
+        if (empty($validated['q']) && (string) ($validated['show_linked'] ?? '') !== '1') {
+            $query->whereNull('primary_report_id');
+        }
 
         if ((string) ($validated['my_cases'] ?? '') === '1' || $currentStage === 'my_cases') {
             $query->where('assigned_to', auth()->id())->whereNotIn('status', Report::CLOSED_STATUSES);
@@ -564,20 +575,46 @@ class ReportController extends Controller
         $autoCloseDays = (int) Setting::value('auto_close_days', 5);
         $aiConfidenceThreshold = (float) Setting::value('ai_confidence_threshold', 0.8);
         $aiConfidenceLowThreshold = (float) Setting::value('ai_confidence_low_threshold', 0.6);
-        $actionableDuplicateSuggestions = $report->duplicateSuggestions
-            ->filter(function (DuplicateSuggestion $suggestion): bool {
-                $candidate = $suggestion->candidate;
 
-                return $suggestion->decision === 'pending'
-                    && $candidate !== null
-                    && $candidate->status !== 'merged';
+        // Load suggestions from report_links (or fallback to duplicateSuggestions)
+        $actionableDuplicateSuggestions = ReportLink::query()
+            ->where('concern_id', $report->id)
+            ->where('relationship_type', ReportLink::TYPE_DUPLICATE)
+            ->where('status', ReportLink::STATUS_SUGGESTED)
+            ->with(['primaryConcern.category:id,name', 'primaryConcern.residentCategory:id,name', 'primaryConcern.purok:id,name', 'primaryConcern.residentPurok:id,name', 'primaryConcern.photos'])
+            ->orderByDesc('score')
+            ->get();
+
+        if ($actionableDuplicateSuggestions->isEmpty() && $report->duplicateSuggestions->isNotEmpty()) {
+            $actionableDuplicateSuggestions = $report->duplicateSuggestions
+                ->filter(function ($suggestion): bool {
+                    $candidate = $suggestion->candidate;
+
+                    return ($suggestion->decision === 'pending' || $suggestion->status === 'suggested')
+                        && $candidate !== null;
+                })
+                ->sortByDesc('score')
+                ->values();
+        }
+
+        $isLinked = $report->isLinkedDuplicate();
+        $primaryConcern = $report->primaryReport;
+        $linkedReports = $report->linkedReports()->with(['photos', 'purok:id,name', 'category:id,name'])->get();
+        $combinedEvidencePhotos = $report->photos->concat($linkedReports->flatMap->photos)->unique('id')->values();
+
+        $confirmedReferenceLinks = ReportLink::query()
+            ->where(function (Builder $q) use ($report) {
+                $q->where('concern_id', $report->id)
+                    ->orWhere('primary_concern_id', $report->id);
             })
-            ->sortByDesc('score')
-            ->values();
+            ->whereIn('relationship_type', [ReportLink::TYPE_RELATED, ReportLink::TYPE_RECURRING, ReportLink::TYPE_SUPPLEMENTAL])
+            ->where('status', ReportLink::STATUS_CONFIRMED)
+            ->with(['concern.category:id,name', 'concern.purok:id,name', 'primaryConcern.category:id,name', 'primaryConcern.purok:id,name'])
+            ->get();
 
         $duplicateCandidates = Report::query()
             ->where('id', '!=', $report->id)
-            ->where('status', '!=', 'merged')
+            ->whereNull('primary_report_id')
             ->where('is_emergency', false)
             ->where('status', '!=', 'emergency_flagged')
             ->latest('created_at')
@@ -703,7 +740,12 @@ class ReportController extends Controller
             'emergencyFlagReviewed',
             'currentUserId',
             'proofConfig',
-            'referralConfig'
+            'referralConfig',
+            'isLinked',
+            'primaryConcern',
+            'linkedReports',
+            'combinedEvidencePhotos',
+            'confirmedReferenceLinks'
         ));
     }
 
@@ -1089,8 +1131,11 @@ class ReportController extends Controller
         return back()->with('success', $msg);
     }
 
-    public function markDuplicate(Request $request, Report $report, ReportStatusService $statusService): RedirectResponse
-    {
+    public function markDuplicate(
+        Request $request,
+        Report $report,
+        ReportLinkService $linkService
+    ): RedirectResponse {
         abort_if($report->is_emergency || $report->status === 'emergency_flagged', 409);
 
         $validated = $request->validate([
@@ -1099,133 +1144,215 @@ class ReportController extends Controller
                 'integer',
                 Rule::exists('reports', 'id')->where(fn ($query) => $query->where('id', '!=', $report->id)),
             ],
-            'note' => ['required', 'string', 'max:500'],
+            'primary_id' => ['nullable', 'integer'],
+            'note' => ['nullable', 'string', 'max:500'],
+            'reason' => ['nullable', 'string', 'max:500'],
         ]);
         $reviewer = $request->user();
-        abort_unless($reviewer instanceof User, 403);
+        abort_unless($reviewer instanceof User && $reviewer->isStaff(), 403);
 
-        DB::transaction(function () use ($report, $validated, $reviewer, $statusService): void {
-            $lockedReport = Report::query()->whereKey($report->id)->lockForUpdate()->firstOrFail();
-            $candidate = Report::query()->whereKey($validated['candidate_id'])->firstOrFail();
-            abort_if($candidate->status === 'merged', 422, 'The selected report has already been merged.');
+        $reason = trim((string) ($validated['reason'] ?? $validated['note'] ?? ''));
+        if ($reason === '') {
+            $reason = 'Linked as duplicate';
+        }
 
-            DB::table('duplicate_suggestions')->updateOrInsert(
-                ['report_id' => $lockedReport->id, 'candidate_id' => $candidate->id],
-                ['decision' => 'merged', 'decided_by' => $reviewer->id, 'updated_at' => now(), 'created_at' => now()]
-            );
-            $lockedReport->merged_into_id = $candidate->id;
-            $lockedReport->save();
-            $statusService->transition($lockedReport, 'merged', $validated['note'], $reviewer);
-        });
+        $candidate = Report::findOrFail($validated['candidate_id']);
 
-        return back()->with('success', 'Report marked as a duplicate.');
+        // Default primary logic: if primary_id explicitly chosen, use it. Otherwise, default to older or more advanced report.
+        $chosenPrimaryId = $validated['primary_id'] ?? null;
+        if ((int) $chosenPrimaryId === (int) $candidate->id) {
+            $child = $report;
+            $primary = $candidate;
+        } elseif ((int) $chosenPrimaryId === (int) $report->id) {
+            $child = $candidate;
+            $primary = $report;
+        } else {
+            $stageWeight = fn (string $status) => match ($status) {
+                'resolved' => 5,
+                'in_progress' => 4,
+                'routed' => 3,
+                'under_review' => 2,
+                'submitted' => 1,
+                default => 0,
+            };
+
+            if ($stageWeight($candidate->status) > $stageWeight($report->status)) {
+                $child = $report;
+                $primary = $candidate;
+            } elseif ($stageWeight($report->status) > $stageWeight($candidate->status)) {
+                $child = $candidate;
+                $primary = $report;
+            } elseif ($candidate->created_at < $report->created_at) {
+                $child = $report;
+                $primary = $candidate;
+            } else {
+                $child = $report;
+                $primary = $candidate;
+            }
+        }
+
+        try {
+            $linkService->linkAsDuplicate($child, $primary, $reviewer, $reason);
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['duplicate' => $e->getMessage()]);
+        }
+
+        return back()->with('success', "Concern {$child->tracking_code} successfully linked under primary {$primary->tracking_code}.");
     }
 
-    public function unmerge(Request $request, Report $report, ReportStatusService $statusService): RedirectResponse
-    {
+    public function unmerge(
+        Request $request,
+        Report $report,
+        ReportLinkService $linkService
+    ): RedirectResponse {
         $reviewer = $request->user();
-        abort_unless($reviewer instanceof User && in_array($reviewer->role, ['admin', 'staff'], true), 403);
-        abort_unless($report->status === ReportStatus::MERGED, 422, 'Only merged reports can be unmerged.');
+        abort_unless($reviewer instanceof User && $reviewer->isStaff(), 403);
 
         $validated = $request->validate([
-            'note' => ['required', 'string', 'min:5', 'max:500'],
-        ], [
-            'note.required' => 'An explanatory note is required to unmerge this report.',
-            'note.min' => 'The note must be at least 5 characters.',
+            'note' => ['nullable', 'string', 'max:500'],
+            'reason' => ['nullable', 'string', 'max:500'],
         ]);
 
-        DB::transaction(function () use ($report, $validated, $reviewer, $statusService): void {
-            $lockedReport = Report::query()->whereKey($report->id)->lockForUpdate()->firstOrFail();
-            $oldMergedIntoId = $lockedReport->merged_into_id;
+        $reason = trim((string) ($validated['reason'] ?? $validated['note'] ?? ''));
+        if ($reason === '') {
+            $reason = 'Unlinked by staff';
+        }
 
-            DB::table('duplicate_suggestions')
-                ->where('report_id', $lockedReport->id)
-                ->where('decision', 'merged')
-                ->update([
-                    'decision' => 'unmerged',
-                    'updated_at' => now(),
-                ]);
+        try {
+            $linkService->unlink($report, $reviewer, $reason);
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['unlink' => $e->getMessage()]);
+        }
 
-            $lockedReport->merged_into_id = null;
-            $lockedReport->save();
+        return back()->with('success', 'Report unlinked and returned to queue as a standalone concern.');
+    }
 
-            AuditLog::query()->create([
-                'user_id' => $reviewer->id,
-                'action' => 'unmerge_report',
-                'model' => Report::class,
-                'model_id' => $lockedReport->id,
-                'old_values' => ['status' => ReportStatus::MERGED, 'merged_into_id' => $oldMergedIntoId],
-                'new_values' => ['status' => ReportStatus::UNDER_REVIEW, 'merged_into_id' => null, 'note' => $validated['note']],
-            ]);
+    public function promotePrimary(
+        Request $request,
+        Report $report,
+        ReportLinkService $linkService
+    ): RedirectResponse {
+        $reviewer = $request->user();
+        abort_unless($reviewer instanceof User && $reviewer->isStaff(), 403);
 
-            $statusService->transition(
-                $lockedReport,
-                ReportStatus::UNDER_REVIEW,
-                'Report unmerged by staff: '.$validated['note'],
-                $reviewer
-            );
-        });
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
 
-        return back()->with('success', 'Report unmerged and returned to review.');
+        try {
+            $linkService->promoteToPrimary($report, $reviewer, $validated['reason']);
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['promote' => $e->getMessage()]);
+        }
+
+        return back()->with('success', "Report {$report->tracking_code} promoted to primary concern.");
+    }
+
+    public function markReference(
+        Request $request,
+        Report $report,
+        ReportLinkService $linkService
+    ): RedirectResponse {
+        $reviewer = $request->user();
+        abort_unless($reviewer instanceof User && $reviewer->isStaff(), 403);
+
+        $validated = $request->validate([
+            'related_id' => ['required', 'integer', Rule::exists('reports', 'id')->where(fn ($q) => $q->where('id', '!=', $report->id))],
+            'type' => ['required', Rule::in(['related', 'recurring', 'supplemental'])],
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        $related = Report::findOrFail($validated['related_id']);
+        $linkService->markReference($report, $related, $reviewer, $validated['type'], $validated['reason']);
+
+        return back()->with('success', 'Reference link recorded successfully.');
+    }
+
+    public function reopenAndLink(
+        Request $request,
+        Report $report,
+        ReportLinkService $linkService,
+        ReportStatusService $statusService
+    ): RedirectResponse {
+        $reviewer = $request->user();
+        abort_unless($reviewer instanceof User && $reviewer->isStaff(), 403);
+
+        $validated = $request->validate([
+            'primary_id' => ['required', 'integer', Rule::exists('reports', 'id')->where(fn ($q) => $q->where('id', '!=', $report->id))],
+            'reopen_reason' => ['required', 'string', 'max:500'],
+            'link_reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        $primary = Report::findOrFail($validated['primary_id']);
+        if (in_array($primary->status, ['resolved', 'no_action'], true)) {
+            $statusService->transition($primary, 'reopened', $validated['reopen_reason'], $reviewer);
+        }
+
+        $linkService->linkAsDuplicate($report, $primary, $reviewer, $validated['link_reason']);
+
+        return back()->with('success', "Primary reopened and concern {$report->tracking_code} linked as duplicate.");
     }
 
     public function dismissDuplicate(
         Request $request,
         Report $report,
-        DuplicateSuggestion $suggestion
+        int|string|DuplicateSuggestion $suggestion,
+        ReportLinkService $linkService
     ): RedirectResponse {
         $reviewer = $request->user();
-        abort_unless($reviewer instanceof User && in_array($reviewer->role, ['admin', 'staff'], true), 403);
-        abort_if($suggestion->report_id !== $report->id, 404);
+        abort_unless($reviewer instanceof User && $reviewer->isStaff(), 403);
 
-        $validated = $request->validate([
-            'note' => ['nullable', 'string', 'max:500'],
-        ]);
+        $suggestionId = is_object($suggestion) ? $suggestion->id : (int) $suggestion;
+        $note = $request->input('note');
 
-        $wasUpdated = DB::transaction(function () use ($report, $suggestion, $reviewer, $validated): bool {
-            $lockedSuggestion = DuplicateSuggestion::query()
-                ->whereKey($suggestion->id)
-                ->where('report_id', $report->id)
-                ->lockForUpdate()
-                ->firstOrFail();
+        $link = ReportLink::query()
+            ->where('id', $suggestionId)
+            ->where('concern_id', $report->id)
+            ->first();
 
-            if ($lockedSuggestion->decision !== 'pending') {
-                return false;
+        if ($link) {
+            if ($link->status !== ReportLink::STATUS_SUGGESTED) {
+                return back()->withErrors(['duplicate' => 'This suggestion has already been decided.']);
+            }
+            $linkService->dismissSuggestion($link, $reviewer, $note);
+
+            return back()->with('success', 'Duplicate suggestion dismissed.');
+        }
+
+        // Fallback for legacy duplicate_suggestions table
+        $legacy = DuplicateSuggestion::query()
+            ->whereKey($suggestionId)
+            ->where('report_id', $report->id)
+            ->first();
+
+        if ($legacy) {
+            if ($legacy->decision !== 'pending') {
+                return back()->withErrors(['duplicate' => 'This suggestion has already been decided.']);
             }
 
-            $lockedSuggestion->decision = 'dismissed';
-            $lockedSuggestion->decided_by = $reviewer->id;
-            $lockedSuggestion->save();
+            $legacy->decision = 'dismissed';
+            $legacy->decided_by = $reviewer->id;
+            $legacy->save();
 
-            AuditLog::query()->create([
+            AuditLog::create([
                 'user_id' => $reviewer->id,
                 'action' => 'dismiss_duplicate_suggestion',
                 'model' => Report::class,
                 'model_id' => $report->id,
-                'old_values' => [
-                    'suggestion_id' => $lockedSuggestion->id,
-                    'candidate_id' => $lockedSuggestion->candidate_id,
-                    'decision' => 'pending',
-                ],
-                'new_values' => array_filter([
-                    'suggestion_id' => $lockedSuggestion->id,
-                    'candidate_id' => $lockedSuggestion->candidate_id,
+                'old_values' => ['decision' => 'pending'],
+                'new_values' => [
                     'decision' => 'dismissed',
+                    'suggestion_id' => $legacy->id,
+                    'candidate_id' => $legacy->candidate_id,
                     'decided_by' => $reviewer->id,
-                    'note' => $validated['note'] ?? null,
-                ], static fn (mixed $value): bool => $value !== null && $value !== ''),
+                    'note' => $note,
+                ],
             ]);
 
-            return true;
-        });
-
-        if (! $wasUpdated) {
-            return back()->withErrors([
-                'duplicate' => 'This duplicate suggestion has already been resolved.',
-            ]);
+            return back()->with('success', 'Duplicate suggestion dismissed.');
         }
 
-        return back()->with('success', 'Duplicate suggestion dismissed.');
+        abort(404);
     }
 
     public function retryAiAnalysis(
@@ -1902,12 +2029,22 @@ class ReportController extends Controller
                 continue;
             }
             $ai = $report->aiResult;
+            $hasPendingDuplicates = ReportLink::query()
+                ->where('concern_id', $report->id)
+                ->where('relationship_type', ReportLink::TYPE_DUPLICATE)
+                ->where('status', ReportLink::STATUS_SUGGESTED)
+                ->exists()
+                || DuplicateSuggestion::query()
+                    ->where('report_id', $report->id)
+                    ->where('decision', 'pending')
+                    ->exists();
+
             $ready = $report->ai_status === 'done' && $ai && $ai->error === null
                 && (float) $ai->confidence >= $threshold
                 && $report->category_id && $report->urgency
                 && $report->getRecommendedOffice() && ! $report->is_emergency
                 && ! $report->hasUnverifiedAudio()
-                && $report->duplicateSuggestions->where('decision', 'pending')->isEmpty();
+                && ! $hasPendingDuplicates;
             if (! $ready) {
                 continue;
             }

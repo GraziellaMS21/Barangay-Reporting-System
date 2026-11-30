@@ -189,6 +189,42 @@
         </div>
     @endif
 
+    <!-- Linked Cases Cross-Reference Banner -->
+    @if(!empty($linkedCases) && count($linkedCases) > 0)
+        <div class="space-y-3">
+            @foreach($linkedCases as $item)
+                @php
+                    $linkedCase = $item['case'];
+                    $relType = $item['relationship_type'];
+                @endphp
+                <div class="p-4 bg-purple-50 border-2 border-purple-300 rounded-2xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div class="flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center text-base font-bold shrink-0">
+                            <i class="fa-solid fa-arrows-left-right"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold text-purple-950 text-sm">Linked {{ ucwords(str_replace('_', ' ', $relType)) }} Case:</span>
+                                <span class="font-mono font-bold text-purple-800">{{ $linkedCase->case_number ?: '#'.$linkedCase->id }}</span>
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-purple-100 text-purple-800">{{ \App\Support\CaseStatus::label($linkedCase->status) }}</span>
+                            </div>
+                            <p class="text-purple-800 text-[11px] mt-0.5">
+                                {{ $linkedCase->title }} &bull; Filed {{ $linkedCase->filed_on?->format('M d, Y') }}
+                                @if(!empty($item['reason']))
+                                    &bull; <span class="italic">{{ $item['reason'] }}</span>
+                                @endif
+                            </p>
+                        </div>
+                    </div>
+                    <a href="{{ route('admin.cases.show', $linkedCase) }}" class="px-3.5 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-xs transition-colors flex items-center gap-1.5 shrink-0 self-start sm:self-auto cursor-pointer">
+                        <span>View Linked Case</span>
+                        <i class="fa-solid fa-arrow-right text-[10px]"></i>
+                    </a>
+                </div>
+            @endforeach
+        </div>
+    @endif
+
     <!-- Main Content Two-Column Grid -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
 
@@ -416,6 +452,123 @@
                         @endif
                     </div>
                 </x-ui.card>
+
+                <!-- Claims & Counterclaims Section -->
+                @if($case->claims && $case->claims->isNotEmpty())
+                    <x-ui.card class="p-6 border border-slate-200 bg-white shadow-sm space-y-4 font-sans">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                            <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                                <i class="fa-solid fa-scale-balanced text-purple-600"></i>
+                                <span>Claims &amp; Counterclaims ({{ $case->claims->count() }})</span>
+                            </h2>
+                            <span class="text-xs text-slate-500 font-medium">Consolidated Katarungang Pambarangay Mediation</span>
+                        </div>
+
+                        <div class="space-y-4">
+                            @foreach($case->claims as $claim)
+                                <div class="p-4 rounded-xl border {{ $claim->isCounterclaim() ? 'bg-purple-50/50 border-purple-200' : 'bg-slate-50 border-slate-200' }} space-y-3 text-xs">
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex items-center gap-2">
+                                            <span class="px-2.5 py-1 rounded-lg text-xs font-bold uppercase
+                                                {{ $claim->isCounterclaim() ? 'bg-purple-100 text-purple-900 border border-purple-200' : 'bg-blue-100 text-blue-900 border border-blue-200' }}">
+                                                {{ $claim->claim_type === 'counterclaim' ? 'Counterclaim' : 'Primary Claim' }}
+                                            </span>
+                                            <span class="font-bold text-slate-900 text-sm">
+                                                {{ $claim->complainant_name }} vs. {{ $claim->respondent_name }}
+                                            </span>
+                                        </div>
+
+                                        <div class="flex items-center gap-2">
+                                            @if($claim->status === 'barred')
+                                                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-red-100 text-red-800 border border-red-200">
+                                                    <i class="fa-solid fa-ban text-[9px] mr-0.5"></i> Barred
+                                                </span>
+                                            @elseif($claim->status === 'admitted')
+                                                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                                    <i class="fa-solid fa-circle-check text-[9px] mr-0.5"></i> Admitted to Mediation
+                                                </span>
+                                            @else
+                                                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-slate-200 text-slate-800">
+                                                    {{ ucfirst($claim->status) }}
+                                                </span>
+                                            @endif
+                                        </div>
+                                    </div>
+
+                                    <!-- Allegations -->
+                                    <div>
+                                        <span class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Allegations / Factual Summary:</span>
+                                        <p class="p-3 bg-white rounded-lg border border-slate-200 text-slate-800 leading-relaxed whitespace-pre-wrap">{{ $claim->allegations }}</p>
+                                    </div>
+
+                                    @if($claim->relief_requested)
+                                        <div>
+                                            <span class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Relief Requested:</span>
+                                            <p class="p-2.5 bg-white rounded-lg border border-slate-200 text-slate-800 leading-relaxed">{{ $claim->relief_requested }}</p>
+                                        </div>
+                                    @endif
+
+                                    @if($claim->status === 'barred')
+                                        <div class="p-3 bg-red-50 border border-red-200 rounded-lg text-red-900 text-[11px] space-y-1">
+                                            <div class="font-bold flex items-center gap-1">
+                                                <i class="fa-solid fa-file-circle-xmark text-red-600"></i>
+                                                <span>Certificate to Bar Counterclaim Issued</span>
+                                            </div>
+                                            <p>Reason: {{ $claim->kp_ineligibility_reason ?: 'Ineligible under Katarungang Pambarangay jurisdiction.' }}</p>
+                                            @if($claim->certificate_to_bar_counterclaim_issued_at)
+                                                <span class="block text-[10px] text-red-700 font-mono">
+                                                    Issued on {{ $claim->certificate_to_bar_counterclaim_issued_at->format('M d, Y \a\t g:i A') }}
+                                                    @if($claim->certificateBarIssuedBy)
+                                                        by {{ $claim->certificateBarIssuedBy->name }}
+                                                    @endif
+                                                </span>
+                                            @endif
+                                        </div>
+                                    @elseif($claim->isCounterclaim() && $claim->status !== 'barred')
+                                        <div class="flex items-center justify-between pt-2 border-t border-purple-200/50">
+                                            <span class="text-[11px] text-slate-500">Subject to Katarungang Pambarangay eligibility requirements.</span>
+                                            @can('cases.edit')
+                                                <button type="button" onclick="openBarModal({{ $claim->id }})" class="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5">
+                                                    <i class="fa-solid fa-ban text-[10px]"></i>
+                                                    <span>Issue Certificate to Bar Counterclaim</span>
+                                                </button>
+                                            @endcan
+                                        </div>
+
+                                        <!-- Bar Counterclaim Modal -->
+                                        <div id="barModal_{{ $claim->id }}" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+                                            <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+                                                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                                                    <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                                                        <i class="fa-solid fa-ban text-red-600"></i>
+                                                        <span>Issue Certificate to Bar Counterclaim</span>
+                                                    </h3>
+                                                    <button type="button" onclick="closeBarModal({{ $claim->id }})" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                                                        <i class="fa-solid fa-xmark text-lg"></i>
+                                                    </button>
+                                                </div>
+                                                <form action="{{ route('admin.cases.claims.bar-counterclaim', [$case, $claim]) }}" method="POST" class="space-y-3">
+                                                    @csrf
+                                                    <p class="text-slate-600 text-xs">
+                                                        Issuing this certificate bars this counterclaim from KP conciliation while allowing the primary claim to proceed.
+                                                    </p>
+                                                    <div>
+                                                        <label class="block font-bold text-slate-700 text-xs mb-1">Mandatory Ground / Reason <span class="text-red-500">*</span></label>
+                                                        <textarea name="reason" rows="3" required minlength="5" placeholder="Specify why the counterclaim is barred (e.g. lack of territorial jurisdiction, exempt offense)..." class="w-full text-xs border border-slate-300 rounded-lg p-2.5"></textarea>
+                                                    </div>
+                                                    <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                                                        <button type="button" onclick="closeBarModal({{ $claim->id }})" class="px-3 py-1.5 text-xs text-slate-600 hover:text-slate-800 cursor-pointer">Cancel</button>
+                                                        <button type="submit" class="px-4 py-1.5 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer">Confirm &amp; Bar Counterclaim</button>
+                                                    </div>
+                                                </form>
+                                            </div>
+                                        </div>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    </x-ui.card>
+                @endif
 
                 <!-- Incident Particulars Card -->
                 <x-ui.card class="p-6 border border-slate-200 bg-white shadow-sm space-y-4">
@@ -1386,6 +1539,8 @@
     function closeStartClockModal() { document.getElementById('start-clock-modal').classList.add('hidden'); }
     function openEscalateModal() { document.getElementById('escalate-modal').classList.remove('hidden'); }
     function closeEscalateModal() { document.getElementById('escalate-modal').classList.add('hidden'); }
+    function openBarModal(id) { document.getElementById('barModal_' + id)?.classList.remove('hidden'); }
+    function closeBarModal(id) { document.getElementById('barModal_' + id)?.classList.add('hidden'); }
 
     const urlParams = new URLSearchParams(window.location.search);
     const initialTab = urlParams.get('tab');

@@ -10,6 +10,7 @@ use App\Models\Report;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\ReferralService;
+use App\Services\SharedReferralService;
 use App\Services\SignatoryResolver;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -389,5 +390,23 @@ class ReferralController extends Controller
         $referral->delete();
 
         return back()->with('success', 'Referral deleted.');
+    }
+
+    /**
+     * Update referral status and optionally reopen parent record if returned/declined.
+     */
+    public function updateStatus(Request $request, Referral $referral, SharedReferralService $sharedReferralService): RedirectResponse
+    {
+        $validated = $request->validate([
+            'status' => ['required', 'string', 'in:prepared,sent,acknowledged,action_taken,returned,declined,resolved,closed'],
+            'returned_reason' => ['nullable', 'string', 'max:1000'],
+            'agency_reference_no' => ['nullable', 'string', 'max:100'],
+            'outcome' => ['nullable', 'string', 'max:50'],
+            'reopen_record' => ['nullable', 'boolean'],
+        ]);
+
+        $sharedReferralService->updateReferralStatus($referral, $validated['status'], $validated, $request->user());
+
+        return back()->with('success', "Referral status updated to {$validated['status']}.");
     }
 }

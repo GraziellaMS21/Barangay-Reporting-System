@@ -212,9 +212,12 @@ Protected by `auth` and `role:staff`.
 | `PATCH` | `/admin/reports/{report}/assign` | `Admin\ReportController@assign` | Assigns or reassigns staff responsibility (`permission:reports.assign`) without changing status (`TR4.2`). | Built | `TR4.2` |
 | `PATCH` | `/admin/reports/{report}/status` | `Admin\ReportController@updateStatus` | Manual status transition with mandatory note and reason code for `no_action`. | Built | Baseline |
 | `PATCH` | `/admin/reports/{report}/emergency` | `Admin\ReportController@resolveEmergencyFlag` | Confirms or clears emergency flag (`ReportReviewService::resolveEmergency`). | Built | `TR3` |
-| `PATCH` | `/admin/reports/{report}/duplicate` | `Admin\ReportController@markDuplicate` | Merges duplicate concern into canonical report (blocked for emergencies). | Built | `TR3` |
-| `PATCH` | `/admin/reports/{report}/duplicate-suggestions/{suggestion}/dismiss` | `Admin\ReportController@dismissDuplicate` | Dismisses pending duplicate suggestion with audit log. | Built | `TR3` |
-| `PATCH` | `/admin/reports/{report}/unmerge` | `Admin\ReportController@unmerge` | Unlinks accidental duplicate and returns report to `under_review`. | Built | Baseline |
+| `PATCH` | `/admin/reports/{report}/duplicate` | `Admin\ReportController@markDuplicate` | Links duplicate concern under primary concern without setting status to merged (blocked for emergencies). | Built | `TR3` |
+| `PATCH` | `/admin/reports/{report}/duplicate-suggestions/{suggestion}/dismiss` | `Admin\ReportController@dismissDuplicate` | Dismisses duplicate suggestion with audit log and ensures it is never recreated on re-run. | Built | `TR3` |
+| `PATCH` | `/admin/reports/{report}/unmerge` | `Admin\ReportController@unmerge` | Unlinks duplicate child concern and returns report to standalone queue with previous status. | Built | Baseline |
+| `PATCH` | `/admin/reports/{report}/promote-primary` | `Admin\ReportController@promotePrimary` | Promotes linked child concern to primary, re-pointing former primary and siblings. | Built | `TR3` |
+| `PATCH` | `/admin/reports/{report}/mark-reference` | `Admin\ReportController@markReference` | Marks concern as related, recurring, or supplemental reference without hiding from queue. | Built | `TR3` |
+| `PATCH` | `/admin/reports/{report}/reopen-and-link` | `Admin\ReportController@reopenAndLink` | Reopens a closed/resolved primary concern and links the current concern as a duplicate child. | Built | `TR3` |
 | `POST` | `/admin/reports/{report}/info-requests` | `Admin\ReportController@storeInfoRequest` | Posts clarification inquiry (`needs_info`). | Built | Baseline |
 | `POST` | `/admin/reports/{report}/proof-photos` | `Admin\ReportController@storeProofPhotos` | Uploads up to 5 multi-image resolution proofs. | Built | Baseline |
 | `POST` | `/admin/reports/{report}/resolve` | `Admin\ReportController@proposeResolution` | Proposes resolution (`awaiting_confirmation`) with proof photos. | Built | `TR4` |
@@ -623,6 +626,58 @@ The previously proposed `POST /admin/cases/{case}/upload-scan` route is not list
 - `GET /admin/cases/{case}/printables/cfa`
 
 These are existing legacy endpoints and are subject to the `TR5.1 [AUDIT FIRST]` reconciliation. Their existence does not approve statutory procedures or mean TR5 is complete.
+
+### 14.4 Formal Complaint Relationships, Counterclaims & Shared Referrals
+
+#### `POST /admin/complaints/{complaint}/links/duplicate`
+- **Permission**: `complaints.edit`
+- **Payload**: `primary_id` (integer, required), `reason` (string, required)
+- **Description**: Links the complaint as a duplicate of another complaint. The duplicate child is closed (`status = 'closed_duplicate'`), cannot be docketed, and any existing children are re-pointed to prevent chains.
+
+#### `POST /admin/complaints/{complaint}/links/cross-complaint`
+- **Permission**: `complaints.edit`
+- **Payload**: `target_id` (integer, required), `reason` (string, optional)
+- **Description**: Confirms a cross-complaint relationship between two complaints with reversed complainant/respondent roles. Both complaints remain fully active.
+
+#### `POST /admin/complaints/{complaint}/links/related`
+- **Permission**: `complaints.edit`
+- **Payload**: `target_id` (integer, required), `reason` (string, optional)
+- **Description**: Confirms a related relationship (same respondent or incident, different complainants). Both remain active.
+
+#### `POST /admin/complaints/{complaint}/links/supplemental`
+- **Permission**: `complaints.edit`
+- **Payload**: `target_id` (integer, required), `supplemental_notes` (string, required), `attachments` (file array, optional)
+- **Description**: Appends supplemental information as an addendum to the target complaint's `supplements` JSON array without overwriting the original narrative.
+
+#### `POST /admin/complaints/{complaint}/links/recurring`
+- **Permission**: `complaints.edit`
+- **Payload**: `target_id` (integer, required), `reason` (string, optional)
+- **Description**: Marks a complaint as recurring relative to a past complaint.
+
+#### `POST /admin/complaints/{complaint}/links/dismiss`
+- **Permission**: `complaints.edit`
+- **Payload**: `target_id` (integer, required), `relationship_type` (string, required), `reason` (string, optional)
+- **Description**: Dismisses a suggested relationship link. Dismissed suggestions are never recreated on subsequent detection runs.
+
+#### `POST /admin/complaints/{complaint}/links/unlink`
+- **Permission**: `complaints.edit`
+- **Payload**: `link_id` (integer, required)
+- **Description**: Unlinks a confirmed relationship. If the unlinked complaint was a duplicate child, restores its status to `pending`.
+
+#### `POST /admin/blotter/{blotter}/refer`
+- **Permission**: `blotter.edit`
+- **Payload**: `agency_id` (integer, required), `reason_category` (string, required), `notes` (string, required), `method` (string, required), `contact_person` (string, optional), `information_shared` (array, optional), `resident_informed` (boolean, optional), `resident_informed_how` (string, optional), `confirm_override` (boolean, optional)
+- **Description**: Creates a referral for a Blotter entry using the polymorphic `referrals` table. Blotter status is never changed (stays `recorded`). Warns staff if linked records are already referred.
+
+#### `POST /admin/cases/{case}/claims/{claim}/bar-counterclaim`
+- **Permission**: `cases.edit`
+- **Payload**: `ineligibility_reason` (string, required)
+- **Description**: Marks a case counterclaim as `barred` due to KP ineligibility and issues a Certificate to Bar Counterclaim timestamp with the reviewing officer's ID.
+
+#### `PATCH /admin/referrals/{referral}/status` & `POST /admin/referrals/{referral}/update-status`
+- **Permission**: `reports.edit` / `complaints.edit`
+- **Payload**: `status` (string, required: `accepted`, `declined`, `completed`), `notes` (string, optional), `reopen_record` (boolean, optional)
+- **Description**: Updates the outcome status of an external referral. If the referral is returned or declined and `reopen_record` is selected, reopens the parent complaint back to `pending`.
 
 > [!NOTE]
 > **Permission Slugs**: Currently **22 permission slugs** are seeded in `RequiredDataSeeder.php` (including `reports.assign` added in `TR4.2`). Any formal-record permission adjustments for separating Blotter, Complaint, and Barangay Case are subject to `TR5.1 [AUDIT FIRST]` and `TR6.2`.

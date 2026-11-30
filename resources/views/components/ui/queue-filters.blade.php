@@ -142,6 +142,12 @@
             'url' => $buildFilterUrl([], ['non_emergency']),
         ];
     }
+    if (request('show_linked') === '1') {
+        $removableChips[] = [
+            'label' => 'Showing linked reports',
+            'url' => $buildFilterUrl([], ['show_linked']),
+        ];
+    }
     if (request()->filled('category_id') && request('category_id') !== 'all') {
         $cat = $categories->firstWhere('id', request('category_id'));
         $removableChips[] = [
@@ -388,6 +394,7 @@
 
         <span class="queue-toolbar-spacer"></span>
         <label class="queue-pin-toggle"><input type="checkbox" class="table-checkbox" @checked(request('pin') === '1') onchange="window.location='{{ $buildFilterUrl(['pin' => request('pin') === '1' ? '0' : '1']) }}'"> Pin emergencies</label>
+        <label class="queue-pin-toggle flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-slate-600"><input type="checkbox" class="table-checkbox" @checked((string) request('show_linked') === '1') onchange="window.location='{{ $buildFilterUrl(['show_linked' => (string) request('show_linked') === '1' ? '0' : '1']) }}'"> Show linked reports</label>
 
         <!-- Filters Popover Trigger -->
         <details class="relative queue-filters-drawer">

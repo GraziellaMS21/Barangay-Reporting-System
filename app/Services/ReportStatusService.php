@@ -123,6 +123,17 @@ class ReportStatusService
                 $user?->id
             ));
 
+            // Notify linked duplicate children
+            foreach ($report->linkedReports as $linkedChild) {
+                event(new ReportStatusChanged(
+                    $linkedChild,
+                    $fromStatus,
+                    $toStatus,
+                    $note,
+                    $user?->id
+                ));
+            }
+
             return $report;
         });
     }

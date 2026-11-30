@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class ComplaintIntake extends Model
 {
@@ -45,6 +46,7 @@ class ComplaintIntake extends Model
         'detected_language',
         'field_provenance',
         'attachments',
+        'supplements',
         'confidentiality_screen_passed',
         'consent_at',
         'status',
@@ -63,6 +65,7 @@ class ComplaintIntake extends Model
             'ai_suggestions' => 'array',
             'field_provenance' => 'array',
             'attachments' => 'array',
+            'supplements' => 'array',
             'confidentiality_screen_passed' => 'boolean',
             'consent_at' => 'datetime',
             'reviewed_at' => 'datetime',
@@ -122,5 +125,68 @@ class ComplaintIntake extends Model
     public function getReviewNotesAttribute(): ?string
     {
         return $this->outcome_reason;
+    }
+
+    public function claims(): HasMany
+    {
+        return $this->hasMany(CaseClaim::class, 'source_complaint_id');
+    }
+
+    public function referrals(): MorphMany
+    {
+        return $this->morphMany(Referral::class, 'referralable')->orderByDesc('created_at');
+    }
+
+    public function recordLinksAsSource(): HasMany
+    {
+        return $this->hasMany(RecordLink::class, 'source_id')->where('source_type', self::class);
+    }
+
+    public function recordLinksAsTarget(): HasMany
+    {
+        return $this->hasMany(RecordLink::class, 'target_id')->where('target_type', self::class);
+    }
+
+    public function isDuplicateChild(): bool
+    {
+        if ($this->status === 'closed_duplicate') {
+            return true;
+        }
+
+        return $this->recordLinksAsSource()
+            ->where('relationship_type', 'duplicate')
+            ->where('status', 'confirmed')
+            ->exists();
+    }
+
+    public function duplicateParentLink(): ?RecordLink
+    {
+        return $this->recordLinksAsSource()
+            ->where('relationship_type', 'duplicate')
+            ->where('status', 'confirmed')
+            ->first();
+    }
+
+    public function confirmedPrimary(): ?self
+    {
+        $link = $this->duplicateParentLink();
+        if ($link && $link->target_type === self::class) {
+            return self::find($link->target_id);
+        }
+
+        return null;
+    }
+
+    public function canBeDocketed(): bool
+    {
+        if ($this->isDuplicateChild() || $this->status === 'closed_duplicate') {
+            return false;
+        }
+
+        if (in_array($this->status, ['docketed', 'moved_to_case', 'rejected', 'referred'], true)) {
+            return false;
+        }
+
+        return true;
     }
 }

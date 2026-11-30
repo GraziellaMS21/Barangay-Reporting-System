@@ -9,6 +9,7 @@ use App\Models\CaseStatusLog;
 use App\Models\CaseType;
 use App\Models\ComplaintIntake;
 use App\Models\Purok;
+use App\Models\RecordLink;
 use App\Models\Report;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -258,6 +259,8 @@ class CaseController extends Controller
             'statusLogs.user',
             'notes.user',
             'sourceReport',
+            'claims.certificateBarIssuedBy',
+            'claims.sourceComplaint',
         ]);
 
         $staffMembers = User::query()->where('is_active', true)->orderBy('name')->get()
@@ -273,6 +276,30 @@ class CaseController extends Controller
         $caseNumberPreview = $this->numberingService->preview('case', $fy);
         $blotterPreview = $this->numberingService->preview('blotter', $fy);
 
+        $linkedCases = RecordLink::query()
+            ->where(function ($q) use ($case) {
+                $q->where(function ($sub) use ($case) {
+                    $sub->where('source_type', BarangayCase::class)->where('source_id', $case->id);
+                })->orWhere(function ($sub) use ($case) {
+                    $sub->where('target_type', BarangayCase::class)->where('target_id', $case->id);
+                });
+            })
+            ->where('status', 'confirmed')
+            ->get()
+            ->map(function (RecordLink $link) use ($case) {
+                $isSource = ($link->source_type === BarangayCase::class && $link->source_id === $case->id);
+                $otherId = $isSource ? $link->target_id : $link->source_id;
+                $otherCase = BarangayCase::find($otherId);
+
+                return [
+                    'link' => $link,
+                    'case' => $otherCase,
+                    'relationship_type' => $link->relationship_type,
+                    'reason' => $link->reason,
+                ];
+            })
+            ->filter(fn ($item) => $item['case'] !== null);
+
         return view('admin.cases.show', compact(
             'case',
             'staffMembers',
@@ -281,7 +308,8 @@ class CaseController extends Controller
             'caseTypes',
             'puroks',
             'caseNumberPreview',
-            'blotterPreview'
+            'blotterPreview',
+            'linkedCases'
         ));
     }
 

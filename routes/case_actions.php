@@ -43,6 +43,7 @@ Route::middleware(['auth', 'role:staff'])->prefix('admin')->name('admin.')->grou
         Route::middleware(['permission:cases.edit'])->group(function () {
             Route::post('/settlement', [CaseSettlementController::class, 'store'])->name('settlement.store');
             Route::get('/settlement/agreement', [CaseSettlementController::class, 'agreement'])->name('settlement.agreement');
+            Route::post('/claims/{claim}/bar-counterclaim', [CaseWorkflowController::class, 'barCounterclaim'])->name('claims.bar-counterclaim');
         });
 
         Route::middleware(['permission:cases.escalate'])->group(function () {

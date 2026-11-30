@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class BarangayCase extends Model
 {
@@ -168,6 +169,36 @@ class BarangayCase extends Model
     public function hearings(): HasMany
     {
         return $this->hasMany(Hearing::class, 'case_id');
+    }
+
+    public function claims(): HasMany
+    {
+        return $this->hasMany(CaseClaim::class, 'case_id');
+    }
+
+    public function primaryClaim(): HasOne
+    {
+        return $this->hasOne(CaseClaim::class, 'case_id')->where('claim_type', 'primary');
+    }
+
+    public function counterclaims(): HasMany
+    {
+        return $this->hasMany(CaseClaim::class, 'case_id')->where('claim_type', 'counterclaim');
+    }
+
+    public function referrals(): MorphMany
+    {
+        return $this->morphMany(Referral::class, 'referralable')->orderByDesc('created_at');
+    }
+
+    public function recordLinksAsSource(): HasMany
+    {
+        return $this->hasMany(RecordLink::class, 'source_id')->where('source_type', self::class);
+    }
+
+    public function recordLinksAsTarget(): HasMany
+    {
+        return $this->hasMany(RecordLink::class, 'target_id')->where('target_type', self::class);
     }
 
     public function activeHearings(): HasMany

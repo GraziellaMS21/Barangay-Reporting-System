@@ -20,5 +20,6 @@ Route::middleware(['auth', 'role:staff'])->prefix('admin/blotter')->name('admin.
 
     Route::middleware(['permission:cases.edit'])->group(function () {
         Route::post('/{blotter}/amend', [BlotterController::class, 'amend'])->name('amend');
+        Route::post('/{blotter}/refer', [BlotterController::class, 'refer'])->name('refer');
     });
 });

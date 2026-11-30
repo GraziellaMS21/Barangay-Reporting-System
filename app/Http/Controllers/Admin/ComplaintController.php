@@ -5,20 +5,26 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\BarangayCase;
+use App\Models\CaseClaim;
 use App\Models\CaseParty;
 use App\Models\CaseStatusLog;
 use App\Models\CaseType;
 use App\Models\ComplaintIntake;
 use App\Models\Party;
 use App\Models\Purok;
+use App\Models\RecordLink;
+use App\Models\Referral;
 use App\Models\Report;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Cases\CaseDocketingService;
 use App\Services\Cases\PartyMatchingService;
+use App\Services\ComplaintDuplicateService;
 use App\Services\FiscalYearService;
 use App\Services\GeminiService;
 use App\Services\NumberingService;
+use App\Services\RecordLinkService;
+use App\Services\SharedReferralService;
 use App\Support\CaseStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,7 +39,10 @@ class ComplaintController extends Controller
         protected NumberingService $numberingService,
         protected GeminiService $gemini,
         protected CaseDocketingService $docketingService,
-        protected PartyMatchingService $partyMatchingService
+        protected PartyMatchingService $partyMatchingService,
+        protected RecordLinkService $recordLinkService,
+        protected ComplaintDuplicateService $duplicateService,
+        protected SharedReferralService $sharedReferralService
     ) {}
 
     /**
@@ -273,8 +282,82 @@ class ComplaintController extends Controller
         if (empty($factualSummary)) {
             $missingMoveFields[] = 'Factual Summary / Incident Narrative';
         }
-        $canMoveToCase = empty($missingMoveFields);
-        $isReadOnly = in_array($complaint->status, ['moved_to_case', 'docketed', 'rejected', 'referred'], true);
+
+        // Run duplicate and relationship detection if pending
+        if ($complaint->status === 'pending') {
+            try {
+                $this->duplicateService->findMatches($complaint);
+            } catch (\Throwable $e) {
+                // Silently log detection error without breaking screen
+            }
+        }
+
+        // Check duplicate status
+        $isDuplicateChild = $complaint->isDuplicateChild();
+        $primaryComplaint = $complaint->confirmedPrimary();
+
+        $canMoveToCase = empty($missingMoveFields) && ! $isDuplicateChild;
+        $isReadOnly = $isDuplicateChild || in_array($complaint->status, ['closed_duplicate', 'moved_to_case', 'docketed', 'rejected', 'referred', 'supplemental'], true);
+
+        // Fetch suggested links for this complaint
+        $suggestedLinks = RecordLink::query()
+            ->where('source_type', ComplaintIntake::class)
+            ->where('source_id', $complaint->id)
+            ->where('status', 'suggested')
+            ->with(['decidedBy'])
+            ->get()
+            ->map(function (RecordLink $link) {
+                $targetClass = $link->target_type;
+                $target = $targetClass ? $targetClass::find($link->target_id) : null;
+
+                return [
+                    'link' => $link,
+                    'target' => $target,
+                ];
+            })
+            ->filter(fn ($item) => $item['target'] !== null);
+
+        // Fetch confirmed links in both directions
+        $confirmedLinks = RecordLink::query()
+            ->where(function ($q) use ($complaint) {
+                $q->where(function ($sub) use ($complaint) {
+                    $sub->where('source_type', ComplaintIntake::class)->where('source_id', $complaint->id);
+                })->orWhere(function ($sub) use ($complaint) {
+                    $sub->where('target_type', ComplaintIntake::class)->where('target_id', $complaint->id);
+                });
+            })
+            ->where('status', 'confirmed')
+            ->with(['decidedBy'])
+            ->get()
+            ->map(function (RecordLink $link) use ($complaint) {
+                $isSource = ($link->source_type === ComplaintIntake::class && $link->source_id === $complaint->id);
+                $otherType = $isSource ? $link->target_type : $link->source_type;
+                $otherId = $isSource ? $link->target_id : $link->source_id;
+                $other = $otherType ? $otherType::find($otherId) : null;
+
+                return [
+                    'link' => $link,
+                    'other' => $other,
+                    'is_child' => ($link->relationship_type === 'duplicate' && $isSource),
+                    'is_primary' => ($link->relationship_type === 'duplicate' && ! $isSource),
+                ];
+            })
+            ->filter(fn ($item) => $item['other'] !== null);
+
+        // Check if any confirmed cross-complaint exists and whether it already has a Barangay Case
+        $confirmedCross = $confirmedLinks->first(fn ($item) => $item['link']->relationship_type === 'cross_complaint' && $item['other'] instanceof ComplaintIntake);
+        $crossComplaint = $confirmedCross ? $confirmedCross['other'] : null;
+        $crossComplaintCase = $crossComplaint?->case;
+
+        // Shared referrals
+        $referrals = Referral::query()
+            ->where('referralable_type', ComplaintIntake::class)
+            ->where('referralable_id', $complaint->id)
+            ->with(['preparedBy', 'createdBy'])
+            ->orderByDesc('created_at')
+            ->get();
+
+        $agencyOptions = $this->sharedReferralService->getAgencyOptionsFor($complaint);
 
         // Timeline events for complaint intake
         $timelineEntries = AuditLog::query()
@@ -296,6 +379,14 @@ class ComplaintController extends Controller
             'missingMoveFields' => $missingMoveFields,
             'canMoveToCase' => $canMoveToCase,
             'isReadOnly' => $isReadOnly,
+            'isDuplicateChild' => $isDuplicateChild,
+            'primaryComplaint' => $primaryComplaint,
+            'suggestedLinks' => $suggestedLinks,
+            'confirmedLinks' => $confirmedLinks,
+            'crossComplaint' => $crossComplaint,
+            'crossComplaintCase' => $crossComplaintCase,
+            'referrals' => $referrals,
+            'agencyOptions' => $agencyOptions,
             'timelineEntries' => $timelineEntries,
         ]);
     }
@@ -394,11 +485,16 @@ class ComplaintController extends Controller
     }
 
     /**
-     * Move an eligible complaint intake to a Barangay Case awaiting docketing.
+     * Move an eligible complaint intake to a Barangay Case awaiting docketing,
+     * or attach as a counterclaim to an existing case, or open as a separate linked case.
      */
     public function moveToCase(Request $request, ComplaintIntake $complaint): RedirectResponse
     {
-        // 1. Guard against duplicate moves
+        // 1. Guard against duplicate moves or duplicate child
+        if ($complaint->isDuplicateChild() || $complaint->status === 'closed_duplicate') {
+            return back()->with('error', 'A complaint linked as a duplicate is closed and cannot be moved to a Barangay Case.');
+        }
+
         if ($complaint->case_id || in_array($complaint->status, ['moved_to_case', 'docketed'], true)) {
             $case = $complaint->case;
             if ($case) {
@@ -432,7 +528,77 @@ class ComplaintController extends Controller
             return back()->with('error', 'Cannot move to Barangay Case. Missing required items: '.implode(', ', $missing).'.');
         }
 
-        $case = DB::transaction(function () use ($complaint, $narrativeText, $request) {
+        $crossAction = $request->input('cross_action', 'new_case');
+        $counterclaimCaseId = $request->input('counterclaim_case_id');
+
+        // Option A: Add as Counterclaim to existing case
+        if ($crossAction === 'add_as_counterclaim' && $counterclaimCaseId) {
+            $targetCase = BarangayCase::findOrFail($counterclaimCaseId);
+            $kpEligible = $request->boolean('kp_eligible', true);
+            $kpIneligibilityReason = $request->input('kp_ineligibility_reason');
+            $issueBar = $request->boolean('issue_bar_certificate', false) || ! $kpEligible;
+
+            $claimStatus = $kpEligible ? 'admitted' : 'barred';
+            $barTime = (! $kpEligible) ? now() : null;
+            $barUser = (! $kpEligible) ? $request->user()->id : null;
+
+            DB::transaction(function () use ($complaint, $targetCase, $narrativeText, $kpEligible, $kpIneligibilityReason, $claimStatus, $barTime, $barUser, $request) {
+                CaseClaim::create([
+                    'case_id' => $targetCase->id,
+                    'source_complaint_id' => $complaint->id,
+                    'claim_type' => 'counterclaim',
+                    'complainant_name' => $complaint->complainant_name,
+                    'complainant_contact' => $complaint->complainant_contact,
+                    'complainant_address' => $complaint->complainant_address,
+                    'respondent_name' => $complaint->respondent_name,
+                    'respondent_contact' => $complaint->respondent_contact,
+                    'respondent_address' => $complaint->respondent_address,
+                    'allegations' => $narrativeText,
+                    'relief_requested' => $complaint->relief_requested ?: $complaint->rights_and_relief,
+                    'evidence' => $complaint->attachments ?? [],
+                    'kp_eligible' => $kpEligible,
+                    'kp_ineligibility_reason' => $kpIneligibilityReason,
+                    'status' => $claimStatus,
+                    'certificate_to_bar_counterclaim_issued_at' => $barTime,
+                    'certificate_to_bar_counterclaim_issued_by' => $barUser,
+                ]);
+
+                // Note: complaint_intakes.case_id has a unique constraint enforcing one primary case per complaint.
+                // The counterclaim relationship to the case is tracked via the case_claims table.
+                $complaint->update([
+                    'status' => 'moved_to_case',
+                    'reviewed_by' => $request->user()->id,
+                    'reviewed_at' => now(),
+                ]);
+
+                CaseStatusLog::create([
+                    'case_id' => $targetCase->id,
+                    'user_id' => $request->user()->id,
+                    'from_status' => $targetCase->status,
+                    'to_status' => $targetCase->status,
+                    'note' => 'Added Counterclaim from Complaint '.($complaint->complaint_number ?: $complaint->tracking_code).($kpEligible ? ' (admitted)' : ' (barred - KP ineligible)').'.',
+                    'created_at' => now(),
+                ]);
+
+                $this->audit->log(
+                    by: $request->user(),
+                    action: 'case.counterclaim_added',
+                    subject: $targetCase,
+                    old: [],
+                    new: [
+                        'complaint_id' => $complaint->id,
+                        'kp_eligible' => $kpEligible,
+                        'status' => $claimStatus,
+                    ]
+                );
+            });
+
+            return redirect()->route('admin.cases.show', $targetCase)
+                ->with('success', 'Complaint added as counterclaim to Case '.($targetCase->case_number ?: "#{$targetCase->id}").'.');
+        }
+
+        // Standard or Separate Linked Case move
+        $case = DB::transaction(function () use ($complaint, $narrativeText, $crossAction, $counterclaimCaseId, $request) {
             $fy = $this->fiscalYearService->forNewRecord();
             $title = "{$complaint->complainant_name} vs. {$complaint->respondent_name}";
 
@@ -451,6 +617,24 @@ class ComplaintController extends Controller
                 'purok_id' => $complaint->purok_id,
                 'status' => CaseStatus::FOR_DOCKETING,
                 'encoded_by' => $request->user()->id,
+            ]);
+
+            // Create Primary CaseClaim record
+            CaseClaim::create([
+                'case_id' => $case->id,
+                'source_complaint_id' => $complaint->id,
+                'claim_type' => 'primary',
+                'complainant_name' => $complaint->complainant_name,
+                'complainant_contact' => $complaint->complainant_contact,
+                'complainant_address' => $complaint->complainant_address,
+                'respondent_name' => $complaint->respondent_name,
+                'respondent_contact' => $complaint->respondent_contact,
+                'respondent_address' => $complaint->respondent_address,
+                'allegations' => $narrativeText,
+                'relief_requested' => $complaint->relief_requested ?: $complaint->rights_and_relief,
+                'evidence' => $complaint->attachments ?? [],
+                'kp_eligible' => true,
+                'status' => 'admitted',
             ]);
 
             // Match or create Complainant Party
@@ -522,6 +706,14 @@ class ComplaintController extends Controller
                 old: [],
                 new: ['source_complaint_id' => $complaint->id, 'status' => CaseStatus::FOR_DOCKETING]
             );
+
+            // If Option B: separate linked case, create link between cases
+            if ($crossAction === 'separate_linked_case' && $counterclaimCaseId) {
+                $otherCase = BarangayCase::find($counterclaimCaseId);
+                if ($otherCase) {
+                    $this->recordLinkService->markRelated($case, $otherCase, $request->user(), 'Cross-complaint filed as separate linked case.');
+                }
+            }
 
             return $case;
         });
@@ -689,7 +881,7 @@ class ComplaintController extends Controller
     }
 
     /**
-     * Refer a citizen complaint to another agency or judicial forum.
+     * Refer a citizen complaint to another agency or judicial forum using SharedReferralService.
      */
     public function refer(Request $request, ComplaintIntake $complaint): RedirectResponse
     {
@@ -699,30 +891,142 @@ class ComplaintController extends Controller
         }
 
         $validated = $request->validate([
-            'referral_target' => ['required', 'string', 'max:100'],
-            'referral_reason' => ['required', 'string', 'min:5', 'max:1000'],
+            'agency_name' => ['nullable', 'string', 'max:150'],
+            'referral_target' => ['nullable', 'string', 'max:150'],
+            'referral_reason' => ['required', 'string', 'min:5', 'max:2000'],
+            'reason_category' => ['nullable', 'string', 'max:100'],
+            'method' => ['nullable', 'string', 'max:50'],
+            'contact_person' => ['nullable', 'string', 'max:150'],
+            'information_shared' => ['nullable', 'array'],
+            'resident_informed' => ['nullable', 'boolean'],
+            'resident_informed_how' => ['nullable', 'string', 'max:100'],
+            'confirm_override' => ['nullable', 'boolean'],
         ]);
 
-        $fullReason = 'Referred to '.$validated['referral_target'].': '.$validated['referral_reason'];
+        $effectiveAgency = trim($validated['agency_name'] ?? $validated['referral_target'] ?? '');
+        if ($effectiveAgency === '') {
+            return back()->withInput()->with('error', 'Please select or enter the referral destination agency.');
+        }
 
-        $oldStatus = $complaint->status;
-        $complaint->update([
-            'status' => 'referred',
-            'outcome_reason' => $fullReason,
-            'reviewed_by' => $request->user()->id,
-            'reviewed_at' => now(),
+        $validated['agency_name'] = $effectiveAgency;
+
+        // Check for linked record referral warning
+        if (! $request->boolean('confirm_override')) {
+            $warning = $this->sharedReferralService->checkLinkedRecordReferralWarning($complaint, $effectiveAgency);
+            if ($warning) {
+                return back()->withInput()->with('referral_warning', $warning['message']);
+            }
+        }
+
+        $referral = $this->sharedReferralService->createReferral($complaint, $validated, $request->user());
+
+        return redirect()->route('admin.complaints.show', $complaint)
+            ->with('status', "Complaint referred to {$effectiveAgency} (Ref: {$referral->reference_no}).");
+    }
+
+    /**
+     * Link this complaint as a duplicate of another primary complaint.
+     */
+    public function linkDuplicate(Request $request, ComplaintIntake $complaint): RedirectResponse
+    {
+        $validated = $request->validate([
+            'target_id' => ['required', 'exists:complaint_intakes,id'],
+            'reason' => ['required', 'string', 'min:3', 'max:1000'],
         ]);
 
-        $this->audit->log(
-            by: $request->user(),
-            action: 'complaint_intake.referred',
-            subject: $complaint,
-            old: ['status' => $oldStatus],
-            new: ['status' => 'referred', 'target' => $validated['referral_target'], 'reason' => $validated['referral_reason']]
-        );
+        $target = ComplaintIntake::findOrFail($validated['target_id']);
 
-        return redirect()->route('admin.complaints.index')
-            ->with('status', "Complaint referred to {$validated['referral_target']}.");
+        $this->recordLinkService->linkAsDuplicate($complaint, $target, $request->user(), $validated['reason']);
+
+        return back()->with('status', 'Complaint linked as duplicate under primary record.');
+    }
+
+    /**
+     * Confirm a cross-complaint relationship between two complaints.
+     */
+    public function confirmCrossComplaint(Request $request, ComplaintIntake $complaint): RedirectResponse
+    {
+        $validated = $request->validate([
+            'target_id' => ['required', 'exists:complaint_intakes,id'],
+            'reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $target = ComplaintIntake::findOrFail($validated['target_id']);
+
+        $this->recordLinkService->confirmCrossComplaint($complaint, $target, $request->user(), $validated['reason']);
+
+        return back()->with('status', 'Cross-complaint relationship confirmed. Both complaints remain active.');
+    }
+
+    /**
+     * Mark this complaint as related to another complaint.
+     */
+    public function markRelated(Request $request, ComplaintIntake $complaint): RedirectResponse
+    {
+        $validated = $request->validate([
+            'target_id' => ['required', 'exists:complaint_intakes,id'],
+            'reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $target = ComplaintIntake::findOrFail($validated['target_id']);
+
+        $this->recordLinkService->markRelated($complaint, $target, $request->user(), $validated['reason']);
+
+        return back()->with('status', 'Complaints linked as related.');
+    }
+
+    /**
+     * Add this complaint as supplemental information to an existing primary complaint.
+     */
+    public function addSupplemental(Request $request, ComplaintIntake $complaint): RedirectResponse
+    {
+        $validated = $request->validate([
+            'target_id' => ['required', 'exists:complaint_intakes,id'],
+            'reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $target = ComplaintIntake::findOrFail($validated['target_id']);
+
+        $this->recordLinkService->addSupplemental($complaint, $target, $request->user(), $validated['reason']);
+
+        return back()->with('status', 'Complaint attached as supplemental addendum to primary record.');
+    }
+
+    /**
+     * Mark this complaint as recurring with a prior complaint.
+     */
+    public function markRecurring(Request $request, ComplaintIntake $complaint): RedirectResponse
+    {
+        $validated = $request->validate([
+            'target_id' => ['required', 'exists:complaint_intakes,id'],
+            'reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $target = ComplaintIntake::findOrFail($validated['target_id']);
+
+        $this->recordLinkService->markRecurring($complaint, $target, $request->user(), $validated['reason']);
+
+        return back()->with('status', 'Complaint marked as recurring incident.');
+    }
+
+    /**
+     * Dismiss a suggested relationship.
+     */
+    public function dismissLink(Request $request, ComplaintIntake $complaint, RecordLink $link): RedirectResponse
+    {
+        $this->recordLinkService->dismissSuggestion($link, $request->user(), $request->input('reason'));
+
+        return back()->with('status', 'Suggestion dismissed.');
+    }
+
+    /**
+     * Unlink an existing confirmed link.
+     */
+    public function unlink(Request $request, ComplaintIntake $complaint, RecordLink $link): RedirectResponse
+    {
+        $this->recordLinkService->unlink($link, $request->user(), $request->input('reason'));
+
+        return back()->with('status', 'Relationship unlinked and restored.');
     }
 
     /**

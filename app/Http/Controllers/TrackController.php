@@ -55,6 +55,7 @@ class TrackController extends Controller
                 'reopened_count',
                 'resolved_at',
                 'resolution_confirmed_at',
+                'primary_report_id',
                 'created_at',
                 'updated_at',
             ])
@@ -88,6 +89,34 @@ class TrackController extends Controller
 
         $pendingInfoRequest = $report->infoRequests->first(fn ($req) => $req->responded_at === null);
         $latestResolutionProof = $report->resolutionProofs->first();
+
+        // If this concern is linked to a primary, mirror primary's public lifecycle outcome and timeline
+        if ($report->primary_report_id) {
+            $primary = Report::query()->with([
+                'statusLogs' => fn ($query) => $query->with(['user:id,name,role', 'office:id,name'])->oldest(),
+                'resolutionProofs' => fn ($query) => $query->with('user:id,name')->latest(),
+                'proofPhotos' => fn ($query) => $query->oldest(),
+                'activeReferral.office:id,name',
+                'activeReferral.updates' => fn ($query) => $query
+                    ->where('visible_to_resident', true)
+                    ->whereNotNull('occurred_at')
+                    ->orderByDesc('occurred_at'),
+            ])->find($report->primary_report_id);
+
+            if ($primary) {
+                $report->status = $primary->status;
+                $report->resolved_at = $primary->resolved_at;
+                $report->resolution_confirmed_at = $primary->resolution_confirmed_at;
+                $report->no_action_reason = $primary->no_action_reason;
+                $report->setRelation('statusLogs', $primary->statusLogs->where('visible_to_resident', true)->values());
+                $report->setRelation('resolutionProofs', $primary->resolutionProofs);
+                $report->setRelation('proofPhotos', $primary->proofPhotos);
+                if ($primary->activeReferral) {
+                    $report->setRelation('activeReferral', $primary->activeReferral);
+                }
+                $latestResolutionProof = $primary->resolutionProofs->first();
+            }
+        }
 
         return response()->view('resident.show', compact('report', 'pendingInfoRequest', 'latestResolutionProof'))
             ->header('Referrer-Policy', 'no-referrer');

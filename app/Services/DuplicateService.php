@@ -2,29 +2,43 @@
 
 namespace App\Services;
 
-use App\Models\DuplicateSuggestion;
+use App\Jobs\ScoreDuplicateCandidatesJob;
 use App\Models\Report;
+use App\Models\ReportLink;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class DuplicateService
 {
-    public const LOOKBACK_DAYS = 14;
+    public const LOOKBACK_DAYS = 30;
 
-    public const MAX_DISTANCE_METERS = 150.0;
+    public const MAX_DISTANCE_METERS = 100.0;
 
-    public const MIN_SIMILARITY_PERCENT = 45.0;
+    public const MIN_SIMILARITY_PERCENT = 35.0;
 
-    private const BOUNDING_BOX_LAT_DEGREES = 0.002;
+    private const BOUNDING_BOX_LAT_DEGREES = 0.0015;
 
     /**
-     * Find potential duplicate candidates for a report without writing to the database.
+     * Find potential duplicate candidates for a report.
+     * Evaluates rules: same category, <= 100m (or same purok), <= 30 days, excludes emergencies & sensitive categories.
+     * Excludes any candidate with an existing dismissed or confirmed link.
      *
-     * @return Collection<int, array{candidate: Report, distance_meters: ?float, similarity_score: float, match_type: string}>
+     * @return Collection<int, array{candidate: Report, distance_meters: ?float, similarity_score: float, matched_signals: array}>
      */
     public function findMatches(Report $report): Collection
     {
-        $effectiveCategoryId = $report->category_id ?? $report->resident_category_id;
+        // 1. Guard against emergency reports
+        if ($report->is_emergency || $report->status === 'emergency_flagged') {
+            return collect();
+        }
+
+        // 2. Guard against sensitive / confidential categories (VAWC, child protection, confidential)
+        $category = $report->category ?? $report->residentCategory;
+        if ($category && $category->is_sensitive) {
+            return collect();
+        }
+
+        $effectiveCategoryId = $category?->id;
         if (! $effectiveCategoryId) {
             return collect();
         }
@@ -42,9 +56,24 @@ class DuplicateService
         $referenceTime = ($report->created_at ?? now())->copy();
         $windowStart = $referenceTime->copy()->subDays(self::LOOKBACK_DAYS);
 
+        // Find candidate IDs to exclude (already dismissed or already confirmed linked in either direction)
+        $excludedCandidateIds = ReportLink::query()
+            ->where(function (Builder $q) use ($report) {
+                $q->where('concern_id', $report->id)
+                    ->orWhere('primary_concern_id', $report->id);
+            })
+            ->whereIn('status', [ReportLink::STATUS_DISMISSED, ReportLink::STATUS_CONFIRMED])
+            ->get()
+            ->flatMap(fn (ReportLink $link) => [$link->concern_id, $link->primary_concern_id])
+            ->unique()
+            ->filter(fn (int $id) => $id !== $report->id)
+            ->all();
+
         $query = Report::query()
             ->where('id', '!=', $report->id)
-            ->where('status', '!=', 'merged')
+            ->whereNotIn('id', $excludedCandidateIds)
+            ->where('is_emergency', false)
+            ->where('status', '!=', 'emergency_flagged')
             ->where('created_at', '>=', $windowStart)
             ->where('created_at', '<=', $referenceTime)
             ->whereNotNull('description')
@@ -55,7 +84,17 @@ class DuplicateService
                         $fallbackQuery->whereNull('category_id')
                             ->where('resident_category_id', $effectiveCategoryId);
                     });
+            })
+            ->where(function (Builder $sensitiveQuery): void {
+                $sensitiveQuery->whereDoesntHave('category', fn (Builder $q) => $q->where('is_sensitive', true))
+                    ->whereDoesntHave('residentCategory', fn (Builder $q) => $q->where('is_sensitive', true));
             });
+
+        // If candidate is closed/resolved/no_action, only consider if resolved recently (e.g. within 7 days)
+        $query->where(function (Builder $statusQuery): void {
+            $statusQuery->whereNotIn('status', ['resolved', 'no_action'])
+                ->orWhere('updated_at', '>=', now()->subDays(7));
+        });
 
         if ($hasCoordinates) {
             $latMargin = self::BOUNDING_BOX_LAT_DEGREES;
@@ -71,21 +110,22 @@ class DuplicateService
         }
 
         $reportDescriptionLower = strtolower($reportDescription);
+        $reportLandmarkLower = filled($report->landmark) ? strtolower(trim($report->landmark)) : null;
 
-        return $query->get()
-            ->map(function (Report $candidate) use ($report, $hasCoordinates, $reportDescriptionLower): ?array {
+        return $query->with(['category:id,name', 'purok:id,name'])->get()
+            ->map(function (Report $candidate) use ($report, $hasCoordinates, $reportDescriptionLower, $reportLandmarkLower): ?array {
                 $candidateDescription = trim((string) ($candidate->description ?? ''));
                 if ($candidateDescription === '') {
                     return null;
                 }
 
                 $distanceMeters = null;
-                if ($hasCoordinates) {
+                if ($hasCoordinates && $candidate->lat !== null && $candidate->lng !== null) {
                     $distanceMeters = $this->haversineDistance(
                         (float) $report->lat,
                         (float) $report->lng,
-                        $candidate->lat,
-                        $candidate->lng
+                        (float) $candidate->lat,
+                        (float) $candidate->lng
                     );
 
                     if ($distanceMeters > self::MAX_DISTANCE_METERS) {
@@ -96,46 +136,50 @@ class DuplicateService
                 $similarityPercent = 0.0;
                 similar_text($reportDescriptionLower, strtolower($candidateDescription), $similarityPercent);
 
-                if ($similarityPercent < self::MIN_SIMILARITY_PERCENT) {
+                $landmarkMatch = false;
+                if ($reportLandmarkLower && filled($candidate->landmark)) {
+                    $candLandmarkLower = strtolower(trim($candidate->landmark));
+                    if ($candLandmarkLower === $reportLandmarkLower || str_contains($candLandmarkLower, $reportLandmarkLower) || str_contains($reportLandmarkLower, $candLandmarkLower)) {
+                        $landmarkMatch = true;
+                    }
+                }
+
+                // Weighted score: 50% text, 30% distance proximity, 20% landmark
+                $distScore = ($distanceMeters !== null) ? max(0.0, 1.0 - ($distanceMeters / self::MAX_DISTANCE_METERS)) : 0.7;
+                $textScore = min(1.0, max(0.0, $similarityPercent / 100));
+                $landScore = $landmarkMatch ? 1.0 : 0.0;
+
+                $compositeScore = round(($textScore * 0.5) + ($distScore * 0.3) + ($landScore * 0.2), 3);
+
+                // Allow match if text similarity is decent or landmark matches nearby
+                if ($similarityPercent < self::MIN_SIMILARITY_PERCENT && ! $landmarkMatch) {
                     return null;
                 }
 
                 return [
                     'candidate' => $candidate,
-                    'distance_meters' => $distanceMeters,
-                    'similarity_score' => round($similarityPercent, 2),
-                    'match_type' => $hasCoordinates ? 'geo' : 'purok',
+                    'distance_meters' => $distanceMeters ? round($distanceMeters, 1) : null,
+                    'similarity_score' => $compositeScore,
+                    'matched_signals' => [
+                        'distance_meters' => $distanceMeters ? round($distanceMeters, 1) : null,
+                        'same_category' => true,
+                        'category_name' => $candidate->category?->name ?? 'Same Category',
+                        'landmark_match' => $landmarkMatch,
+                        'days_apart' => $report->created_at ? abs($candidate->created_at->diffInDays($report->created_at)) : 0,
+                    ],
                 ];
             })
             ->filter()
-            ->sort(function (array $a, array $b): int {
-                $scoreComparison = $b['similarity_score'] <=> $a['similarity_score'];
-                if ($scoreComparison !== 0) {
-                    return $scoreComparison;
-                }
-
-                $distanceA = $a['distance_meters'];
-                $distanceB = $b['distance_meters'];
-
-                if ($distanceA === null && $distanceB === null) {
-                    return 0;
-                }
-                if ($distanceA === null) {
-                    return 1;
-                }
-                if ($distanceB === null) {
-                    return -1;
-                }
-
-                return $distanceA <=> $distanceB;
-            })
+            ->sortByDesc('similarity_score')
+            ->take(5) // Limit to top 5 candidates only
             ->values();
     }
 
     /**
      * Persist candidate duplicate suggestions without resetting existing staff decisions.
+     * Queues AI semantic scoring for the top candidates.
      *
-     * @return Collection<int, DuplicateSuggestion>
+     * @return Collection<int, ReportLink>
      */
     public function recordSuggestions(Report $report): Collection
     {
@@ -144,54 +188,62 @@ class DuplicateService
             return collect();
         }
 
-        $candidateIds = $matches
-            ->map(fn (array $match): int => $match['candidate']->id)
-            ->all();
-
-        $existingByCandidate = DuplicateSuggestion::query()
-            ->where('report_id', $report->id)
-            ->whereIn('candidate_id', $candidateIds)
-            ->get()
-            ->keyBy('candidate_id');
-
         $now = now();
+        $candidateIds = [];
 
-        return $matches->map(function (array $match) use ($report, $existingByCandidate, $now): DuplicateSuggestion {
+        $savedLinks = $matches->map(function (array $match) use ($report, $now, &$candidateIds): ReportLink {
             /** @var Report $candidate */
             $candidate = $match['candidate'];
-            $normalizedScore = round(min(1.0, max(0.0, $match['similarity_score'] / 100)), 3);
+            $candidateIds[] = $candidate->id;
+            $score = $match['similarity_score'];
 
-            /** @var DuplicateSuggestion|null $existing */
-            $existing = $existingByCandidate->get($candidate->id);
+            /** @var ReportLink|null $existing */
+            $existing = ReportLink::query()
+                ->where('concern_id', $report->id)
+                ->where('primary_concern_id', $candidate->id)
+                ->where('relationship_type', ReportLink::TYPE_DUPLICATE)
+                ->first();
 
             if ($existing !== null) {
-                if ($existing->decision === 'pending' && (float) $existing->score !== $normalizedScore) {
-                    $existing->update(['score' => $normalizedScore]);
+                if ($existing->status === ReportLink::STATUS_SUGGESTED && (float) $existing->score !== (float) $score) {
+                    $existing->update([
+                        'score' => $score,
+                        'matched_signals' => $match['matched_signals'],
+                    ]);
                 }
 
                 return $existing;
             }
 
-            DuplicateSuggestion::query()->insertOrIgnore([
-                'report_id' => $report->id,
-                'candidate_id' => $candidate->id,
-                'score' => $normalizedScore,
-                'decision' => 'pending',
+            return ReportLink::create([
+                'concern_id' => $report->id,
+                'primary_concern_id' => $candidate->id,
+                'relationship_type' => ReportLink::TYPE_DUPLICATE,
+                'status' => ReportLink::STATUS_SUGGESTED,
+                'source' => ReportLink::SOURCE_RULES,
+                'score' => $score,
+                'matched_signals' => $match['matched_signals'],
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
-
-            $suggestion = DuplicateSuggestion::query()
-                ->where('report_id', $report->id)
-                ->where('candidate_id', $candidate->id)
-                ->firstOrFail();
-
-            if ($suggestion->decision === 'pending' && (float) $suggestion->score !== $normalizedScore) {
-                $suggestion->update(['score' => $normalizedScore]);
-            }
-
-            return $suggestion;
         })->values();
+
+        // Dispatch queued AI semantic scoring on top candidates (descriptions only, max 5)
+        if (! empty($candidateIds)) {
+            ScoreDuplicateCandidatesJob::dispatch($report->id, array_slice($candidateIds, 0, 5));
+        }
+
+        return $savedLinks;
+    }
+
+    /**
+     * Alias for recordSuggestions.
+     *
+     * @return Collection<int, ReportLink>
+     */
+    public function findAndStoreDuplicateSuggestions(Report $report): Collection
+    {
+        return $this->recordSuggestions($report);
     }
 
     protected function haversineDistance(?float $lat1, ?float $lng1, ?float $lat2, ?float $lng2): float
@@ -200,7 +252,7 @@ class DuplicateService
             return PHP_FLOAT_MAX;
         }
 
-        $earthRadius = 6371;
+        $earthRadius = 6371; // km
         $latDelta = deg2rad($lat2 - $lat1);
         $lngDelta = deg2rad($lng2 - $lng1);
 

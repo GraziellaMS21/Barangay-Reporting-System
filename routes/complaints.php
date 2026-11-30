@@ -24,5 +24,14 @@ Route::middleware(['auth', 'role:staff'])->prefix('admin/complaints')->name('adm
         Route::post('/{complaint}/clarify', [ComplaintController::class, 'requestClarification'])->name('clarify');
         Route::post('/{complaint}/refer', [ComplaintController::class, 'refer'])->name('refer');
         Route::post('/{complaint}/retry-ai', [ComplaintController::class, 'retryAi'])->name('retry-ai');
+
+        // Relationship & Linking actions
+        Route::post('/{complaint}/links/duplicate', [ComplaintController::class, 'linkDuplicate'])->name('links.duplicate');
+        Route::post('/{complaint}/links/cross-complaint', [ComplaintController::class, 'confirmCrossComplaint'])->name('links.cross-complaint');
+        Route::post('/{complaint}/links/related', [ComplaintController::class, 'markRelated'])->name('links.related');
+        Route::post('/{complaint}/links/supplemental', [ComplaintController::class, 'addSupplemental'])->name('links.supplemental');
+        Route::post('/{complaint}/links/recurring', [ComplaintController::class, 'markRecurring'])->name('links.recurring');
+        Route::patch('/{complaint}/links/{link}/dismiss', [ComplaintController::class, 'dismissLink'])->name('links.dismiss');
+        Route::post('/{complaint}/links/{link}/unlink', [ComplaintController::class, 'unlink'])->name('links.unlink');
     });
 });

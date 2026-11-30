@@ -266,6 +266,22 @@
           const candidateSelect = dialog.querySelector('#duplicate-candidate');
           if (candidateSelect) candidateSelect.value = button.dataset.duplicateCandidateId;
         }
+        if (button.dataset.referenceId) {
+          const refTarget = dialog.querySelector('#reference-target-id');
+          if (refTarget) refTarget.value = button.dataset.referenceId;
+        }
+        if (button.dataset.referenceType) {
+          const refType = dialog.querySelector('#reference-type');
+          if (refType) refType.value = button.dataset.referenceType;
+        }
+        if (button.dataset.primaryId) {
+          const primTarget = dialog.querySelector('#reopen-primary-id');
+          if (primTarget) primTarget.value = button.dataset.primaryId;
+        }
+        if (button.dataset.primaryCode) {
+          const primDisplay = dialog.querySelector('#reopen-primary-code-display');
+          if (primDisplay) primDisplay.textContent = button.dataset.primaryCode;
+        }
         dialog.showModal();
         dialog.querySelector('textarea, select, input')?.focus();
       }

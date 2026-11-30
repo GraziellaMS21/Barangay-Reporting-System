@@ -29,10 +29,10 @@ class StaffDashboard
 
         if ($type === DashboardType::Intake) {
             if ($canViewReports) {
-                $counts['New concerns'] = Report::where('status', 'submitted')->count();
-                $counts['Needs clarification'] = Report::where('status', 'needs_info')->count();
-                $counts['Location not verified'] = Report::open()->where(fn ($query) => $query->whereNull('jurisdiction_status')->orWhere('jurisdiction_status', 'uncertain'))->count();
-                $counts['Awaiting assignment'] = Report::open()->whereNull('assigned_to')->count();
+                $counts['New concerns'] = Report::whereNull('primary_report_id')->where('status', 'submitted')->count();
+                $counts['Needs clarification'] = Report::whereNull('primary_report_id')->where('status', 'needs_info')->count();
+                $counts['Location not verified'] = Report::whereNull('primary_report_id')->open()->where(fn ($query) => $query->whereNull('jurisdiction_status')->orWhere('jurisdiction_status', 'uncertain'))->count();
+                $counts['Awaiting assignment'] = Report::whereNull('primary_report_id')->open()->whereNull('assigned_to')->count();
                 $links['Concern Intake'] = route('admin.reports.index');
             }
             if ($user->hasPermission('referrals.manage')) {

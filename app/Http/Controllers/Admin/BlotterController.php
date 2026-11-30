@@ -3,15 +3,18 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\BarangayCase;
 use App\Models\Blotter;
 use App\Models\ComplaintIntake;
 use App\Models\Purok;
+use App\Models\Referral;
 use App\Models\Report;
 use App\Services\AuditLogger;
 use App\Services\FiscalYearContext;
 use App\Services\FiscalYearService;
 use App\Services\NumberingService;
+use App\Services\SharedReferralService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,7 +33,8 @@ class BlotterController extends Controller
         protected AuditLogger $audit,
         protected FiscalYearService $fiscalYearService,
         protected FiscalYearContext $fiscalYearContext,
-        protected NumberingService $numberingService
+        protected NumberingService $numberingService,
+        protected SharedReferralService $sharedReferralService
     ) {}
 
     /**
@@ -298,7 +302,23 @@ class BlotterController extends Controller
             $missingComplaintFields[] = 'Narrative';
         }
 
-        return view('admin.blotter.show', compact('blotter', 'relatedComplaints', 'relatedCases', 'missingComplaintFields'));
+        $referrals = Referral::query()
+            ->where('referralable_type', Blotter::class)
+            ->where('referralable_id', $blotter->id)
+            ->with(['preparedBy', 'createdBy'])
+            ->orderByDesc('created_at')
+            ->get();
+
+        $timelineEntries = AuditLog::query()
+            ->where('model', Blotter::class)
+            ->where('model_id', $blotter->id)
+            ->with('user')
+            ->orderBy('created_at', 'asc')
+            ->get();
+
+        $agencyOptions = $this->sharedReferralService->getAgencyOptionsFor($blotter);
+
+        return view('admin.blotter.show', compact('blotter', 'relatedComplaints', 'relatedCases', 'missingComplaintFields', 'referrals', 'timelineEntries', 'agencyOptions'));
     }
 
     /**
@@ -509,5 +529,35 @@ class BlotterController extends Controller
         }
 
         return Storage::disk('local')->download($path, $item['file_name'] ?? 'supplement_attachment');
+    }
+
+    /**
+     * Refer an official blotter entry to an external agency without changing blotter status.
+     */
+    public function refer(Request $request, Blotter $blotter): RedirectResponse
+    {
+        $validated = $request->validate([
+            'agency_name' => ['required', 'string', 'max:150'],
+            'referral_reason' => ['required', 'string', 'min:5', 'max:2000'],
+            'reason_category' => ['nullable', 'string', 'max:100'],
+            'method' => ['nullable', 'string', 'max:50'],
+            'contact_person' => ['nullable', 'string', 'max:150'],
+            'information_shared' => ['nullable', 'array'],
+            'resident_informed' => ['nullable', 'boolean'],
+            'resident_informed_how' => ['nullable', 'string', 'max:100'],
+            'confirm_override' => ['nullable', 'boolean'],
+        ]);
+
+        if (! $request->boolean('confirm_override')) {
+            $warning = $this->sharedReferralService->checkLinkedRecordReferralWarning($blotter, $validated['agency_name']);
+            if ($warning) {
+                return back()->withInput()->with('referral_warning', $warning['message']);
+            }
+        }
+
+        $referral = $this->sharedReferralService->createReferral($blotter, $validated, $request->user());
+
+        return redirect()->route('admin.blotter.show', $blotter)
+            ->with('success', "Blotter record referred to {$validated['agency_name']} (Ref: {$referral->reference_no}). Blotter remains intact.");
     }
 }

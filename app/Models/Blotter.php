@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Blotter extends Model
 {
@@ -69,6 +71,21 @@ class Blotter extends Model
     public function complaint(): BelongsTo
     {
         return $this->belongsTo(ComplaintIntake::class, 'complaint_id');
+    }
+
+    public function referrals(): MorphMany
+    {
+        return $this->morphMany(Referral::class, 'referralable')->orderByDesc('created_at');
+    }
+
+    public function recordLinksAsSource(): HasMany
+    {
+        return $this->hasMany(RecordLink::class, 'source_id')->where('source_type', self::class);
+    }
+
+    public function recordLinksAsTarget(): HasMany
+    {
+        return $this->hasMany(RecordLink::class, 'target_id')->where('target_type', self::class);
     }
 
     public function scopeVisibleTo(Builder $query, User $user): Builder

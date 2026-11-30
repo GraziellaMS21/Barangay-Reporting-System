@@ -1096,4 +1096,116 @@ class GeminiService
             return $fallback(false, 'AI classification is temporarily unavailable. You can still submit your concern manually.');
         }
     }
+
+    /**
+     * Score semantic similarity between a report description and candidate descriptions.
+     * Evaluates across English, Filipino, Bisaya, and Chavacano.
+     * Sends descriptions ONLY (strictly no reporter PII).
+     *
+     * @param  list<array{id: int, description: string}>  $candidates
+     * @return array<int, array{similarity_score: float, reason: string}> Keyed by candidate ID
+     */
+    public function scoreDuplicateCandidates(string $reportDescription, array $candidates): array
+    {
+        if (empty($candidates) || trim($reportDescription) === '') {
+            return [];
+        }
+
+        $apiKey = self::resolveApiKey();
+        $model = self::resolveModel();
+
+        if (! is_string($apiKey) || trim($apiKey) === '') {
+            return [];
+        }
+
+        $candidatesPrompt = '';
+        foreach ($candidates as $cand) {
+            $candidatesPrompt .= "[Candidate ID: {$cand['id']}]\n\"".addslashes(trim($cand['description']))."\"\n\n";
+        }
+
+        $prompt = <<<PROMPT
+You are an expert triage assistant for Barangay Calarian Community Concern Reporting (Zamboanga City).
+Compare the new community concern description against the candidate concern descriptions below.
+Evaluate semantic similarity and whether they describe the exact same real-world incident, hazard, or community defect.
+Support multiple languages spoken in Zamboanga City (English, Filipino/Tagalog, Bisaya/Cebuano, Chavacano).
+Do NOT consider who reported it; judge purely on the described problem, affected item, and circumstance.
+
+New Report Description:
+"{$reportDescription}"
+
+Candidate Reports:
+{$candidatesPrompt}
+
+Return a valid JSON object matching this schema:
+{
+  "scores": [
+    {
+      "candidate_id": 123,
+      "similarity_score": 0.85,
+      "reason": "Both reports describe overflowing open canal garbage near the chapel."
+    }
+  ]
+}
+similarity_score must be a float between 0.0 and 1.0. Reason must be a concise English 1-sentence explanation.
+PROMPT;
+
+        try {
+            $response = Http::withHeaders(['x-goog-api-key' => $apiKey])
+                ->connectTimeout(3)
+                ->timeout(15)
+                ->post(
+                    'https://generativelanguage.googleapis.com/v1beta/models/'.$model.':generateContent',
+                    [
+                        'contents' => [
+                            [
+                                'role' => 'user',
+                                'parts' => [['text' => $prompt]],
+                            ],
+                        ],
+                        'generationConfig' => [
+                            'temperature' => 0.1,
+                            'responseMimeType' => 'application/json',
+                        ],
+                    ]
+                );
+
+            if (! $response->successful()) {
+                return [];
+            }
+
+            $raw = $response->json();
+            $text = collect(data_get($raw, 'candidates.0.content.parts', []))
+                ->pluck('text')
+                ->filter()
+                ->implode('');
+
+            if (trim($text) === '') {
+                return [];
+            }
+
+            $decoded = json_decode($text, true);
+            if (! is_array($decoded) || ! isset($decoded['scores']) || ! is_array($decoded['scores'])) {
+                return [];
+            }
+
+            $results = [];
+            foreach ($decoded['scores'] as $item) {
+                if (isset($item['candidate_id'], $item['similarity_score'])) {
+                    $candId = (int) $item['candidate_id'];
+                    $score = round(max(0.0, min(1.0, (float) $item['similarity_score'])), 3);
+                    $reason = is_string($item['reason'] ?? null) ? trim($item['reason']) : '';
+                    $results[$candId] = [
+                        'similarity_score' => $score,
+                        'reason' => $reason,
+                    ];
+                }
+            }
+
+            return $results;
+        } catch (\Throwable $e) {
+            Log::warning('Gemini duplicate scoring failed: '.$e->getMessage());
+
+            return [];
+        }
+    }
 }

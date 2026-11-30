@@ -142,7 +142,7 @@
                         <i class="fa-solid fa-phone mr-1"></i> Log Phone/In-Person Follow-up
                     </button>
                 @endif
-                <button type="button" onclick="openReferModal()" class="px-3 py-2 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors shadow-2xs">
+                <button type="button" onclick="openSharedReferralModal()" class="px-3 py-2 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors shadow-2xs">
                     <i class="fa-solid fa-share mr-1"></i> Refer
                 </button>
                 <button type="button" onclick="openRejectIntakeModal()" class="px-3 py-2 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition-colors shadow-2xs">
@@ -151,6 +151,42 @@
             @endif
         </div>
     </div>
+
+    <!-- Duplicate Child Notice -->
+    @if(!empty($isDuplicateChild))
+        @php
+            $parentLink = $intake->duplicateParentLink();
+            $primaryIntake = $intake->confirmedPrimary();
+            $parentCode = $primaryIntake ? ($primaryIntake->complaint_number ?: $primaryIntake->tracking_code) : ($parentLink ? "#{$parentLink->target_id}" : 'Primary');
+        @endphp
+        <div class="bg-amber-50 border-2 border-amber-400 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-lg font-bold shrink-0">
+                    <i class="fa-solid fa-clone"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-bold text-amber-950">
+                        This complaint is linked as a duplicate of {{ $parentCode }}.
+                    </h3>
+                    <p class="text-xs text-amber-900 mt-0.5">
+                        @if($primaryIntake)
+                            Primary complaint: <a href="{{ route('admin.complaints.show', $primaryIntake) }}" class="font-bold underline text-blue-700 hover:text-blue-900">{{ $parentCode }}</a>.
+                        @endif
+                        This record is closed and cannot be docketed.
+                    </p>
+                </div>
+            </div>
+            @if($parentLink)
+                <form action="{{ route('admin.complaints.links.unlink', [$intake, $parentLink]) }}" method="POST" onsubmit="return confirm('Unlink this complaint from primary duplicate? It will be restored to active intake.')" class="shrink-0">
+                    @csrf
+                    <button type="submit" class="px-3.5 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-link-slash text-slate-500"></i>
+                        <span>Unlink Complaint</span>
+                    </button>
+                </form>
+            @endif
+        </div>
+    @endif
 
     <!-- Read-Only Notice Once Moved to Case -->
     @if($isMoved && $intake->case)
@@ -481,6 +517,51 @@
                     </div>
                 </div>
 
+                <!-- 5. Supplemental Information & Addenda -->
+                @if(!empty($intake->supplements) && count($intake->supplements) > 0)
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                            <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                                <i class="fa-solid fa-folder-plus text-blue-600"></i>
+                                <span>Supplemental Information &amp; Addenda ({{ count($intake->supplements) }})</span>
+                            </h2>
+                        </div>
+                        <div class="space-y-3">
+                            @foreach($intake->supplements as $supp)
+                                <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
+                                    <div class="flex items-center justify-between text-[11px] text-slate-600 font-semibold border-b border-slate-200/60 pb-1.5">
+                                        <span class="flex items-center gap-1.5">
+                                            <i class="fa-solid fa-file-circle-plus text-blue-600"></i>
+                                            <span class="font-bold text-slate-900">Addendum from {{ $supp['source_complaint_code'] ?? 'Supplemental Record' }}</span>
+                                            @if(!empty($supp['added_by_name']))
+                                                <span>(Added by {{ $supp['added_by_name'] }})</span>
+                                            @endif
+                                        </span>
+                                        <span class="font-mono text-slate-500">{{ \Carbon\Carbon::parse($supp['added_at'])->format('M d, Y g:i A') }}</span>
+                                    </div>
+                                    @if(!empty($supp['narrative']))
+                                        <div>
+                                            <span class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Supplemental Narrative:</span>
+                                            <p class="text-slate-800 whitespace-pre-wrap leading-relaxed">{{ $supp['narrative'] }}</p>
+                                        </div>
+                                    @endif
+                                    @if(!empty($supp['relief_requested']))
+                                        <div class="pt-1">
+                                            <span class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Additional Relief Requested:</span>
+                                            <p class="text-slate-800 whitespace-pre-wrap leading-relaxed">{{ $supp['relief_requested'] }}</p>
+                                        </div>
+                                    @endif
+                                    @if(!empty($supp['reason']))
+                                        <div class="text-[11px] text-slate-500 italic">
+                                            Reason: {{ $supp['reason'] }}
+                                        </div>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
                 <!-- Save Changes Button -->
                 @if(!$readOnly)
                     <div class="flex items-center justify-end gap-3 pt-2">
@@ -526,6 +607,44 @@
                     <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-xs space-y-2">
                         <div class="font-bold text-slate-800">Intake Closed ({{ ucfirst($intake->status) }})</div>
                         <p class="text-[11px] text-slate-600">{{ $intake->outcome_reason }}</p>
+                    </div>
+                @elseif(!empty($crossComplaint) && !empty($crossComplaintCase))
+                    <!-- Cross-Complaint Prompt Decision -->
+                    <div class="p-4 bg-purple-50 border border-purple-200 rounded-xl space-y-3 text-xs">
+                        <div class="font-bold flex items-center gap-1.5 text-purple-900">
+                            <i class="fa-solid fa-arrows-left-right text-purple-600"></i>
+                            <span>Cross-Complaint Detected</span>
+                        </div>
+                        <p class="text-[11px] text-purple-800 leading-relaxed">
+                            A cross-complaint <strong>{{ $crossComplaint->complaint_number ?: $crossComplaint->tracking_code }}</strong> exists for this incident (Case: <strong>{{ $crossComplaintCase->case_number ?: '#'.$crossComplaintCase->id }}</strong>).
+                        </p>
+
+                        <div class="space-y-2 pt-1">
+                            <!-- Option A: Add as Counterclaim -->
+                            <button type="button" onclick="openCounterclaimModal()" class="w-full py-2.5 px-3 rounded-lg font-bold text-xs text-white bg-purple-600 hover:bg-purple-700 shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                                <i class="fa-solid fa-plus-circle"></i>
+                                <span>Add as Counterclaim to Case</span>
+                            </button>
+
+                            <!-- Option B: Open as Separate Linked Case -->
+                            <form method="POST" action="{{ route('admin.complaints.move-to-case', $intake) }}">
+                                @csrf
+                                <input type="hidden" name="cross_action" value="separate_linked_case" />
+                                <input type="hidden" name="counterclaim_case_id" value="{{ $crossComplaintCase->id }}" />
+                                <button type="submit" class="w-full py-2 px-3 rounded-lg text-xs font-semibold text-purple-800 bg-white hover:bg-purple-100 border border-purple-300 transition-colors cursor-pointer">
+                                    Open as Separate Linked Case
+                                </button>
+                            </form>
+
+                            <!-- Option C: Proceed alone -->
+                            <form method="POST" action="{{ route('admin.complaints.move-to-case', $intake) }}">
+                                @csrf
+                                <input type="hidden" name="cross_action" value="new_case" />
+                                <button type="submit" class="w-full py-1.5 px-3 text-[11px] text-slate-500 hover:text-slate-700 underline text-center cursor-pointer">
+                                    Proceed with this complaint alone
+                                </button>
+                            </form>
+                        </div>
                     </div>
                 @else
                     <!-- Move to Case Button & Enablement Rule -->
@@ -699,6 +818,173 @@
                 @endif
             </x-ui.card>
 
+            <!-- Related Complaints & Cross-Complaints Card -->
+            @if(($suggestedLinks && $suggestedLinks->isNotEmpty()) || ($confirmedLinks && $confirmedLinks->isNotEmpty()))
+                <x-ui.card class="p-5 bg-white border border-slate-200 space-y-4 text-xs">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                        <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                            <i class="fa-solid fa-code-compare text-blue-600"></i>
+                            <span>Related Complaints</span>
+                        </h3>
+                        @if($suggestedLinks->isNotEmpty())
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                                {{ $suggestedLinks->count() }} Suggested
+                            </span>
+                        @endif
+                    </div>
+
+                    <!-- Suggested Links -->
+                    @if($suggestedLinks->isNotEmpty())
+                        <div class="space-y-3">
+                            <span class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider">Suggested Relationships</span>
+                            @foreach($suggestedLinks as $item)
+                                @php
+                                    $link = $item['link'];
+                                    $target = $item['target'];
+                                    $targetCode = $target->complaint_number ?: $target->tracking_code;
+                                    $relType = $link->relationship_type;
+                                @endphp
+                                <div class="p-3 bg-amber-50/70 border border-amber-200 rounded-xl space-y-2">
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex items-center gap-1.5 font-bold text-slate-900">
+                                            <a href="{{ route('admin.complaints.show', $target) }}" target="_blank" class="text-blue-700 hover:underline">
+                                                {{ $targetCode }}
+                                            </a>
+                                            <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase
+                                                {{ $relType === 'cross_complaint' ? 'bg-purple-100 text-purple-800 border border-purple-200' : '' }}
+                                                {{ $relType === 'duplicate' ? 'bg-red-100 text-red-800 border border-red-200' : '' }}
+                                                {{ $relType === 'related' ? 'bg-blue-100 text-blue-800 border border-blue-200' : '' }}
+                                                {{ $relType === 'recurring' ? 'bg-indigo-100 text-indigo-800 border border-indigo-200' : '' }}
+                                                {{ $relType === 'supplemental' ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : '' }}">
+                                                {{ str_replace('_', ' ', $relType) }}
+                                            </span>
+                                        </div>
+                                        @if($link->score)
+                                            <span class="text-[10px] font-mono text-slate-500">
+                                                {{ round($link->score * 100) }}% match
+                                            </span>
+                                        @endif
+                                    </div>
+
+                                    @if(!empty($link->matched_signals))
+                                        <div class="text-[11px] text-slate-600 space-y-0.5">
+                                            @foreach($link->matched_signals as $sig)
+                                                <div class="flex items-center gap-1">
+                                                    <i class="fa-solid fa-circle-check text-amber-600 text-[9px]"></i>
+                                                    <span>{{ $sig }}</span>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    @endif
+
+                                    <div class="flex items-center flex-wrap gap-1.5 pt-1 border-t border-amber-200/50">
+                                        <button type="button" onclick="openCompareModal({{ $target->id }})" class="px-2 py-1 bg-white hover:bg-slate-50 border border-slate-300 rounded text-[11px] font-semibold text-slate-700 cursor-pointer">
+                                            <i class="fa-solid fa-arrows-split-up-and-left mr-1"></i> Compare
+                                        </button>
+
+                                        @if($relType === 'cross_complaint')
+                                            <form action="{{ route('admin.complaints.links.cross-complaint', $intake) }}" method="POST" class="inline">
+                                                @csrf
+                                                <input type="hidden" name="target_id" value="{{ $target->id }}" />
+                                                <input type="hidden" name="reason" value="Confirmed reversed party cross-complaint." />
+                                                <button type="submit" class="px-2 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded text-[11px] font-bold cursor-pointer">
+                                                    Confirm Cross-Complaint
+                                                </button>
+                                            </form>
+                                        @elseif($relType === 'duplicate')
+                                            <form action="{{ route('admin.complaints.links.duplicate', $intake) }}" method="POST" class="inline">
+                                                @csrf
+                                                <input type="hidden" name="target_id" value="{{ $target->id }}" />
+                                                <input type="hidden" name="reason" value="Confirmed duplicate submission of existing complaint." />
+                                                <button type="submit" onclick="return confirm('Link this complaint as a duplicate of {{ $targetCode }}? This will close this intake as duplicate.')" class="px-2 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-[11px] font-bold cursor-pointer">
+                                                    Link Duplicate
+                                                </button>
+                                            </form>
+                                        @elseif($relType === 'supplemental')
+                                            <form action="{{ route('admin.complaints.links.supplemental', $intake) }}" method="POST" class="inline">
+                                                @csrf
+                                                <input type="hidden" name="target_id" value="{{ $target->id }}" />
+                                                <input type="hidden" name="reason" value="Attached as supplemental addendum to primary record." />
+                                                <button type="submit" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-bold cursor-pointer">
+                                                    Add Supplemental
+                                                </button>
+                                            </form>
+                                        @elseif($relType === 'recurring')
+                                            <form action="{{ route('admin.complaints.links.recurring', $intake) }}" method="POST" class="inline">
+                                                @csrf
+                                                <input type="hidden" name="target_id" value="{{ $target->id }}" />
+                                                <input type="hidden" name="reason" value="Confirmed recurring incident with prior complaint." />
+                                                <button type="submit" class="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[11px] font-bold cursor-pointer">
+                                                    Mark Recurring
+                                                </button>
+                                            </form>
+                                        @else
+                                            <form action="{{ route('admin.complaints.links.related', $intake) }}" method="POST" class="inline">
+                                                @csrf
+                                                <input type="hidden" name="target_id" value="{{ $target->id }}" />
+                                                <input type="hidden" name="reason" value="Confirmed related dispute." />
+                                                <button type="submit" class="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[11px] font-bold cursor-pointer">
+                                                    Mark Related
+                                                </button>
+                                            </form>
+                                        @endif
+
+                                        <form action="{{ route('admin.complaints.links.dismiss', [$intake, $link]) }}" method="POST" class="inline">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit" class="px-2 py-1 text-slate-500 hover:text-slate-700 text-[11px] font-semibold cursor-pointer">
+                                                Dismiss
+                                            </button>
+                                        </form>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    <!-- Confirmed Links -->
+                    @if($confirmedLinks->isNotEmpty())
+                        <div class="space-y-3 pt-2 {{ $suggestedLinks->isNotEmpty() ? 'border-t border-slate-100' : '' }}">
+                            <span class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider">Confirmed Relationships</span>
+                            @foreach($confirmedLinks as $item)
+                                @php
+                                    $link = $item['link'];
+                                    $other = $item['other'];
+                                    $otherCode = $other->complaint_number ?: $other->tracking_code;
+                                    $relType = $link->relationship_type;
+                                @endphp
+                                <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex items-center gap-1.5 font-bold text-slate-900">
+                                            <a href="{{ route('admin.complaints.show', $other) }}" class="text-blue-700 hover:underline">
+                                                {{ $otherCode }}
+                                            </a>
+                                            <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase
+                                                {{ $relType === 'cross_complaint' ? 'bg-purple-100 text-purple-800 border border-purple-200' : 'bg-slate-200 text-slate-800' }}">
+                                                {{ str_replace('_', ' ', $relType) }}
+                                            </span>
+                                        </div>
+                                        <form action="{{ route('admin.complaints.links.unlink', [$intake, $link]) }}" method="POST" class="inline" onsubmit="return confirm('Unlink relationship with {{ $otherCode }}?')">
+                                            @csrf
+                                            <button type="submit" class="text-[11px] text-red-600 hover:text-red-800 font-semibold cursor-pointer">
+                                                Unlink
+                                            </button>
+                                        </form>
+                                    </div>
+                                    <div class="text-[11px] text-slate-500 flex items-center justify-between">
+                                        <span>By: {{ $link->decidedBy?->name ?? 'Staff' }}</span>
+                                        <span>{{ $link->decided_at?->format('M d, Y') }}</span>
+                                    </div>
+                                    @if($link->reason)
+                                        <p class="text-[11px] text-slate-600 italic">{{ $link->reason }}</p>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+                </x-ui.card>
+            @endif
+
             <!-- Related Records Panel -->
             @php
                 $hasBlotter = !empty($intake->blotter_id) || !empty($intake->blotter);
@@ -866,50 +1152,166 @@
         </div>
     </div>
 
-    <!-- Referral Modal -->
-    <div id="referModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
-        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-            <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-                <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-                    <i class="fa-solid fa-share text-blue-600"></i>
-                    <span>Refer Complaint to Outside Agency</span>
-                </h3>
-                <button type="button" onclick="closeReferModal()" class="text-slate-400 hover:text-slate-600">
-                    <i class="fa-solid fa-xmark text-lg"></i>
-                </button>
+    <!-- Shared Referral Modal Component (Replaces legacy duplicated referModal) -->
+    <x-shared-referral-modal
+        :record="$intake"
+        :action-url="route('admin.complaints.refer', $intake)"
+        :agency-options="$agencyOptions"
+        modal-id="sharedReferralModal"
+    />
+
+    <!-- Counterclaim Prompt Modal (When confirmed cross-complaint has a case) -->
+    @if(!empty($crossComplaint) && !empty($crossComplaintCase))
+        <div id="counterclaimModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+            <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+                    <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-scale-balanced text-purple-600"></i>
+                        <span>Add Counterclaim to Case {{ $crossComplaintCase->case_number ?: '#'.$crossComplaintCase->id }}</span>
+                    </h3>
+                    <button type="button" onclick="closeCounterclaimModal()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                        <i class="fa-solid fa-xmark text-lg"></i>
+                    </button>
+                </div>
+
+                <form method="POST" action="{{ route('admin.complaints.move-to-case', $intake) }}" class="space-y-4 text-xs font-sans">
+                    @csrf
+                    <input type="hidden" name="cross_action" value="add_as_counterclaim" />
+                    <input type="hidden" name="counterclaim_case_id" value="{{ $crossComplaintCase->id }}" />
+
+                    <div class="p-3 bg-purple-50 rounded-xl border border-purple-200 text-purple-900 space-y-1">
+                        <div class="font-bold">Consolidated KP Mediation Rule:</div>
+                        <p class="text-[11px] text-purple-800 leading-relaxed">
+                            This complaint will be attached as a counterclaim to Case {{ $crossComplaintCase->case_number ?: '#'.$crossComplaintCase->id }}. Both parties' claims and relief requests are mediated together before the same conciliator/Pangkat.
+                        </p>
+                    </div>
+
+                    <!-- KP Eligibility Check for Counterclaim -->
+                    <div class="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5">
+                        <span class="block font-bold text-slate-900">KP Counterclaim Eligibility Check:</span>
+                        <label class="flex items-start gap-2 cursor-pointer">
+                            <input type="checkbox" name="kp_eligible" value="1" checked id="kp_eligible_check" onchange="toggleKpEligibility(this)" class="rounded text-purple-600 mt-0.5" />
+                            <div>
+                                <span class="font-bold text-slate-800">Counterclaim passes Katarungang Pambarangay criteria</span>
+                                <span class="block text-[11px] text-slate-500">Subject to barangay authority, parties within territorial jurisdiction, non-exempt.</span>
+                            </div>
+                        </label>
+
+                        <div id="kp_ineligible_wrap" class="hidden pt-2 border-t border-slate-200 space-y-2">
+                            <label class="block font-bold text-red-700">Reason for KP Ineligibility <span class="text-red-500">*</span></label>
+                            <textarea name="kp_ineligibility_reason" rows="2" placeholder="Explain why the counterclaim cannot be mediated under KP..." class="w-full text-xs border border-red-300 rounded-lg p-2 bg-white"></textarea>
+                            <label class="flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                                <input type="checkbox" name="issue_bar_certificate" value="1" checked class="rounded text-red-600" />
+                                <span>Issue "Certificate to Bar Counterclaim" immediately</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                        <button type="button" onclick="closeCounterclaimModal()" class="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 cursor-pointer">
+                            Cancel
+                        </button>
+                        <button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-lg shadow-xs cursor-pointer flex items-center gap-1.5">
+                            <i class="fa-solid fa-plus-circle"></i>
+                            <span>Confirm &amp; Add Counterclaim</span>
+                        </button>
+                    </div>
+                </form>
             </div>
-            <form action="{{ route('admin.complaints.refer', $intake) }}" method="POST" class="space-y-4">
-                @csrf
-                <div>
-                    <label for="referral_target" class="block text-xs font-bold text-slate-700 mb-1">
-                        Target Agency / Forum <span class="text-red-500">*</span>
-                    </label>
-                    <select name="referral_target" id="referral_target" required class="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white">
-                        <option value="PNP Women & Children Protection Desk (WCPD)">PNP Women &amp; Children Protection Desk (WCPD)</option>
-                        <option value="City Social Welfare & Development (CSWD)">City Social Welfare &amp; Development (CSWD)</option>
-                        <option value="City Prosecutor's Office">City Prosecutor's Office (Inquest/Preliminary Investigation)</option>
-                        <option value="Public Attorney's Office (PAO)">Public Attorney's Office (PAO)</option>
-                        <option value="Adjacent Barangay (Territorial Jurisdiction)">Adjacent Barangay (Territorial Jurisdiction)</option>
-                        <option value="Other Agency">Other Agency</option>
-                    </select>
-                </div>
-                <div>
-                    <label for="referral_reason" class="block text-xs font-bold text-slate-700 mb-1">
-                        Reason for Referral <span class="text-red-500">*</span>
-                    </label>
-                    <textarea name="referral_reason" id="referral_reason" rows="3" required minlength="5" placeholder="Document reason why this matter is referred outside Lupon..." class="w-full text-xs border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-blue-500"></textarea>
-                </div>
-                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                    <button type="button" onclick="closeReferModal()" class="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800">
-                        Cancel
-                    </button>
-                    <button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs">
-                        Confirm Referral
-                    </button>
-                </div>
-            </form>
         </div>
-    </div>
+    @endif
+
+    <!-- Side-by-Side Compare Modal(s) for Suggested Candidates -->
+    @if(!empty($suggestedLinks))
+        @foreach($suggestedLinks as $item)
+            @php
+                $target = $item['target'];
+                $targetCode = $target->complaint_number ?: $target->tracking_code;
+                $intakeCode = $intake->complaint_number ?: $intake->tracking_code;
+            @endphp
+            <div id="compareModal_{{ $target->id }}" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+                <div class="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto space-y-4">
+                    <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                            <i class="fa-solid fa-arrows-split-up-and-left text-blue-600"></i>
+                            <span>Side-by-Side Comparison: {{ $intakeCode }} vs. {{ $targetCode }}</span>
+                        </h3>
+                        <button type="button" onclick="closeCompareModal({{ $target->id }})" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                            <i class="fa-solid fa-xmark text-lg"></i>
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-sans">
+                        <!-- Current Intake -->
+                        <div class="p-4 bg-blue-50/50 border border-blue-200 rounded-xl space-y-3">
+                            <div class="flex items-center justify-between border-b border-blue-200/60 pb-1.5">
+                                <span class="font-bold text-blue-900 text-sm">{{ $intakeCode }} (Current)</span>
+                                <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-bold uppercase">{{ $intake->status }}</span>
+                            </div>
+                            <div>
+                                <span class="block text-[10px] font-bold text-slate-500 uppercase">Complainant:</span>
+                                <span class="font-bold text-slate-900">{{ $intake->complainant_name }}</span>
+                                <span class="block text-[11px] text-slate-500">{{ $intake->complainant_address }}</span>
+                            </div>
+                            <div>
+                                <span class="block text-[10px] font-bold text-slate-500 uppercase">Respondent:</span>
+                                <span class="font-bold text-slate-900">{{ $intake->respondent_name }}</span>
+                                <span class="block text-[11px] text-slate-500">{{ $intake->respondent_address }}</span>
+                            </div>
+                            <div>
+                                <span class="block text-[10px] font-bold text-slate-500 uppercase">Incident Details:</span>
+                                <span class="text-slate-700">{{ $intake->when_happened?->format('M d, Y g:i A') ?? 'Not specified' }} &bull; {{ $intake->where_happened ?? 'Calarian' }}</span>
+                            </div>
+                            <div>
+                                <span class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Narrative:</span>
+                                <p class="p-2.5 bg-white rounded-lg border border-blue-100 text-slate-800 text-[11px] leading-relaxed max-h-36 overflow-y-auto whitespace-pre-wrap">{{ $intake->what_happened ?: $intake->incident_narrative }}</p>
+                            </div>
+                            <div>
+                                <span class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Relief Requested:</span>
+                                <p class="p-2 bg-white rounded-lg border border-blue-100 text-slate-800 text-[11px] leading-relaxed">{{ $intake->relief_requested ?: $intake->rights_and_relief ?: 'None specified' }}</p>
+                            </div>
+                        </div>
+
+                        <!-- Target Candidate -->
+                        <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                            <div class="flex items-center justify-between border-b border-slate-200 pb-1.5">
+                                <span class="font-bold text-slate-900 text-sm">{{ $targetCode }} (Candidate)</span>
+                                <span class="px-2 py-0.5 rounded bg-slate-200 text-slate-800 text-[10px] font-bold uppercase">{{ $target->status }}</span>
+                            </div>
+                            <div>
+                                <span class="block text-[10px] font-bold text-slate-500 uppercase">Complainant:</span>
+                                <span class="font-bold text-slate-900">{{ $target->complainant_name }}</span>
+                                <span class="block text-[11px] text-slate-500">{{ $target->complainant_address }}</span>
+                            </div>
+                            <div>
+                                <span class="block text-[10px] font-bold text-slate-500 uppercase">Respondent:</span>
+                                <span class="font-bold text-slate-900">{{ $target->respondent_name }}</span>
+                                <span class="block text-[11px] text-slate-500">{{ $target->respondent_address }}</span>
+                            </div>
+                            <div>
+                                <span class="block text-[10px] font-bold text-slate-500 uppercase">Incident Details:</span>
+                                <span class="text-slate-700">{{ $target->when_happened?->format('M d, Y g:i A') ?? 'Not specified' }} &bull; {{ $target->where_happened ?? 'Calarian' }}</span>
+                            </div>
+                            <div>
+                                <span class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Narrative:</span>
+                                <p class="p-2.5 bg-white rounded-lg border border-slate-200 text-slate-800 text-[11px] leading-relaxed max-h-36 overflow-y-auto whitespace-pre-wrap">{{ $target->what_happened ?: $target->incident_narrative }}</p>
+                            </div>
+                            <div>
+                                <span class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Relief Requested:</span>
+                                <p class="p-2 bg-white rounded-lg border border-slate-200 text-slate-800 text-[11px] leading-relaxed">{{ $target->relief_requested ?: $target->rights_and_relief ?: 'None specified' }}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                        <button type="button" onclick="closeCompareModal({{ $target->id }})" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 cursor-pointer">
+                            Close Comparison
+                        </button>
+                    </div>
+                </div>
+            </div>
+        @endforeach
+    @endif
 
     <!-- Reject Intake Modal -->
     <div id="rejectModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
@@ -1000,10 +1402,32 @@
     }
 
     function openReferModal() {
-        document.getElementById('referModal')?.classList.remove('hidden');
+        document.getElementById('sharedReferralModal')?.classList.remove('hidden');
     }
     function closeReferModal() {
-        document.getElementById('referModal')?.classList.add('hidden');
+        document.getElementById('sharedReferralModal')?.classList.add('hidden');
+    }
+
+    function openCompareModal(id) {
+        document.getElementById('compareModal_' + id)?.classList.remove('hidden');
+    }
+    function closeCompareModal(id) {
+        document.getElementById('compareModal_' + id)?.classList.add('hidden');
+    }
+
+    function openCounterclaimModal() {
+        document.getElementById('counterclaimModal')?.classList.remove('hidden');
+    }
+    function closeCounterclaimModal() {
+        document.getElementById('counterclaimModal')?.classList.add('hidden');
+    }
+    function toggleKpEligibility(checkbox) {
+        const wrap = document.getElementById('kp_ineligible_wrap');
+        if (!checkbox.checked) {
+            wrap?.classList.remove('hidden');
+        } else {
+            wrap?.classList.add('hidden');
+        }
     }
 
     function openRejectIntakeModal() {

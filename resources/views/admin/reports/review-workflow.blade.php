@@ -155,6 +155,43 @@
   @include('admin.reports.partials.review.review-header')
   @include('admin.reports.partials.review.review-referral-banner')
 
+  {{-- Linked Concern Alert Banner --}}
+  @if($isLinked && $primaryConcern)
+    <div class="rounded-2xl border-2 border-indigo-200 bg-indigo-50/90 p-4 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-lg shadow-sm shrink-0">
+          <i class="fa-solid fa-link" aria-hidden="true"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded-full">Linked Child Concern</span>
+            <span class="text-xs text-slate-600">This report is linked to primary concern</span>
+            <a href="{{ route('admin.reports.show', $primaryConcern) }}" class="font-mono text-sm font-black text-indigo-800 hover:text-indigo-950 underline decoration-2">
+              {{ $primaryConcern->tracking_code }}
+            </a>
+            <x-status-badge :status="$primaryConcern->status" class="text-[10px]" />
+          </div>
+          <p class="text-xs text-indigo-900/80 mt-0.5 m-0">
+            Routing, committee assignment, and resolution take place on the primary concern. Resident tracking mirrors the primary status automatically.
+          </p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 self-end sm:self-center shrink-0">
+        @if(auth()->user()?->isStaff())
+          <button type="button" class="rounded-lg border border-indigo-300 bg-white hover:bg-indigo-50 text-indigo-700 text-xs font-bold px-3 py-1.5 transition shadow-sm" data-open-dialog="promote-primary-modal">
+            <i class="fa-solid fa-arrow-up-right-from-square mr-1" aria-hidden="true"></i> Promote to Primary
+          </button>
+          <button type="button" class="rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold px-3 py-1.5 transition shadow-sm" data-open-dialog="unmerge-modal">
+            <i class="fa-solid fa-link-slash mr-1 text-slate-500" aria-hidden="true"></i> Unlink
+          </button>
+        @endif
+        <a href="{{ route('admin.reports.show', $primaryConcern) }}" class="rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 transition shadow-sm">
+          Open Primary <i class="fa-solid fa-arrow-right ml-1" aria-hidden="true"></i>
+        </a>
+      </div>
+    </div>
+  @endif
+
   {{-- 2. Main 2-Column Split Workspace --}}
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
     {{-- =============================================================== --}}
@@ -188,7 +225,9 @@
                 data-dossier-tab="duplicates" role="tab" aria-selected="false" title="Duplicates">
           <i class="fa-solid fa-copy" aria-hidden="true"></i>
           <span class="truncate">Duplicates</span>
-          @if($actionableDuplicates->isNotEmpty() && $report->status !== 'merged')
+          @if($linkedReports->isNotEmpty())
+            <span class="rounded-full px-1.5 py-0.2 text-[10px] font-bold bg-indigo-100 text-indigo-800">+{{ $linkedReports->count() }}</span>
+          @elseif($actionableDuplicates->isNotEmpty() && $report->status !== 'merged')
             <span class="rounded-full px-1.5 py-0.2 text-[10px] font-bold bg-amber-100 text-amber-800">{{ $actionableDuplicates->count() }}</span>
           @endif
         </button>
@@ -266,7 +305,42 @@
       @if($errors->reviewInfo->any())
         <p class="px-5 pt-3 text-sm text-red-700" role="alert">Review info was not saved. Open Review &amp; Triage to correct the fields.</p>
       @endif
-      @if($defaultWorkspaceStep === 1)
+
+      @if($isLinked && $primaryConcern)
+        <div class="p-8 text-center space-y-4">
+          <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-700 text-2xl font-bold shadow-sm">
+            <i class="fa-solid fa-lock" aria-hidden="true"></i>
+          </div>
+          <div class="max-w-md mx-auto space-y-2">
+            <h3 class="text-base font-bold text-slate-900">Workflow Managed on Primary Concern</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              This report is linked to primary concern <strong class="font-mono text-indigo-700">{{ $primaryConcern->tracking_code }}</strong>. Review triage, committee assignment, and resolution take place on the primary concern.
+            </p>
+            <div class="inline-flex items-center gap-2 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs">
+              <span class="text-slate-500 font-medium">Primary Status:</span>
+              <x-status-badge :status="$primaryConcern->status" class="text-xs" />
+              @if($primaryConcern->assignedTo)
+                <span class="text-slate-400">·</span>
+                <span class="text-slate-700 font-semibold">Assigned: {{ $primaryConcern->assignee?->name ?? 'Committee' }}</span>
+              @endif
+            </div>
+          </div>
+          <div class="pt-2 flex flex-wrap items-center justify-center gap-3">
+            <a href="{{ route('admin.reports.show', $primaryConcern) }}" class="rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2.5 transition shadow-sm inline-flex items-center gap-2">
+              <span>Open Primary Concern ({{ $primaryConcern->tracking_code }})</span>
+              <i class="fa-solid fa-arrow-right text-[11px]" aria-hidden="true"></i>
+            </a>
+            @if(auth()->user()?->isStaff())
+              <button type="button" class="rounded-xl border border-indigo-300 bg-white hover:bg-indigo-50 text-indigo-700 text-xs font-bold px-4 py-2.5 transition shadow-sm" data-open-dialog="promote-primary-modal">
+                <i class="fa-solid fa-arrow-up-right-from-square mr-1" aria-hidden="true"></i> Promote to Primary
+              </button>
+              <button type="button" class="rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold px-4 py-2.5 transition shadow-sm" data-open-dialog="unmerge-modal">
+                <i class="fa-solid fa-link-slash mr-1 text-slate-500" aria-hidden="true"></i> Unlink
+              </button>
+            @endif
+          </div>
+        </div>
+      @elseif($defaultWorkspaceStep === 1)
         <form id="review-form" method="POST" action="{{ route('admin.reports.review', $report) }}">
           @csrf
           @method('PATCH')
@@ -290,8 +364,10 @@
         @endif
       @endif
 
-      {{-- STEP 3 PANEL: WORK & RESOLVE --}}
-      @include('admin.reports.partials.review.review-resolution')
+      {{-- STEP 3 PANEL: WORK & RESOLVE (only for standalone / primary concerns) --}}
+      @if(!$isLinked)
+        @include('admin.reports.partials.review.review-resolution')
+      @endif
     </section>
   </div>
 

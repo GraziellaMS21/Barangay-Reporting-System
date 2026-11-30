@@ -2519,6 +2519,7 @@ Keep this table current. Add an item whenever the code, source PDF, approved dec
 - [ ] Notification event/recipient/content matrix.
 - [ ] Resolution and closure policy.
 - [x] Blotter/complaint/case data model, module separation (TR5.1), and workflow (Blotter, Complaints, and Barangay Cases fully separated into 3 modules with dedicated tables, controllers, walk-in creation buttons, and tests passing 2026-11-29).
+- [x] Formal Complaint Relationships, Counterclaims & Shared Referrals (Polymorphic `record_links`, `case_claims` consolidation, and polymorphic `referrals` across Complaints, Blotter, and Cases implemented and tested 2026-12-01).
 - [x] Admin navigation labels (Concern Intake, Blotter, Complaints, Barangay Cases fully active).
 - [ ] Role/permission matrix.
 - [ ] Agency referral lifecycle and parent synchronization.

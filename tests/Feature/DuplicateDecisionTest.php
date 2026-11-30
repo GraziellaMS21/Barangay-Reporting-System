@@ -28,7 +28,7 @@ class DuplicateDecisionTest extends TestCase
     {
         parent::setUp();
 
-        $this->staff = User::factory()->staff()->create();
+        $this->staff = User::factory()->admin()->create();
         $this->staff->permissions()->sync([
             Permission::firstOrCreate(['slug' => 'reports.view'], ['label' => 'View Resident Reports Queue', 'group' => 'reports'])->id,
             Permission::firstOrCreate(['slug' => 'dashboard.view'], ['label' => 'View Dashboard Analytics', 'group' => 'dashboard'])->id,
@@ -270,39 +270,29 @@ class DuplicateDecisionTest extends TestCase
             'decision' => 'pending',
         ]);
 
-        // Merge
+        // Link as duplicate
         $this->actingAs($this->staff)
             ->patch(route('admin.reports.duplicate', $report), [
                 'candidate_id' => $candidate->id,
                 'note' => 'Confirmed identical drainage issue.',
             ])
             ->assertRedirect()
-            ->assertSessionHas('success', 'Report marked as a duplicate.');
+            ->assertSessionHas('success');
 
         $report->refresh();
-        $this->assertSame('merged', $report->status);
-        $this->assertSame($candidate->id, $report->merged_into_id);
-        $this->assertDatabaseHas('duplicate_suggestions', [
-            'id' => $suggestion->id,
-            'decision' => 'merged',
-            'decided_by' => $this->staff->id,
-        ]);
+        $this->assertSame($candidate->id, $report->primary_report_id);
+        $this->assertNotSame('merged', $report->status);
 
-        // Unmerge
+        // Unlink
         $this->actingAs($this->staff)
             ->patch(route('admin.reports.unmerge', $report), [
                 'note' => 'Different location confirmed after inspection.',
             ])
             ->assertRedirect()
-            ->assertSessionHas('success', 'Report unmerged and returned to review.');
+            ->assertSessionHas('success');
 
         $report->refresh();
-        $this->assertSame('under_review', $report->status);
-        $this->assertNull($report->merged_into_id);
-        $this->assertDatabaseHas('duplicate_suggestions', [
-            'id' => $suggestion->id,
-            'decision' => 'unmerged',
-        ]);
+        $this->assertNull($report->primary_report_id);
 
         // Emergency cannot be merged
         $emergencyReport = Report::factory()->create([

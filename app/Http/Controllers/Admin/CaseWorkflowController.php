@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\BarangayCase;
+use App\Models\CaseClaim;
 use App\Models\CaseNote;
 use App\Models\CaseParty;
 use App\Models\CaseStatusLog;
@@ -733,5 +734,41 @@ class CaseWorkflowController extends Controller
 
         return redirect()->route('admin.cases.show', $case)
             ->with('success', 'Certificate to File Action (KP Form 20) issued and logged.');
+    }
+
+    /**
+     * Issue Certificate to Bar Counterclaim for a KP-ineligible counterclaim.
+     */
+    public function barCounterclaim(Request $request, BarangayCase $case, CaseClaim $claim): RedirectResponse
+    {
+        abort_unless($claim->case_id === $case->id && $claim->claim_type === 'counterclaim', 404);
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:1000'],
+        ]);
+
+        $oldStatus = $claim->status;
+        $claim->update([
+            'status' => 'barred',
+            'kp_eligible' => false,
+            'kp_ineligibility_reason' => $validated['reason'],
+            'certificate_to_bar_counterclaim_issued_at' => now(),
+            'certificate_to_bar_counterclaim_issued_by' => $request->user()->id,
+        ]);
+
+        CaseNote::create([
+            'case_id' => $case->id,
+            'user_id' => $request->user()->id,
+            'body' => "[Certificate to Bar Counterclaim Issued] Counterclaim by {$claim->complainant_name} barred. Reason: {$validated['reason']}",
+        ]);
+
+        $this->audit->log($request->user(), 'case.counterclaim_barred', $case, ['status' => $oldStatus], [
+            'claim_id' => $claim->id,
+            'status' => 'barred',
+            'reason' => $validated['reason'],
+        ]);
+
+        return redirect()->route('admin.cases.show', $case)
+            ->with('success', 'Certificate to Bar Counterclaim issued. Primary claim continues.');
     }
 }

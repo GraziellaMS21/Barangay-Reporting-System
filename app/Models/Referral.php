@@ -6,6 +6,7 @@ use App\Models\Concerns\BelongsToFiscalYear;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class Referral extends Model
 {
@@ -46,14 +47,22 @@ class Referral extends Model
         'fiscal_year_id',
         'report_id',
         'case_id',
+        'referralable_type',
+        'referralable_id',
         'office_id',
         'agency_id',
         'agency_name',
+        'contact_person',
         'reference_no',
         'referral_text',
+        'reason_category',
+        'information_shared',
+        'resident_informed',
+        'resident_informed_how',
         'letter_versions',
         'mode',
         'status',
+        'method',
         'sent_at',
         'sent_via',
         'agency_reference_no',
@@ -63,6 +72,7 @@ class Referral extends Model
         'closed_at',
         'outcome',
         'prepared_by',
+        'created_by',
         'follow_up_owner_id',
         'handler_user_id',
         'returned_reason',
@@ -96,7 +106,14 @@ class Referral extends Model
             'expected_completion_date' => 'date',
             'closed_at' => 'datetime',
             'letter_versions' => 'array',
+            'information_shared' => 'array',
+            'resident_informed' => 'boolean',
         ];
+    }
+
+    public function referralable(): MorphTo
+    {
+        return $this->morphTo();
     }
 
     public function report(): BelongsTo
@@ -153,6 +170,11 @@ class Referral extends Model
     public function preparedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'prepared_by');
+    }
+
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 
     public function followUpOwner(): BelongsTo

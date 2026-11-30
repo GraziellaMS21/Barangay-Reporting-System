@@ -58,6 +58,22 @@ class SendResolutionProposed implements ShouldHandleEventsAfterCommit, ShouldQue
         try {
             Mail::to($recipient)->send(new ResolutionProposedMail($report, $proof));
             $this->notificationService->log($report, 'resolution_proposed', $recipient);
+
+            // Also notify any linked child report reporters using their own tracking credentials
+            foreach ($report->linkedReports()->whereNotNull('reporter_email')->get() as $linkedChild) {
+                if ($linkedChild->is_anonymous) {
+                    continue;
+                }
+                $childEmail = trim((string) $linkedChild->reporter_email);
+                if ($childEmail !== '' && filter_var($childEmail, FILTER_VALIDATE_EMAIL)) {
+                    try {
+                        Mail::to($childEmail)->send(new ResolutionProposedMail($linkedChild, $proof));
+                        $this->notificationService->log($linkedChild, 'resolution_proposed', $childEmail);
+                    } catch (Throwable $childEx) {
+                        Log::warning('Linked child resolution proposed notification failed: '.$childEx->getMessage());
+                    }
+                }
+            }
         } catch (Throwable $exception) {
             Log::warning('Resolution proposed notification failed.', [
                 'report_id' => $report->id,

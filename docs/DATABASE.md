@@ -74,6 +74,7 @@ erDiagram
 - `default_office_id` (foreignId `offices`, nullable)
 - `sla_hours` (unsigned integer, nullable)
 - `question_schema` (json, nullable) — Dynamic questions schema
+- `is_sensitive` (boolean, default: false) — Confidential/sensitive desk flag (VAWC, child protection); skips automated duplicate suggestion generation
 - `is_active` (boolean, default: true)
 - `timestamps`
 
@@ -146,7 +147,8 @@ erDiagram
 - `resolved_at` (timestamp, nullable)
 - `resolution_confirmed_at` (timestamp, nullable)
 - `reopened_count` (unsigned integer, default: 0)
-- `merged_into_id` (foreignId `reports`, nullable)
+- `primary_report_id` (foreignId `reports`, nullable, index) — Canonical primary concern pointer for queue filtering and single-primary hierarchy
+- `merged_into_id` (foreignId `reports`, nullable) — Legacy pointer (retained for backward compatibility; canonical source is `report_links` / `primary_report_id`)
 - `ai_status` (string: `pending`, `processing`, `done`, `failed`, default: `pending`)
 - `timestamps`
 
@@ -224,7 +226,22 @@ erDiagram
 - `comment` (text, nullable)
 - `timestamps`
 
-### `duplicate_suggestions`
+### `report_links`
+- `id` (bigint unsigned, PK)
+- `concern_id` (foreignId `reports`, cascade) — Child/originating concern
+- `primary_concern_id` (foreignId `reports`, cascade) — Target/primary concern
+- `relationship_type` (string: `duplicate`, `related`, `supplemental`, `recurring`)
+- `status` (string: `suggested`, `confirmed`, `dismissed`)
+- `source` (string: `rules`, `ai`, `staff`)
+- `score` (decimal 4,3, nullable) — Combined similarity score
+- `matched_signals` (json, nullable) — Signals payload (e.g. category_match, distance_meters, landmark_match, ai_reason)
+- `decided_by` (foreignId `users`, nullable)
+- `decided_at` (timestamp, nullable)
+- `reason` (text, nullable)
+- `timestamps`
+- Unique composite index: `[`concern_id`, `primary_concern_id`, `relationship_type`]`
+
+### `duplicate_suggestions` (Legacy table, backfilled to `report_links`)
 - `id` (bigint unsigned, PK)
 - `report_id` (foreignId `reports`, cascade)
 - `candidate_id` (foreignId `reports`, cascade)
@@ -764,3 +781,78 @@ Stores citizen-initiated dispute complaint requests prior to staff review and of
 `report_assignment_history` stores one row per tracked assignment. A unique nullable `active_report_id` identifies the current row. The row stores the assignee, known dispatch and acknowledgement actors and times, first progress and resolution proposal times, and the end time and reason. Backfill reads existing report and timeline evidence and leaves unknown dates unset.
 
 `resolution_proofs.no_photo_reason` records the assignee’s explanation when a proposal has no proof photos. Existing proposals retain a null value.
+
+---
+
+## 3. Relationships, Duplicate Linking, Claims & Shared Referrals
+
+### `report_links` (Community Concerns Duplicate & Related Links)
+Added by `2026_12_11_000001_create_report_links_and_category_sensitivity.php`.
+- `id` (bigint unsigned, PK)
+- `report_id` (foreignId `reports`, cascade delete) — child / linked concern
+- `primary_report_id` (foreignId `reports`, cascade delete) — primary concern
+- `relationship_type` (string(32): `duplicate`, `related`, `supplemental`, `recurring`)
+- `status` (string(32): `suggested`, `confirmed`, `dismissed`)
+- `source` (string(32): `rules`, `ai`, `staff`)
+- `score` (decimal(5,3), nullable) — composite similarity score
+- `matched_signals` (json, nullable) — explanations (category, distance, semantic similarity)
+- `decided_by` (foreignId `users`, nullable, nullOnDelete)
+- `decided_at` (timestamp, nullable)
+- `reason` (text, nullable) — staff justification
+- `unique(['report_id', 'relationship_type'])` where type is duplicate; unique composite `['report_id', 'primary_report_id', 'relationship_type']`.
+
+### `categories.is_sensitive`
+Boolean flag indicating VAWC, child protection, or confidential incidents. Detection skips duplicate suggestions for sensitive categories and emergency reports.
+
+### `record_links` (Formal Complaints, Blotter & Case Relationships)
+Added by `2026_12_11_000002_create_record_links_claims_and_shared_referrals.php`.
+Polymorphic links across formal records (`ComplaintIntake`, `Blotter`, `BarangayCase`).
+- `id` (bigint unsigned, PK)
+- `source_type` (string) — Eloquent class (e.g. `App\Models\ComplaintIntake`)
+- `source_id` (unsignedBigInteger)
+- `target_type` (string)
+- `target_id` (unsignedBigInteger)
+- `primary_id` (unsignedBigInteger, nullable) — canonical primary record ID
+- `relationship_type` (string(32): `duplicate`, `cross_complaint`, `related`, `supplemental`, `recurring`)
+- `status` (string(32): `suggested`, `confirmed`, `dismissed`)
+- `source` (string(32): `rules`, `ai`, `staff`)
+- `score` (decimal(5,3), nullable)
+- `matched_signals` (json, nullable)
+- `decided_by` (foreignId `users`, nullable, nullOnDelete)
+- `decided_at` (timestamp, nullable)
+- `reason` (text, nullable)
+- Unique composite: `['source_type', 'source_id', 'target_type', 'target_id', 'relationship_type']`.
+
+### `case_claims` (Consolidated Claims & Counterclaims under Cases)
+Added by `2026_12_11_000002_create_record_links_claims_and_shared_referrals.php`.
+Allows a Barangay Case (`BC-…`) to consolidate multiple claims (primary claim and counterclaims) without altering legacy party structures.
+- `id` (bigint unsigned, PK)
+- `case_id` (foreignId `cases`, cascade delete)
+- `source_complaint_id` (foreignId `complaint_intakes`, nullable, nullOnDelete)
+- `claim_type` (string(32): `primary`, `counterclaim`)
+- `complainant_name`, `complainant_contact`, `complainant_address` (strings)
+- `respondent_name`, `respondent_contact`, `respondent_address` (strings)
+- `allegations` (text)
+- `relief_requested` (text, nullable)
+- `evidence` (json, nullable)
+- `kp_eligible` (boolean, default true)
+- `kp_ineligibility_reason` (text, nullable)
+- `status` (string(32): `admitted`, `barred`, `withdrawn`, `settled`)
+- `certificate_to_bar_counterclaim_issued_at` (timestamp, nullable)
+- `certificate_to_bar_counterclaim_issued_by` (foreignId `users`, nullable, nullOnDelete)
+
+### `referrals` (Polymorphic Shared Referrals Extension)
+Updated by `2026_12_11_000002_create_record_links_claims_and_shared_referrals.php`.
+Enables external agency referrals across Reports, Complaints, Blotter entries, and Cases.
+- Added polymorphic columns: `referralable_type` (string, nullable), `referralable_id` (unsignedBigInteger, nullable)
+- Added structured tracking columns:
+  - `reason_category` (string(64), nullable)
+  - `method` (string(32), nullable: `system`, `letter`, `phone`, `email`, `in_person`)
+  - `contact_person` (string, nullable)
+  - `information_shared` (json, nullable)
+  - `resident_informed` (boolean, default false)
+  - `resident_informed_how` (string, nullable)
+  - `created_by` (foreignId `users`, nullable, nullOnDelete)
+
+### `complaint_intakes.supplements`
+JSON column added to `complaint_intakes` to store append-only supplemental information entries (text notes and attached files with timestamps and authoring staff metadata) without modifying the original sworn incident narrative.

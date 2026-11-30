@@ -210,6 +210,7 @@ class Report extends Model
         'is_emergency',
         'priority_score',
         'merged_into_id',
+        'primary_report_id',
         'resolved_at',
         'report_type',
         'answers',
@@ -301,6 +302,67 @@ class Report extends Model
         return $this->belongsTo(self::class, 'merged_into_id');
     }
 
+    public function primaryReport(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'primary_report_id');
+    }
+
+    public function linkedReports(): HasMany
+    {
+        return $this->hasMany(self::class, 'primary_report_id');
+    }
+
+    public function reportLinksAsChild(): HasMany
+    {
+        return $this->hasMany(ReportLink::class, 'concern_id');
+    }
+
+    public function reportLinksAsPrimary(): HasMany
+    {
+        return $this->hasMany(ReportLink::class, 'primary_concern_id');
+    }
+
+    public function confirmedDuplicateLink(): HasOne
+    {
+        return $this->hasOne(ReportLink::class, 'concern_id')
+            ->where('relationship_type', ReportLink::TYPE_DUPLICATE)
+            ->where('status', ReportLink::STATUS_CONFIRMED);
+    }
+
+    public function isLinkedDuplicate(): bool
+    {
+        return $this->primary_report_id !== null;
+    }
+
+    public function isPrimary(): bool
+    {
+        return $this->primary_report_id === null && $this->linkedReports()->exists();
+    }
+
+    public function rootPrimary(): self
+    {
+        $visited = [$this->id];
+        $current = $this;
+        while ($current->primary_report_id !== null && $current->primaryReport) {
+            if (in_array($current->primary_report_id, $visited, true)) {
+                break;
+            }
+            $visited[] = $current->primary_report_id;
+            $current = $current->primaryReport;
+        }
+
+        return $current;
+    }
+
+    public function getEffectiveStatusAttribute(): string
+    {
+        if ($this->isLinkedDuplicate() && $this->primaryReport) {
+            return $this->primaryReport->status;
+        }
+
+        return $this->status;
+    }
+
     public function aiResult(): HasOne
     {
         return $this->hasOne(ReportAiResult::class);
@@ -345,7 +407,8 @@ class Report extends Model
 
     public function duplicateSuggestions(): HasMany
     {
-        return $this->hasMany(DuplicateSuggestion::class, 'report_id');
+        return $this->hasMany(ReportLink::class, 'concern_id')
+            ->where('relationship_type', ReportLink::TYPE_DUPLICATE);
     }
 
     public function notificationLogs(): HasMany

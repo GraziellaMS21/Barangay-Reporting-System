@@ -272,6 +272,16 @@
                  class="cell-report-code font-mono text-xs font-bold text-blue-700 hover:text-blue-900 hover:underline shrink-0 after:absolute after:inset-0 after:z-10 focus:outline-none focus:ring-2 focus:ring-blue-600 rounded">
                 {{ $report->tracking_code }}
               </a>
+              @if(isset($report->linked_reports_count) && $report->linked_reports_count > 0)
+                <span class="inline-flex items-center rounded-full bg-indigo-50 border border-indigo-200 px-1.5 py-0.2 text-[10px] font-bold text-indigo-700 shrink-0" title="{{ $report->linked_reports_count }} linked child concern(s)">
+                  +{{ $report->linked_reports_count }} linked
+                </span>
+              @endif
+              @if($report->primary_report_id)
+                <span class="inline-flex items-center rounded-full bg-slate-100 border border-slate-300 px-1.5 py-0.2 text-[10px] font-bold text-slate-600 shrink-0" title="Linked child concern">
+                  Linked
+                </span>
+              @endif
               @if($report->source === 'voice')
                 <span title="Voice report" class="inline-flex items-center text-indigo-600 text-[11px] shrink-0" aria-label="Voice report">
                   <i class="fa-solid fa-microphone"></i>

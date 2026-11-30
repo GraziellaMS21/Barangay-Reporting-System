@@ -52,6 +52,13 @@
                 @endcan
             @endif
 
+            @can('cases.edit')
+                <button type="button" onclick="openSharedReferralModal()" class="px-3.5 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors shadow-xs inline-flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-share text-blue-600"></i>
+                    <span>Refer Blotter</span>
+                </button>
+            @endcan
+
             <button type="button" onclick="window.print()" class="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition-colors shadow-xs inline-flex items-center gap-1.5">
                 <i class="fa-solid fa-print"></i>
                 <span>Print Record</span>
@@ -375,9 +382,44 @@
                 @endif
             </x-ui.card>
 
+            <!-- External Referrals Panel -->
+            @if(!empty($referrals) && $referrals->isNotEmpty())
+                <x-ui.card class="p-5 bg-white border border-slate-200 space-y-3 text-xs">
+                    <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-2 flex items-center gap-2">
+                        <i class="fa-solid fa-share text-blue-600"></i>
+                        <span>External Referrals ({{ $referrals->count() }})</span>
+                    </h3>
+                    <div class="space-y-2">
+                        @foreach($referrals as $ref)
+                            <div class="p-2.5 bg-blue-50/70 border border-blue-200 rounded-lg space-y-1">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-blue-900">{{ $ref->agencyDisplayName() }}</span>
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-blue-100 text-blue-800">{{ $ref->status }}</span>
+                                </div>
+                                <div class="text-[11px] text-slate-600">
+                                    <span>Ref: {{ $ref->reference_no }}</span> &bull;
+                                    <span>{{ $ref->sent_at?->format('M d, Y') ?? $ref->created_at->format('M d, Y') }}</span>
+                                </div>
+                                @if($ref->referral_text)
+                                    <p class="text-[11px] text-slate-700 italic pt-0.5">{{ Str::limit($ref->referral_text, 120) }}</p>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                </x-ui.card>
+            @endif
+
         </div>
 
     </div>
+
+    <!-- Shared Referral Modal -->
+    <x-shared-referral-modal
+        :record="$blotter"
+        :action-url="route('admin.blotter.refer', $blotter)"
+        :agency-options="$agencyOptions ?? []"
+        modal-id="sharedReferralModal"
+    />
 
     <!-- Convert to Complaint Modal -->
     @if(!$blotter->complaint)

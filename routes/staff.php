@@ -43,6 +43,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin,staff'])
         Route::patch('/reports/{report}/duplicate', [AdminReportController::class, 'markDuplicate'])->name('reports.duplicate');
         Route::patch('/reports/{report}/duplicate-suggestions/{suggestion}/dismiss', [AdminReportController::class, 'dismissDuplicate'])->name('reports.duplicate.dismiss');
         Route::patch('/reports/{report}/unmerge', [AdminReportController::class, 'unmerge'])->name('reports.unmerge');
+        Route::patch('/reports/{report}/promote-primary', [AdminReportController::class, 'promotePrimary'])->name('reports.promote-primary');
+        Route::patch('/reports/{report}/mark-reference', [AdminReportController::class, 'markReference'])->name('reports.mark-reference');
+        Route::patch('/reports/{report}/reopen-and-link', [AdminReportController::class, 'reopenAndLink'])->name('reports.reopen-and-link');
         Route::patch('/reports/{report}/accept-review', [AdminReportController::class, 'acceptReview'])->name('reports.accept-review');
         Route::patch('/reports/{report}/route', [AdminReportController::class, 'routeReport'])->name('reports.route');
         Route::patch('/reports/{report}/accept-and-route', [AdminReportController::class, 'acceptAndRoute'])->name('reports.accept-and-route');
@@ -80,5 +83,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin,staff'])
         Route::post('/referrals/{referral}/mark-sent', [ReferralController::class, 'markSent'])->name('referrals.mark-sent');
         Route::post('/referrals/{referral}/updates', [ReferralController::class, 'storeUpdate'])->name('referrals.updates.store');
         Route::post('/referrals/{referral}/close', [ReferralController::class, 'close'])->name('referrals.close');
+        Route::patch('/referrals/{referral}/status', [ReferralController::class, 'updateStatus'])->name('referrals.update-status');
+        Route::post('/referrals/{referral}/status', [ReferralController::class, 'updateStatus'])->name('referrals.update-status.post');
     });
 });

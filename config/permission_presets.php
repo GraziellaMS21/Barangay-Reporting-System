@@ -91,7 +91,7 @@ return [
             ],
         ],
         'vaw_focal' => [
-            'label' => 'VAW Focal Person',
+            'label' => 'VAW Focal Person / Desk Officer',
             'description' => 'Dedicated access to dispute cases including confidential domestic violence cases, community reports, and reporting analytics.',
             'permissions' => [
                 'cases.view',

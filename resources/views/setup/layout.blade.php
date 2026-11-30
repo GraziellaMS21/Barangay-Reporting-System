@@ -7,40 +7,43 @@
     <title>@yield('title', 'System Setup') | Barangay Calarian</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col justify-between antialiased">
+<x-hall-background class="public-site-background antialiased">
     <!-- Header -->
-    <header class="py-6 px-4 sm:px-6 bg-white border-b border-slate-200 shadow-sm">
-        <div class="max-w-3xl mx-auto flex items-center justify-between">
+    <header class="py-5 px-4 sm:px-6 bg-white/95 backdrop-blur-md border-b border-white/20 shadow-sm sticky top-0 z-20">
+        <div class="max-w-4xl mx-auto flex items-center justify-between">
             <div class="flex items-center gap-3">
                 <x-brand-seal />
                 <div>
-                    <h1 class="text-lg font-bold text-slate-900 tracking-tight">Barangay Calarian</h1>
-                    <p class="text-xs text-slate-500 font-medium">System Onboarding & Configuration</p>
+                    <h1 class="text-lg font-bold text-slate-900 tracking-tight leading-tight">Barangay Calarian</h1>
+                    <p class="text-xs text-slate-500 font-medium">System Onboarding & Initial Configuration</p>
                 </div>
             </div>
-            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                Setup Wizard
-            </span>
+            <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 shadow-sm">
+                    <i class="fa-solid fa-wand-magic-sparkles text-[10px]"></i>
+                    Setup Wizard
+                </span>
+            </div>
         </div>
     </header>
 
     <!-- Main Content -->
-    <main class="flex-1 py-8 px-4 sm:px-6">
-        <div class="max-w-3xl mx-auto">
+    <main class="flex-1 py-10 px-4 sm:px-6 page-wrap">
+        <div class="max-w-4xl mx-auto">
             @if(session('success'))
-                <div class="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-2">
-                    <i class="fa-solid fa-circle-check text-emerald-600"></i>
-                    <span>{{ session('success') }}</span>
+                <div class="mb-6 p-4 rounded-xl bg-emerald-500/15 backdrop-blur-sm border border-emerald-400/40 text-emerald-100 text-sm flex items-center gap-3 shadow-lg">
+                    <i class="fa-solid fa-circle-check text-emerald-300 text-base"></i>
+                    <span class="font-medium text-white">{{ session('success') }}</span>
                 </div>
             @endif
 
             @if($errors->any())
-                <div class="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm">
-                    <div class="flex items-center gap-2 font-semibold mb-1">
-                        <i class="fa-solid fa-triangle-exclamation text-rose-600"></i>
+                <div class="mb-6 p-4 rounded-xl bg-rose-500/15 backdrop-blur-sm border border-rose-400/40 text-rose-100 text-sm shadow-lg">
+                    <div class="flex items-center gap-2 font-semibold mb-1 text-white">
+                        <i class="fa-solid fa-triangle-exclamation text-rose-300"></i>
                         <span>Please correct the errors below:</span>
                     </div>
-                    <ul class="list-disc list-inside space-y-0.5 text-xs text-rose-700">
+                    <ul class="list-disc list-inside space-y-0.5 text-xs text-rose-200">
                         @foreach($errors->all() as $error)
                             <li>{{ $error }}</li>
                         @endforeach
@@ -48,10 +51,14 @@
                 </div>
             @endif
 
-            <x-ui.stepper :steps="$steps ?? []" :current="$currentStep ?? 1" />
+            <!-- Stepper Container Card -->
+            <div class="bg-white/95 backdrop-blur-md rounded-2xl shadow-lg border border-white/20 p-4 sm:p-6 mb-6">
+                <x-ui.stepper :steps="$steps ?? []" :current="$currentStep ?? 1" />
+            </div>
 
-            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                <div class="p-6 sm:p-8">
+            <!-- Wizard Card Container -->
+            <div class="bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden">
+                <div class="p-6 sm:p-10">
                     @yield('step-content')
                 </div>
             </div>
@@ -59,8 +66,8 @@
     </main>
 
     <!-- Footer -->
-    <footer class="py-4 text-center text-xs text-slate-400 border-t border-slate-200 bg-white">
+    <footer class="py-5 text-center text-xs text-slate-300 border-t border-white/10 bg-slate-900/60 backdrop-blur-md">
         Barangay Calarian Executive Management & Reporting Platform &copy; {{ date('Y') }}
     </footer>
-</body>
+</x-hall-background>
 </html>

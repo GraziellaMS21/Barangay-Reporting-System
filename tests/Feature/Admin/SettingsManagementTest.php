@@ -53,6 +53,7 @@ class SettingsManagementTest extends TestCase
             'referral_format' => 'REF-{YEAR}-{SEQ:5}',
             'case_format' => '{MM}-{SEQ:4}-{YEAR}',
             'blotter_format' => 'BLOT-{YEAR}-{SEQ:3}',
+            'complaint_format' => 'CMP-{YEAR}-{SEQ:4}',
             'summons_format' => 'SUM-{YEAR}-{SEQ:4}',
         ]);
 
@@ -67,6 +68,7 @@ class SettingsManagementTest extends TestCase
             'referral_format' => 'REF-{YEAR}',
             'case_format' => '{MM}-{SEQ:4}-{YEAR}',
             'blotter_format' => 'BLOT-{YEAR}-{SEQ:3}',
+            'complaint_format' => 'CMP-{YEAR}-{SEQ:4}',
             'summons_format' => 'SUM-{YEAR}-{SEQ:4}',
         ]);
 

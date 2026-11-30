@@ -14,7 +14,9 @@ use App\Models\User;
 use App\Services\DashboardAnalyticsService;
 use App\Services\DashboardInsightsService;
 use App\Services\OverdueService;
+use App\Services\StaffDashboard;
 use App\Support\CaseStatus;
+use App\Support\DashboardType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,6 +32,13 @@ class DashboardController extends Controller
         DashboardAnalyticsService $dashboardAnalyticsService,
         DashboardInsightsService $dashboardInsightsService
     ): View|RedirectResponse {
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+        $type = DashboardType::resolve($user);
+        if ($type !== DashboardType::Admin) {
+            return app(StaffDashboard::class)->render($user, $type);
+        }
+
         $filterValidator = Validator::make($request->query(), [
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
@@ -76,8 +85,6 @@ class DashboardController extends Controller
         }
 
         $dashboardFilters = $filterValidator->validated();
-        $user = auth()->user();
-        abort_unless($user instanceof User, 403);
 
         $canViewReports = $user->hasPermission('reports.view');
         abort_if(isset($dashboardFilters['assigned_to']) && ! $canViewReports, 403);

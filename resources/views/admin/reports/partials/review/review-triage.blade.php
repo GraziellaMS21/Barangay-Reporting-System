@@ -5,6 +5,7 @@
         {{-- Panel Header Strip --}}
         <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
           <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-sm font-bold text-slate-900">AI analysis</h3>
             @if($aiReady)
               <span class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 text-xs font-bold" data-ai-state-badge>
                 <i class="fa-solid fa-wand-magic-sparkles text-[10px]" aria-hidden="true"></i> AI ready
@@ -40,7 +41,6 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-            <span class="review-gate-hint review-card2-gate-summary text-xs font-bold" data-gate-reason-card2 aria-live="polite"></span>
             @if(! $emergencyActionOnly)
               @if($aiPending)
                 <button type="submit" form="review-stop-ai-form" data-stop-ai
@@ -87,7 +87,7 @@
         {{-- Compact 2x2 Triage Field Grid --}}
         <div id="review-triage-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {{-- Card 1: Category --}}
-          <div class="rounded-xl border border-slate-200 p-3.5 bg-white space-y-2.5" data-review-row data-field="category"
+          <div class="min-w-0 border-t border-slate-100 pt-3 space-y-2.5" data-review-row data-field="category"
                data-resident-value="{{ $residentCategoryId ?? '' }}"
                data-resident-label="{{ $residentCategory?->name ?? '' }}"
                data-ai-value="{{ $aiCategoryId ?? '' }}"
@@ -103,9 +103,8 @@
                     {{ !empty($voiceProvenance['category']['edited']) ? 'Edited after recording' : 'From recording' }}
                   </span>
                 @endif
-                <span class="review-badge review-badge-outline-green" data-comparison-badge hidden></span>
                 <span class="review-badge {{ $categoryFinalState === 'Accepted' ? 'review-badge-green' : ($categoryFinalState === 'Edited' ? 'review-badge-amber' : ($categoryFinalState === 'AI suggested' ? 'review-badge-blue' : 'review-badge-gray')) }}"
-                      data-final-state>{{ $categoryFinalState }}</span>
+                      data-final-state hidden>{{ $categoryFinalState }}</span>
               </div>
             </div>
 
@@ -123,21 +122,17 @@
             </select>
 
             <div class="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
-              <span class="review-gate-field-hint {{ $finalCategoryId ? 'is-ready' : 'is-missing' }}" data-gate-hint="category">
-                <i class="fa-solid {{ $finalCategoryId ? 'fa-check' : 'fa-lock' }}" aria-hidden="true"></i>
-                <span>{{ $finalCategoryId ? 'Ready to route' : 'Required to route' }}</span>
               </span>
               <div class="flex items-center gap-2 text-[11px] font-bold">
-                <button type="button" class="text-blue-600 hover:underline" data-use-ai @disabled($emergencyActionOnly) @if(! $aiCategoryId || ! $aiCategoryPresent || $aiCategoryId === $residentCategoryId) hidden @endif>Use AI</button>
                 <button type="button" class="text-blue-600 hover:underline" data-use-resident @disabled($emergencyActionOnly) @if($residentCategoryId === null || $residentCategoryId === $aiCategoryId) hidden @endif>Use resident's</button>
-                <button type="button" class="text-emerald-600 hover:underline" data-accept-row @disabled($emergencyActionOnly) @if(! $aiCategoryId || ! $aiCategoryPresent) hidden @endif>Accept</button>
+                <button type="button" class="text-emerald-600 hover:underline" data-accept-row @disabled($emergencyActionOnly) @if(! $aiCategoryId || ! $aiCategoryPresent) hidden @endif>Accept AI suggestion</button>
                 <button type="button" class="text-slate-500 hover:underline" data-undo-row hidden>Undo</button>
               </div>
             </div>
           </div>
 
           {{-- Card 2: Urgency (1-Tap Pill Selector) --}}
-          <div class="rounded-xl border border-slate-200 p-3.5 bg-white space-y-2.5" data-review-row data-field="urgency"
+          <div class="min-w-0 border-t border-slate-100 pt-3 space-y-2.5" data-review-row data-field="urgency"
                data-resident-value=""
                data-resident-label=""
                data-ai-value="{{ $aiUrgency ?? '' }}"
@@ -148,9 +143,8 @@
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <label for="final-urgency" class="text-xs font-extrabold text-slate-900">Urgency <span class="text-rose-600">*</span></label>
               <div class="flex items-center gap-1.5">
-                <span class="review-badge review-badge-outline-blue" data-comparison-badge hidden></span>
                 <span class="review-badge {{ $urgencyFinalState === 'Accepted' ? 'review-badge-green' : ($urgencyFinalState === 'Edited' ? 'review-badge-amber' : ($urgencyFinalState === 'AI suggested' ? 'review-badge-blue' : 'review-badge-gray')) }}"
-                      data-final-state>{{ $urgencyFinalState }}</span>
+                      data-final-state hidden>{{ $urgencyFinalState }}</span>
               </div>
             </div>
 
@@ -177,85 +171,18 @@
             </div>
 
             <div class="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
-              <span class="review-gate-field-hint {{ $finalUrgency ? 'is-ready' : 'is-missing' }}" data-gate-hint="urgency">
-                <i class="fa-solid {{ $finalUrgency ? 'fa-check' : 'fa-lock' }}" aria-hidden="true"></i>
-                <span>{{ $finalUrgency ? 'Ready to route' : 'Required to route' }}</span>
               </span>
               <div class="flex items-center gap-2 text-[11px] font-bold">
-                <button type="button" class="text-blue-600 hover:underline" data-use-ai @disabled($emergencyActionOnly) @if(! $aiUrgencyPresent) hidden @endif>Use AI</button>
-                <button type="button" class="text-emerald-600 hover:underline" data-accept-row @disabled($emergencyActionOnly) @if(! $aiUrgencyPresent) hidden @endif>Accept</button>
+                <button type="button" class="text-emerald-600 hover:underline" data-accept-row @disabled($emergencyActionOnly) @if(! $aiUrgencyPresent) hidden @endif>Accept AI suggestion</button>
                 <button type="button" class="text-slate-500 hover:underline" data-undo-row hidden>Undo</button>
               </div>
             </div>
           </div>
 
-          {{-- Card 3: Purok --}}
-          <div class="rounded-xl border border-slate-200 p-3.5 bg-white space-y-2" data-review-row data-field="purok"
-               data-resident-value="{{ $residentPurok?->id ?? '' }}"
-               data-resident-label="{{ $residentPurok?->name ?? '' }}"
-               data-ai-value="" data-ai-label="" data-ai-present="false"
-               data-review-required="false" data-reviewed="true">
-            <div class="flex items-center justify-between gap-2">
-              <label for="final-purok" class="text-xs font-extrabold text-slate-900">Purok</label>
-              <div class="flex items-center gap-1.5">
-                @if(!empty($voiceProvenance['purok']['filled']))
-                  <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ !empty($voiceProvenance['purok']['edited']) ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-blue-50 text-blue-700 border border-blue-200' }}">
-                    {{ !empty($voiceProvenance['purok']['edited']) ? 'Edited after recording' : 'From recording' }}
-                  </span>
-                @endif
-                <span class="review-badge review-badge-gray" data-final-state>Resident</span>
-              </div>
-            </div>
-            <div class="text-[11px] text-slate-600">
-              Resident: @if($residentPurok)<strong class="text-slate-800" data-resident-display>{{ $residentPurok->name }}</strong>@else<span class="italic text-slate-400">Not provided</span>@endif
-              <span data-ai-value-display class="sr-only"></span>
-              <span data-comparison-badge hidden class="sr-only"></span>
-            </div>
-            <select id="final-purok" name="purok_id" data-final-control @disabled($emergencyActionOnly)
-                    class="w-full h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
-              <option value="">Select purok</option>
-              @foreach($puroks as $purok)
-                <option value="{{ $purok->id }}" @selected((string) $finalPurokId === (string) $purok->id)>{{ $purok->name }}</option>
-              @endforeach
-            </select>
-            <div class="flex justify-end">
-              <button type="button" class="text-[11px] font-bold text-slate-500 hover:underline" data-undo-row hidden>Undo</button>
-            </div>
-          </div>
-
-          {{-- Card 4: Landmark --}}
-          <div class="rounded-xl border border-slate-200 p-3.5 bg-white space-y-2" data-review-row data-field="landmark"
-               data-resident-value="{{ $residentLandmark ?? '' }}"
-               data-resident-label="{{ $residentLandmark ?? '' }}"
-               data-ai-value="" data-ai-label="" data-ai-present="false"
-               data-review-required="false" data-reviewed="true">
-            <div class="flex items-center justify-between gap-2">
-              <label for="final-landmark" class="text-xs font-extrabold text-slate-900">Landmark</label>
-              <div class="flex items-center gap-1.5">
-                @if(!empty($voiceProvenance['landmark']['filled']))
-                  <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ !empty($voiceProvenance['landmark']['edited']) ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-blue-50 text-blue-700 border border-blue-200' }}">
-                    {{ !empty($voiceProvenance['landmark']['edited']) ? 'Edited after recording' : 'From recording' }}
-                  </span>
-                @endif
-                <span class="review-badge review-badge-gray" data-final-state>Resident</span>
-              </div>
-            </div>
-            <div class="text-[11px] text-slate-600 truncate">
-              Resident: @if(trim((string) $residentLandmark) !== '')<strong class="text-slate-800" data-resident-display>{{ $residentLandmark }}</strong>@else<span class="italic text-slate-400">Not provided</span>@endif
-              <span data-ai-value-display class="sr-only"></span>
-              <span data-comparison-badge hidden class="sr-only"></span>
-            </div>
-            <input id="final-landmark" type="text" name="landmark" maxlength="255"
-                   value="{{ $finalLandmark }}" placeholder="Enter landmark or nearby reference" data-final-control @disabled($emergencyActionOnly)
-                   class="w-full h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
-            <div class="flex justify-end">
-              <button type="button" class="text-[11px] font-bold text-slate-500 hover:underline" data-undo-row hidden>Undo</button>
-            </div>
-          </div>
         </div>
 
         {{-- Incident Description Comparison Block --}}
-        <div class="rounded-xl border border-slate-200 p-3.5 bg-white space-y-3" data-review-row data-field="description"
+        <div class="min-w-0 border-t border-slate-100 pt-3 space-y-3" data-review-row data-field="description"
              data-resident-value="{{ $residentDescription }}"
              data-resident-label="{{ $residentDescription }}"
              data-ai-value="{{ $aiDescription ?? '' }}"
@@ -266,9 +193,8 @@
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <span class="text-xs font-extrabold text-slate-900">Incident Description</span>
             <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="review-badge review-badge-outline-green" data-comparison-badge hidden></span>
               <span class="review-badge {{ $descriptionFinalState === 'Accepted' ? 'review-badge-green' : ($descriptionFinalState === 'Edited' ? 'review-badge-amber' : ($descriptionFinalState === 'AI suggested' ? 'review-badge-blue' : 'review-badge-gray')) }}"
-                    data-final-state>{{ $descriptionFinalState }}</span>
+                    data-final-state hidden>{{ $descriptionFinalState }}</span>
             </div>
           </div>
 
@@ -306,7 +232,7 @@
           <div class="flex flex-wrap items-center gap-3 text-xs font-bold">
             <button type="button" class="text-slate-600 hover:text-blue-700" data-use-original @disabled($emergencyActionOnly)>Use original</button>
             <button type="button" class="text-blue-600 hover:underline" data-use-ai @disabled($emergencyActionOnly) @if(! $aiDescriptionPresent) hidden @endif>Use AI suggestion</button>
-            <button type="button" class="text-emerald-600 hover:underline" data-accept-row @disabled($emergencyActionOnly) @if(! $aiDescriptionPresent) hidden @endif>Accept</button>
+            <button type="button" class="text-emerald-600 hover:underline" data-accept-row @disabled($emergencyActionOnly) @if(! $aiDescriptionPresent) hidden @endif>Accept AI suggestion</button>
             <button type="button" class="text-slate-500 hover:underline" data-undo-row hidden>Undo</button>
           </div>
 
@@ -321,44 +247,105 @@
         </div>
 
         {{-- Classification override reason: required when staff depart from a concrete AI suggestion. --}}
-        <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 space-y-1.5" data-override-reason-wrap>
+        <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 space-y-1.5" data-override-reason-wrap @if($emergencyActionOnly || !(($aiCategoryId && filled($finalCategoryId) && (string) $aiCategoryId !== (string) $finalCategoryId) || ($aiUrgencyPresent && filled($finalUrgency) && $aiUrgency !== $finalUrgency))) hidden @endif>
           <label for="override-reason" class="block text-xs font-extrabold text-amber-900">
             Reason for changing the AI recommendation
             <span class="font-normal text-amber-800">(required when you change the AI-suggested category or urgency)</span>
           </label>
+          @error('override_reason')<p class="text-xs text-rose-700">{{ $message }}</p>@enderror
           <textarea id="override-reason" name="override_reason" rows="2" maxlength="500" @disabled($emergencyActionOnly)
                     class="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/40 resize-none"
                     placeholder="e.g. Resident described a blocked drainage canal, not the road damage the AI suggested.">{{ old('override_reason') }}</textarea>
-          <p class="text-[11px] text-amber-800 m-0">Recorded in the review history with your name and timestamp. Accepting the AI suggestion needs no reason.</p>
         </div>
 
+        <section class="border-t border-slate-200 pt-4 space-y-3" aria-labelledby="location-jurisdiction-heading">
+          <h3 id="location-jurisdiction-heading" class="text-sm font-bold text-slate-900">Location &amp; Jurisdiction</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {{-- Card 3: Purok --}}
+          <div class="min-w-0 border-t border-slate-100 pt-3 space-y-2" data-review-row data-field="purok"
+               data-resident-value="{{ $residentPurok?->id ?? '' }}"
+               data-resident-label="{{ $residentPurok?->name ?? '' }}"
+               data-ai-value="" data-ai-label="" data-ai-present="false"
+               data-review-required="false" data-reviewed="true">
+            <div class="flex items-center justify-between gap-2">
+              <label for="final-purok" class="text-xs font-extrabold text-slate-900">Verified Purok</label>
+              <div class="flex items-center gap-1.5">
+                @if(!empty($voiceProvenance['purok']['filled']))
+                  <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ !empty($voiceProvenance['purok']['edited']) ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-blue-50 text-blue-700 border border-blue-200' }}">
+                    {{ !empty($voiceProvenance['purok']['edited']) ? 'Edited after recording' : 'From recording' }}
+                  </span>
+                @endif
+                <span class="review-badge review-badge-gray" data-final-state hidden>Resident</span>
+              </div>
+            </div>
+            <div class="text-[11px] text-slate-600">
+              Resident-selected Purok: @if($residentPurok)<strong class="text-slate-800" data-resident-display>{{ $residentPurok->name }}</strong>@else<span class="italic text-slate-400">Not provided</span>@endif
+              <span data-ai-value-display class="sr-only"></span>
+            </div>
+            <select id="final-purok" name="purok_id" data-final-control @disabled($emergencyActionOnly)
+                    class="w-full h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+              <option value="">Select purok</option>
+              @foreach($puroks as $purok)
+                <option value="{{ $purok->id }}" @selected((string) $finalPurokId === (string) $purok->id)>{{ $purok->name }}</option>
+              @endforeach
+            </select>
+            <div class="flex justify-end">
+              <button type="button" class="text-[11px] font-bold text-slate-500 hover:underline" data-undo-row hidden>Undo</button>
+            </div>
+          </div>
+
+          {{-- Card 4: Landmark --}}
+          <div class="min-w-0 border-t border-slate-100 pt-3 space-y-2" data-review-row data-field="landmark"
+               data-resident-value="{{ $residentLandmark ?? '' }}"
+               data-resident-label="{{ $residentLandmark ?? '' }}"
+               data-ai-value="" data-ai-label="" data-ai-present="false"
+               data-review-required="false" data-reviewed="true">
+            <div class="flex items-center justify-between gap-2">
+              <label for="final-landmark" class="text-xs font-extrabold text-slate-900">Landmark</label>
+              <div class="flex items-center gap-1.5">
+                @if(!empty($voiceProvenance['landmark']['filled']))
+                  <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ !empty($voiceProvenance['landmark']['edited']) ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-blue-50 text-blue-700 border border-blue-200' }}">
+                    {{ !empty($voiceProvenance['landmark']['edited']) ? 'Edited after recording' : 'From recording' }}
+                  </span>
+                @endif
+                <span class="review-badge review-badge-gray" data-final-state hidden>Resident</span>
+              </div>
+            </div>
+            <div class="text-[11px] text-slate-600 truncate">
+              Resident: @if(trim((string) $residentLandmark) !== '')<strong class="text-slate-800" data-resident-display>{{ $residentLandmark }}</strong>@else<span class="italic text-slate-400">Not provided</span>@endif
+              <span data-ai-value-display class="sr-only"></span>
+            </div>
+            <input id="final-landmark" type="text" name="landmark" maxlength="255"
+                   value="{{ $finalLandmark }}" placeholder="Enter landmark or nearby reference" data-final-control @disabled($emergencyActionOnly)
+                   class="w-full h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+            <div class="flex justify-end">
+              <button type="button" class="text-[11px] font-bold text-slate-500 hover:underline" data-undo-row hidden>Undo</button>
+            </div>
+          </div>
+          </div>
         {{-- Geographic jurisdiction assessment (separate from GIS result). --}}
-        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-1.5">
-          <label for="jurisdiction-status" class="block text-xs font-extrabold text-slate-800">
-            Incident jurisdiction assessment
-          </label>
-          <p class="text-[11px] text-slate-500 m-0">
-            @if($report->lat !== null && $report->lng !== null)
-              Coordinates: {{ number_format($report->lat, 6) }}, {{ number_format($report->lng, 6) }} (original submission)
-            @else
-              No coordinates submitted.
-            @endif
-            @if($report->resident_purok_id)
-              · Resident-selected Purok: {{ $report->residentPurok?->name }}
-            @endif
-            @if($report->purok_id && $report->purok_id !== $report->resident_purok_id)
-              · Current operational Purok: {{ $report->purok?->name }}
-            @endif
+        <div class="space-y-2">
+          <p class="text-xs text-slate-600">
+            <strong>GIS assessment:</strong>
+            <span id="review-gis-assessment" role="status">{{ $report->lat !== null && $report->lng !== null ? 'Checking the resident map pin?' : 'No resident map pin.' }}</span>
           </p>
+          <label for="jurisdiction-status" class="block text-xs font-extrabold text-slate-800">
+            Staff jurisdiction assessment
+          </label>
           <select id="jurisdiction-status" name="jurisdiction_status" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900">
             <option value="">Not assessed</option>
             <option value="within" @selected(old('jurisdiction_status', $report->jurisdiction_status) === 'within')>Within Barangay Calarian</option>
             <option value="outside" @selected(old('jurisdiction_status', $report->jurisdiction_status) === 'outside')>Outside Barangay Calarian</option>
-            <option value="uncertain" @selected(old('jurisdiction_status', $report->jurisdiction_status) === 'uncertain')>Uncertain / needs verification</option>
+            <option value="uncertain" @selected(old('jurisdiction_status', $report->jurisdiction_status) === 'uncertain')>Needs verification</option>
           </select>
-          <textarea id="jurisdiction-note" name="jurisdiction_note" rows="2" maxlength="1000" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900" placeholder="Explanation / justification (required for outside or uncertain).">{{ old('jurisdiction_note', $report->jurisdiction_note) }}</textarea>
-          <p class="text-[11px] text-slate-600 m-0">GIS results inform this decision; staff make the final assessment. Outside/uncertain requires a justification.</p>
+          <div data-jurisdiction-note-wrap @if(!in_array(old('jurisdiction_status', $report->jurisdiction_status), ['outside', 'uncertain'], true)) hidden @endif>
+            <label for="jurisdiction-note" class="block text-xs font-semibold">Jurisdiction justification</label>
+            <textarea id="jurisdiction-note" name="jurisdiction_note" @required(in_array(old('jurisdiction_status', $report->jurisdiction_status), ['outside', 'uncertain'], true)) rows="2" maxlength="1000" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900" placeholder="Explanation / justification (required for outside or uncertain).">{{ old('jurisdiction_note', $report->jurisdiction_note) }}</textarea>
+            @error('jurisdiction_note')<p class="text-xs text-rose-700">{{ $message }}</p>@enderror
+          </div>
         </div>
+
+        </section>
 
         @if($aiReady && ($aiResult->photo_description || $aiResult->key_facts))
           <details class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">

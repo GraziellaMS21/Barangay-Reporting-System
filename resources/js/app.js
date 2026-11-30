@@ -689,6 +689,60 @@ const initializeMaps = () => {
       }).addTo(map);
 
       L.marker([latitude, longitude]).addTo(map);
+
+      const { boundariesUrl, detectionUrl } = detailMapElement.dataset;
+      const assessment = document.getElementById('review-gis-assessment');
+      if (boundariesUrl) {
+        fetch(boundariesUrl, { headers: { Accept: 'application/json' } })
+          .then((response) => {
+            if (!response.ok) throw new Error('Boundary data unavailable');
+            return response.json();
+          })
+          .then(({ barangay, puroks }) => {
+            if (!activeMapInstances.has(map)) return;
+            if (barangay?.geometry) {
+              L.geoJSON(barangay.geometry, {
+                style: { color: '#334155', weight: 2.5, dashArray: '6, 6', fillColor: '#64748b', fillOpacity: 0.04 },
+              }).bindTooltip('Provisional Calarian Boundary (Unverified)').addTo(map);
+            }
+            const colors = [
+              ['#1d4ed8', '#3b82f6'], ['#047857', '#10b981'], ['#6d28d9', '#8b5cf6'],
+              ['#b45309', '#f59e0b'], ['#be123c', '#f43f5e'], ['#0e7490', '#06b6d4'], ['#4338ca', '#6366f1'],
+            ];
+            (puroks ?? []).forEach((purok, index) => {
+              const [color, fillColor] = colors[index % colors.length];
+              const label = document.createElement('span');
+              label.textContent = purok.name;
+              L.geoJSON(purok.geometry, {
+                style: { color, fillColor, weight: 2, opacity: 0.9, fillOpacity: 0.18 },
+              }).bindTooltip(label).addTo(map);
+            });
+          })
+          .catch(() => {
+            if (activeMapInstances.has(map)) detailMapElement.title = 'Boundary overlays unavailable. The original pin is still shown.';
+          });
+      }
+      if (assessment && detectionUrl) {
+        fetch(detectionUrl, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+          },
+          body: JSON.stringify({ lat: latitude, lng: longitude }),
+        })
+          .then((response) => {
+            if (!response.ok) throw new Error('GIS assessment unavailable');
+            return response.json();
+          })
+          .then(({ in_barangay: inBarangay }) => {
+            assessment.textContent = inBarangay === true ? 'Within provisional Barangay Calarian boundary'
+              : inBarangay === false ? 'Outside provisional Barangay Calarian boundary'
+                : 'Provisional boundary assessment unavailable';
+          })
+          .catch(() => { assessment.textContent = 'GIS assessment unavailable'; });
+      }
     }
   }
 
@@ -865,6 +919,11 @@ document.addEventListener('submit', (event) => {
 });
 
 document.addEventListener('click', (event) => {
+  if (event.target instanceof HTMLDialogElement && event.target.matches('[data-close-on-backdrop]')) {
+    event.target.close();
+    return;
+  }
+
   const openButton = event.target.closest('[data-help-open], [data-dialog-open]');
   if (openButton) {
     const dialogId = openButton.dataset.helpOpen ?? openButton.dataset.dialogOpen;

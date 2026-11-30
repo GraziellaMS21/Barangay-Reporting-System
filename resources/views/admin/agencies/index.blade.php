@@ -57,7 +57,7 @@
     </nav>
   </div>
 
-  <div class="table-wrap overflow-hidden">
+  <div class="table-wrap">
     <table class="data-table data-table-cards w-full text-left border-collapse" style="table-layout:fixed;">
       <thead>
         <tr class="bg-slate-50/80 text-slate-500 text-xs font-semibold uppercase tracking-wider">

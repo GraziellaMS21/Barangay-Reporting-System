@@ -27,7 +27,6 @@ use App\Services\ReportAssignmentService;
 use App\Services\ReportReviewService;
 use App\Services\ReportStatusService;
 use App\Services\RoutingService;
-use App\Services\WorkloadService;
 use App\Support\ReportStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -127,7 +126,6 @@ class ReportController extends Controller
         $fiscalYears = FiscalYear::orderByDesc('year')->get();
         $yearFilter = $validated['year'] ?? null;
         $aiStatusFilter = $validated['ai_status'] ?? null;
-        $workload = app(WorkloadService::class)->summary($request->user());
 
         return view('admin.reports.index', compact(
             'reports',
@@ -150,7 +148,6 @@ class ReportController extends Controller
             'fiscalYears',
             'yearFilter',
             'aiStatusFilter',
-            'workload'
         ));
     }
 

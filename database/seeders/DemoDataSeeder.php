@@ -83,7 +83,8 @@ class DemoDataSeeder extends Seeder
             ]
         );
 
-        // 4.2 Secretary: Admin role per Secretary Q6
+        // 4.2 Secretary: Admin role per Secretary Q6 (deliberate barangay decision: the Secretary
+        // runs the system day to day and handles Lupon records, so this account stays `admin`).
         $secretary = User::updateOrCreate(
             ['email' => 'secretary@calarian.gov.ph'],
             [
@@ -96,11 +97,13 @@ class DemoDataSeeder extends Seeder
             ]
         );
 
-        // 4.3 Staff: Desk Officer / Tanod (staff_full preset)
+        // 4.3 Staff: Front Desk / Intake Officer (intake_desk_officer preset).
+        // Previously staff_full, which also granted users.manage, settings.manage,
+        // personnel.manage and audit.view, making this account an admin in practice.
         $staff = User::updateOrCreate(
             ['email' => 'staff@calarian.gov.ph'],
             [
-                'name' => 'Rogelio B. Gutierrez (Desk Officer)',
+                'name' => 'Rogelio B. Gutierrez (Front Desk Officer)',
                 'password' => $defaultPassword,
                 'role' => UserRole::STAFF,
                 'is_active' => true,
@@ -108,13 +111,14 @@ class DemoDataSeeder extends Seeder
                 'must_change_password' => false,
             ]
         );
-        $permissionService->applyPreset($staff, 'staff_full');
+        $permissionService->applyPreset($staff, 'intake_desk_officer');
 
-        // 4.4 Encoder: Lupon Records Clerk (case_encoder preset)
+        // 4.4 Encoder: Lupon Records Clerk. Encodes case files, summons and hearings for the Lupon.
+        // Does NOT handle the resident concern queue (no reports.* permissions). (case_encoder preset)
         $encoder = User::updateOrCreate(
             ['email' => 'clerk@calarian.gov.ph'],
             [
-                'name' => 'Juana Reyes (Records Clerk)',
+                'name' => 'Juana Reyes (Lupon Records Clerk)',
                 'password' => $defaultPassword,
                 'role' => UserRole::STAFF,
                 'is_active' => true,
@@ -124,7 +128,7 @@ class DemoDataSeeder extends Seeder
         );
         $permissionService->applyPreset($encoder, 'case_encoder');
 
-        // 4.5 Reviewer: Kagawad Peace & Order (case_reviewer preset)
+        // 4.5 Reviewer: Kagawad Peace & Order. Read-only oversight, including confidential cases (case_reviewer preset)
         $reviewer = User::updateOrCreate(
             ['email' => 'reviewer@calarian.gov.ph'],
             [
@@ -185,8 +189,110 @@ class DemoDataSeeder extends Seeder
             ]
         );
 
-        // Set default assignee for internal offices to demo staff user
-        Office::where('is_internal', true)->update(['default_assignee_id' => $staff->id]);
+        // 4.6b Additional agency partners: City Engineering and City Health.
+        // These offices already exist (OfficeSeeder) but had no receiving account, so referrals
+        // to them were "Manual dispatch". Same pattern as CSWDO. Skipped if the office is missing.
+        $extraAgencies = [
+            [
+                'office' => 'City Engineering Office',
+                'email' => 'engineering@zamboanga.gov.ph',
+                'name' => 'Engr. Ricardo T. Salazar (City Engineering)',
+                'claimed' => 'City Engineering Office',
+                'position' => 'Engineer III',
+                'contact' => '0917-000-2233',
+                'id_doc' => 'demo/engineering_officer_id.pdf',
+            ],
+            [
+                'office' => 'City Health Office',
+                'email' => 'health@zamboanga.gov.ph',
+                'name' => 'Dr. Lourdes F. Bernardo (City Health)',
+                'claimed' => 'City Health Office',
+                'position' => 'Public Health Officer II',
+                'contact' => '0917-000-3344',
+                'id_doc' => 'demo/health_officer_id.pdf',
+            ],
+        ];
+
+        foreach ($extraAgencies as $entry) {
+            $agencyOffice = Office::where('name', $entry['office'])->first();
+            if (! $agencyOffice) {
+                continue;
+            }
+
+            $extraAgencyUser = User::updateOrCreate(
+                ['email' => $entry['email']],
+                [
+                    'name' => $entry['name'],
+                    'password' => $defaultPassword,
+                    'role' => UserRole::AGENCY,
+                    'office_id' => $agencyOffice->id,
+                    'is_active' => true,
+                    'email_verified_at' => now(),
+                    'must_change_password' => false,
+                ]
+            );
+
+            AgencyRegistration::updateOrCreate(
+                ['user_id' => $extraAgencyUser->id],
+                [
+                    'office_id' => $agencyOffice->id,
+                    'agency_name_claimed' => $entry['claimed'],
+                    'position_title' => $entry['position'],
+                    'contact_number' => $entry['contact'],
+                    'id_document_path' => $entry['id_doc'],
+                    'status' => 'approved',
+                    'is_office_admin' => true,
+                    'reviewed_by' => $admin->id,
+                    'reviewed_at' => now(),
+                    'decision_note' => 'Official agency account approved for Calarian referral coordination.',
+                ]
+            );
+        }
+
+        // 4.7 Office staff: the people who actually do follow-through for each internal office.
+        // The Route & Assign step lists staff by office membership (users.office_id), so each
+        // internal office needs at least one active staff member or its "Assigned to" list is empty.
+        $officeStaff = [
+            [
+                'office' => 'Barangay Infrastructure Office',
+                'email' => 'infrastructure@calarian.gov.ph',
+                'name' => 'Ramon P. Villanueva (Infrastructure Staff)',
+            ],
+            [
+                'office' => 'Barangay Sanitation Office',
+                'email' => 'sanitation@calarian.gov.ph',
+                'name' => 'Teresita M. Aquino (Sanitation Staff)',
+            ],
+        ];
+
+        foreach ($officeStaff as $entry) {
+            $office = Office::where('name', $entry['office'])->first();
+            if (! $office) {
+                continue;
+            }
+
+            $member = User::updateOrCreate(
+                ['email' => $entry['email']],
+                [
+                    'name' => $entry['name'],
+                    'password' => $defaultPassword,
+                    'role' => UserRole::STAFF,
+                    'office_id' => $office->id,
+                    'is_active' => true,
+                    'email_verified_at' => now(),
+                    'must_change_password' => false,
+                ]
+            );
+            $permissionService->applyPreset($member, 'office_staff');
+
+            // Default assignee for this office is its own staff member, not the front desk.
+            $office->update(['default_assignee_id' => $member->id]);
+        }
+
+        // Any other internal office with no staff of its own falls back to the front desk officer.
+        Office::where('is_internal', true)
+            ->whereNull('default_assignee_id')
+            ->update(['default_assignee_id' => $staff->id]);
 
         // 5. Personnel Records linked to Position and User accounts
         $pbPosition = Position::where('code', 'punong_barangay')->first();

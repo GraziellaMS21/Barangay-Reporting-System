@@ -76,6 +76,12 @@ class CaseDocketAndManagementTest extends TestCase
 
     public function test_case_csv_export_streams_filtered_cases(): void
     {
+        $exportPermission = Permission::firstOrCreate(
+            ['slug' => 'reports_center.export'],
+            ['label' => 'Export reports', 'group' => 'reports_center'],
+        );
+        $this->staff->permissions()->syncWithoutDetaching([$exportPermission->id]);
+
         $this->actingAs($this->staff);
 
         BarangayCase::create([

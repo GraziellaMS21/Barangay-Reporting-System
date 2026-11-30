@@ -94,7 +94,7 @@
     </form>
 </x-ui.card>
 
-<x-ui.table>
+<x-ui.table class="users-directory-table">
     <x-slot:header>
         <tr>
             <th class="px-4 py-3 w-[22%]">Name</th>
@@ -146,23 +146,30 @@
                 {{ $u->last_login_at ? $u->last_login_at->diffForHumans() : 'Never' }}
             </td>
             <td data-label="Actions" class="px-4 py-3 text-right">
-                <div class="inline-flex items-center justify-end gap-1.5">
-                    <x-ui.button size="sm" variant="secondary" :href="route('admin.users.edit', $u)">Edit</x-ui.button>
-                    @if($u->role === 'staff')
-                        <x-ui.button size="sm" variant="secondary" :href="route('admin.users.permissions.edit', $u)">Permissions</x-ui.button>
-                    @endif
-                    <form method="POST" action="{{ route('admin.users.reset-password', $u) }}">
-                        @csrf
-                        <x-ui.button size="sm" variant="ghost" type="submit" title="Generate temporary password">Reset PW</x-ui.button>
-                    </form>
-                    @if($u->id !== auth()->id())
-                        <form method="POST" action="{{ route('admin.users.deactivate', $u) }}">
-                            @csrf
-                            <x-ui.button size="sm" :variant="$u->is_active ? 'danger' : 'secondary'" type="submit">
-                                {{ $u->is_active ? 'Deactivate' : 'Activate' }}
-                            </x-ui.button>
-                        </form>
-                    @endif
+                <div class="flex items-center justify-end gap-2">
+                    <x-ui.button size="sm" variant="primary" :href="route('admin.users.edit', $u)">Edit</x-ui.button>
+                    <details class="user-actions-menu relative text-left">
+                        <summary class="inline-flex min-h-9 w-9 cursor-pointer list-none items-center justify-center rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600" aria-label="More actions for {{ $u->name }}" title="More actions">
+                            <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
+                        </summary>
+                        <div class="mt-2 grid min-w-48 gap-1 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
+                            @if($u->role === 'staff')
+                                <a href="{{ route('admin.users.permissions.edit', $u) }}" class="rounded px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">Permissions</a>
+                            @endif
+                            <form method="POST" action="{{ route('admin.users.reset-password', $u) }}">
+                                @csrf
+                                <button type="submit" class="w-full rounded px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50">Reset password</button>
+                            </form>
+                            @if($u->id !== auth()->id())
+                                <form method="POST" action="{{ route('admin.users.deactivate', $u) }}">
+                                    @csrf
+                                    <button type="submit" class="w-full rounded px-3 py-2 text-left text-sm {{ $u->is_active ? 'text-rose-700' : 'text-slate-700' }} hover:bg-slate-50">
+                                        {{ $u->is_active ? 'Deactivate' : 'Activate' }}
+                                    </button>
+                                </form>
+                            @endif
+                        </div>
+                    </details>
                 </div>
             </td>
         </tr>

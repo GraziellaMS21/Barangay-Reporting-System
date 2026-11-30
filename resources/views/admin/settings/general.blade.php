@@ -4,7 +4,7 @@
 @section('page-heading', 'General Settings')
 
 @section('content')
-<div class="max-w-4xl space-y-6">
+<div class="w-full min-w-0 space-y-6">
     <x-ui.page-header
         title="General Settings"
         subtitle="Configure official barangay identity, territorial jurisdiction, hall address, and platform defaults." />

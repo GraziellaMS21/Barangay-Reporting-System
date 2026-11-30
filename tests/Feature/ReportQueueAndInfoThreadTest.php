@@ -210,6 +210,12 @@ class ReportQueueAndInfoThreadTest extends TestCase
 
     public function test_export_downloads_csv_of_current_filters(): void
     {
+        $exportPermission = Permission::firstOrCreate(
+            ['slug' => 'reports_center.export'],
+            ['label' => 'Export reports', 'group' => 'reports_center'],
+        );
+        $this->staff->permissions()->syncWithoutDetaching([$exportPermission->id]);
+
         $keep = $this->createReport('BRG-CSV001');
         $dropCategory = Category::create([
             'name' => 'Drainage',

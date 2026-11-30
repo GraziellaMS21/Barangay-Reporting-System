@@ -5,6 +5,7 @@ use App\Http\Middleware\EnsureAgencyActive;
 use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\SetupCompleted;
+use App\Support\PortalNavigation;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -18,7 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo('/login');
-        $middleware->redirectUsersTo('/admin');
+        $middleware->redirectUsersTo(fn (Request $request): string => app(PortalNavigation::class)->home($request->user()));
 
         $middleware->web(append: [
             SetupCompleted::class,

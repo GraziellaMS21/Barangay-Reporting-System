@@ -11,7 +11,7 @@ Route::middleware(['auth', 'role:staff'])->prefix('admin/blotter')->name('admin.
 
     Route::middleware(['permission:cases.view'])->group(function () {
         Route::get('/', [BlotterController::class, 'index'])->name('index');
-        Route::get('/export/csv', [BlotterController::class, 'exportCsv'])->name('export-csv');
+        Route::get('/export/csv', [BlotterController::class, 'exportCsv'])->middleware('permission:reports_center.export')->name('export-csv');
         Route::get('/{blotter}', [BlotterController::class, 'show'])->name('show');
         Route::get('/{blotter}/attachment/{index}', [BlotterController::class, 'downloadAttachment'])->name('attachment');
         Route::get('/{blotter}/supplement/{index}/attachment', [BlotterController::class, 'downloadSupplementAttachment'])->name('supplement.attachment');

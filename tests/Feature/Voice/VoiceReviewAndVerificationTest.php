@@ -256,6 +256,12 @@ class VoiceReviewAndVerificationTest extends TestCase
 
     public function test_csv_export_keeps_unstated_fields_blank_and_never_outputs_not_provided(): void
     {
+        $exportPermission = Permission::firstOrCreate(
+            ['slug' => 'reports_center.export'],
+            ['label' => 'Export reports', 'group' => 'reports_center'],
+        );
+        $this->staffUser->permissions()->syncWithoutDetaching([$exportPermission->id]);
+
         $report = Report::factory()->create([
             'tracking_code' => 'BRG-EXPTEST01',
             'source' => Report::SOURCE_VOICE,

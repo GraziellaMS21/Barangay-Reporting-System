@@ -20,7 +20,7 @@
     --mut: #64708f;
     --line: #e3e8f4;
     --shadow: 0 1px 2px rgb(11 31 75 / 6%), 0 12px 32px rgb(11 31 75 / 8%);
-    --sidebar-collapsed-width: 4rem;
+    --sidebar-collapsed-width: 4.5rem;
     --sidebar-expanded-width: 16rem;
     --sidebar-transition-duration: 250ms;
     --sidebar-transition-timing: cubic-bezier(0.4, 0, 0.2, 1);
@@ -38,11 +38,7 @@ body {
     min-height: 100vh;
     margin: 0;
     color: var(--tx);
-    background:
-        linear-gradient(rgba(11, 31, 75, 0.85), rgba(36, 86, 214, 0.8)),
-        var(--hall-background) center/cover fixed no-repeat,
-        var(--mist);
-    background-attachment: fixed;
+    background: var(--mist);
     font:
         16px/1.6 ui-sans-serif,
         system-ui,
@@ -70,6 +66,10 @@ body.public-site-background {
 .public-site-background .page-wrap {
     flex: 1 0 auto;
     width: 100%;
+}
+
+body.staff-site-background {
+    background: var(--mist);
 }
 
 body.staff-menu-open {
@@ -1615,6 +1615,12 @@ h3 {
     width: 100%;
 }
 
+.staff-shell,
+.staff-main,
+.staff-content {
+    min-width: 0;
+}
+
 @media (max-width: 1023px) {
     .staff-sidebar {
         position: fixed;
@@ -1672,6 +1678,13 @@ h3 {
         margin-left: 4.5rem;
         width: calc(100% - 4.5rem);
         min-width: 0;
+    }
+
+    .staff-sidebar:hover ~ .staff-main,
+    .staff-sidebar:has(:focus-visible) ~ .staff-main,
+    .staff-sidebar.is-pinned ~ .staff-main {
+        margin-left: 16rem;
+        width: calc(100% - 16rem);
     }
 
     @media (hover: hover) {
@@ -1809,6 +1822,17 @@ h3 {
     color: #fff;
     font-size: 1.4rem;
     font-weight: 800;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.staff-topbar > .min-w-0 {
+    flex: 1 1 12rem;
+}
+
+.staff-header-actions {
+    min-width: 0;
+    max-width: 100%;
 }
 
 .staff-topbar p {
@@ -1860,6 +1884,11 @@ h3 {
     gap: 1.25rem;
     margin: 0;
     padding: 1.25rem 1.5rem 2.5rem;
+}
+
+.staff-content > * {
+    min-width: 0;
+    max-width: 100%;
 }
 
 .page-heading {
@@ -2081,7 +2110,10 @@ h3 {
 }
 
 .table-wrap {
-    overflow-x: hidden;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
     border-radius: 18px;
     background: #fff;
     box-shadow: var(--shadow);
@@ -6488,6 +6520,7 @@ body.chat-modal-open {
 .data-table-queue {
     table-layout: fixed;
     width: 100%;
+    min-width: 70rem;
 }
 
 .data-table-queue th {
@@ -6529,6 +6562,8 @@ body.chat-modal-open {
         display: block;
         width: 100%;
     }
+
+    .data-table-queue { min-width: 0; }
 
     .data-table-queue tr {
         display: grid;
@@ -6698,6 +6733,7 @@ body.chat-modal-open {
     .responsive-card-table {
         display: block !important;
         width: 100% !important;
+        min-width: 0 !important;
     }
 
     .responsive-card-table thead {
@@ -6753,9 +6789,42 @@ body.chat-modal-open {
         border-top: 1px dashed var(--line) !important;
         justify-content: flex-end !important;
     }
+
+    .table-wrap {
+        overflow-x: auto;
+        overflow-y: visible;
+    }
+}
+
+.users-directory-table .ui-table-scroll > table {
+    min-width: 980px;
+}
+
+.user-actions-menu > summary::-webkit-details-marker {
+    display: none;
+}
+
+.user-actions-menu > div {
+    width: min(12rem, calc(100vw - 2rem));
+    min-width: min(12rem, calc(100vw - 2rem));
 }
 
 /* Admin navigation and content loading indicators */
+dialog[open] {
+    position: fixed;
+    inset: 0;
+    width: min(calc(100vw - 2rem), 32rem);
+    max-width: calc(100vw - 2rem);
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    overflow: auto;
+}
+
+dialog[open] > * {
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+}
+
 .turbo-progress-bar {
     display: none !important;
     visibility: hidden !important;

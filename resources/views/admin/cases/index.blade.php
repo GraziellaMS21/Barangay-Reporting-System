@@ -11,10 +11,12 @@
         subtitle="Official Katarungang Pambarangay case files, mediation, and conciliation proceedings"
     >
         <x-slot:actions>
+  @can('reports_center.export')
             <a href="{{ route('admin.cases.export-csv', request()->query()) }}" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors" data-turbo="false">
                 <i class="fa-solid fa-download"></i>
                 <span>Export CSV</span>
             </a>
+  @endcan
 
             @can('cases.create')
                 <a href="{{ route('admin.complaints.index') }}" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors shadow-sm">

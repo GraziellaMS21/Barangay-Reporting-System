@@ -4,7 +4,7 @@
 @section('page-heading', 'Puroks & Zones')
 
 @section('content')
-<div class="max-w-4xl space-y-6">
+<div class="w-full min-w-0 space-y-6">
     <x-ui.page-header
         title="Puroks & Zones"
         subtitle="Manage the official barangay puroks, zones, or sitios selectable on community reports and case dockets.">

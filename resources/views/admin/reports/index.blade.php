@@ -158,43 +158,6 @@
   $canAssignReports = auth()->user()?->can('reports.assign') ?? false;
 @endphp
 
-@if(isset($workload))
-  <div class="mt-3 flex flex-wrap items-center gap-2 text-xs" role="status" aria-live="polite" aria-label="Active workload summary">
-    <span class="font-semibold text-slate-600">Active workload:</span>
-    @if($workload['is_admin'])
-      @foreach($workload['staff'] as $member)
-        <span class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-slate-700 whitespace-nowrap">
-          {{ $member['name'] }} <strong class="text-slate-900">{{ $member['count'] }}</strong> concerns · {{ $member['referral_follow_ups'] }} referral follow-ups
-        </span>
-      @endforeach
-      @if($workload['unassigned_referral_follow_ups'] > 0)
-        <span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-amber-800 whitespace-nowrap">
-          Unassigned referral follow-ups <strong>{{ $workload['unassigned_referral_follow_ups'] }}</strong>
-        </span>
-      @endif
-      @foreach($workload['offices'] as $office)
-        <span class="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-blue-800 whitespace-nowrap">
-          {{ $office['name'] }} <strong>{{ $office['count'] }}</strong> concerns
-        </span>
-      @endforeach
-    @else
-      @if($workload['own'])
-        <span class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-slate-700 whitespace-nowrap">
-          You <strong class="text-slate-900">{{ $workload['own']['count'] }}</strong> concerns · {{ $workload['own']['referral_follow_ups'] }} referral follow-ups
-        </span>
-      @endif
-      @foreach($workload['offices'] as $office)
-        <span class="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-blue-800 whitespace-nowrap">
-          {{ $office['name'] }} <strong>{{ $office['count'] }}</strong> concerns
-        </span>
-      @endforeach
-    @endif
-    <span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-amber-800 whitespace-nowrap">
-      Unassigned concerns <strong>{{ $workload['unassigned'] }}</strong>
-    </span>
-  </div>
-@endif
-
 <div class="queue-toolbar">
   <span class="queue-count">{{ $reports->total() }} report{{ $reports->total() === 1 ? '' : 's' }}</span>
   <span class="queue-spacer"></span>
@@ -209,9 +172,11 @@
       <i class="fa-solid fa-phone-volume" aria-hidden="true"></i> Record phone report
     </a>
   @endif
+  @can('reports_center.export')
   <a class="btn btn-navy btn-small" href="{{ route('admin.reports.export', $exportParams) }}" data-turbo="false">
     <i class="fa-solid fa-file-csv" aria-hidden="true"></i> Export CSV
   </a>
+  @endcan
 </div>
 
 {{-- Bulk bar: checkboxes reference this form so it lives outside the table. --}}
@@ -275,8 +240,8 @@
             </button>
           </span>
         </th>
-        <th scope="col" class="queue-th-next" style="width:12.5rem;">Next Action</th>
-        <th scope="col" class="sortable queue-th-assignee" style="width:8rem;">
+        <th scope="col" class="queue-th-next" style="width:13rem;">Next Action</th>
+        <th scope="col" class="sortable queue-th-assignee" style="width:13rem;">
           <a href="{{ $submittedSort['url'] }}">Assignee
             <span class="sort-indicator {{ $submittedSort['active'] ? '' : 'idle' }}" aria-hidden="true">
               {{ $submittedSort['active'] ? ($submittedSort['ascending'] ? '▲' : '▼') : '⇅' }}

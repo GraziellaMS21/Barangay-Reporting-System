@@ -22,6 +22,7 @@ class ResponseTemplateSeeder extends Seeder
             ResponseTemplate::firstOrCreate(
                 ['name' => $name],
                 [
+                    'title' => ucwords($name),
                     'body' => $body,
                     'is_active' => true,
                 ]

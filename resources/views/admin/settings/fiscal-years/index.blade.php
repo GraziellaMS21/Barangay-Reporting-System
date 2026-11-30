@@ -4,7 +4,7 @@
 @section('page-heading', 'Fiscal Years Management')
 
 @section('content')
-<div class="space-y-6">
+<div class="w-full min-w-0 space-y-6">
     <x-ui.page-header
         title="Fiscal Years Management"
         subtitle="Configure statutory operational years, active operational status, and record locks.">
@@ -123,7 +123,7 @@
 </div>
 
 <!-- Add Modal -->
-<dialog id="modal-add-fy" class="rounded-xl shadow-2xl p-0 w-full max-w-md backdrop:bg-slate-900/40">
+<dialog id="modal-add-fy" data-close-on-backdrop class="rounded-xl shadow-2xl p-0 w-full max-w-md backdrop:bg-slate-900/40">
     <div class="p-6">
         <div class="flex items-center justify-between pb-4 border-b border-slate-100">
             <h3 class="text-lg font-bold text-slate-900">Add Fiscal Year</h3>
@@ -153,7 +153,7 @@
 </dialog>
 
 <!-- Close Modal -->
-<dialog id="modal-close-fy" class="rounded-xl shadow-2xl p-0 w-full max-w-md backdrop:bg-slate-900/40">
+<dialog id="modal-close-fy" data-close-on-backdrop class="rounded-xl shadow-2xl p-0 w-full max-w-md backdrop:bg-slate-900/40">
     <div class="p-6">
         <div class="flex items-center justify-between pb-4 border-b border-slate-100">
             <h3 class="text-lg font-bold text-slate-900">Close Fiscal Year <span id="close-year-label"></span></h3>
@@ -180,7 +180,7 @@
 </dialog>
 
 <!-- Reopen Modal -->
-<dialog id="modal-reopen-fy" class="rounded-xl shadow-2xl p-0 w-full max-w-md backdrop:bg-slate-900/40">
+<dialog id="modal-reopen-fy" data-close-on-backdrop class="rounded-xl shadow-2xl p-0 w-full max-w-md backdrop:bg-slate-900/40">
     <div class="p-6">
         <div class="flex items-center justify-between pb-4 border-b border-slate-100">
             <h3 class="text-lg font-bold text-slate-900">Reopen Fiscal Year <span id="reopen-year-label"></span></h3>

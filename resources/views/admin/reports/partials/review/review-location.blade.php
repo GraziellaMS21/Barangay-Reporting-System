@@ -40,8 +40,10 @@
 
             <div>
               @if($report->lat !== null && $report->lng !== null)
-                <div id="report-location-map" class="relative z-0 isolate h-36 rounded-xl overflow-hidden border border-slate-200"
+                <div id="report-location-map" class="relative z-0 isolate h-52 rounded-xl overflow-hidden border border-slate-200"
                      data-lat="{{ $report->lat }}" data-lng="{{ $report->lng }}"
+                     data-boundaries-url="{{ route('api.purok-boundaries') }}"
+                     data-detection-url="{{ route('api.detect-location') }}"
                      role="img" aria-label="Map showing the reported location"></div>
               @else
                 <div class="h-36 rounded-xl border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center text-xs text-slate-400 italic text-center px-2">

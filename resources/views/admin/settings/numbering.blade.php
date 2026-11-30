@@ -4,7 +4,7 @@
 @section('page-heading', 'Document Numbering Schemes')
 
 @section('content')
-<div class="max-w-4xl space-y-6">
+<div class="w-full min-w-0 space-y-6">
     <x-ui.page-header
         title="Document Numbering Schemes"
         subtitle="Configure sequential number masks, tokens, and annual reset formats for official barangay records." />

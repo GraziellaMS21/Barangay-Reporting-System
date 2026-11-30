@@ -27,6 +27,28 @@ return [
                 'audit.view',
             ],
         ],
+        'intake_desk_officer' => [
+            'label' => 'Intake Desk Officer',
+            'description' => 'Front-desk officer: reviews and assigns resident concerns, logs phone reports, records walk-in Blotter entries and Complaints, and manages referrals. No user, settings, personnel, audit, or confidential-case access.',
+            'permissions' => [
+                'reports.view',
+                'reports.assign',
+                'reports.log_phone',
+                'referrals.manage',
+                'cases.view',
+                'cases.create',
+                'cases.edit',
+                'dashboard.view',
+            ],
+        ],
+        'office_staff' => [
+            'label' => 'Office Staff (Concern Follow-through)',
+            'description' => 'Staff member of an internal barangay office (for example Infrastructure or Sanitation) who is assigned concerns for follow-through. Views the concern queue and dashboard only; no formal-record, user, settings, or audit access.',
+            'permissions' => [
+                'reports.view',
+                'dashboard.view',
+            ],
+        ],
         'case_encoder' => [
             'label' => 'Case Encoder / Lupon Clerk',
             'description' => 'Filing, editing, and managing summons and hearings for non-confidential cases.',
@@ -39,7 +61,7 @@ return [
             ],
         ],
         'blotter_officer' => [
-            'label' => 'Blotter Officer / Desk Officer',
+            'label' => 'Blotter Officer',
             'description' => 'Dedicated officer recording incident blotters, walk-in events, and official extracts without Lupon hearing powers.',
             'permissions' => [
                 'cases.view',
@@ -69,7 +91,7 @@ return [
             ],
         ],
         'vaw_focal' => [
-            'label' => 'VAW Focal Person / Desk Officer',
+            'label' => 'VAW Focal Person',
             'description' => 'Dedicated access to dispute cases including confidential domestic violence cases, community reports, and reporting analytics.',
             'permissions' => [
                 'cases.view',

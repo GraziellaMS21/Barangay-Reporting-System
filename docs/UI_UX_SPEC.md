@@ -78,10 +78,10 @@ Rendered with system sans-serif font stack (`ui-sans-serif, system-ui, sans-seri
 #### Authenticated Shells (Admin & Agency)
 - **Hover-Expand Icon Rail Overlay (Desktop >= 1024 px)**:
   - Base state: Centered icon rail with permanent $4.5\text{rem}$ ($72\text{px}$) width (`w-[4.5rem]`). The main content column is offset by `margin-left: 4.5rem` (`w-full min-w-0`), preventing layout shifts.
-  - Hover / focus-within state: Expands smoothly to $16\text{rem}$ ($256\text{px}$) as an overlay (`position: fixed; left: 0; top: 0; bottom: 0; z-index: 30;`) with $120\text{ms}$ expand delay and $200\text{ms}$ collapse delay. The content does not reflow or push sideways.
+  - Hover / focus-within state: Expands smoothly to $16\text{rem}$ ($256\text{px}$) and the adjacent content area shifts to start after the expanded sidebar so it is not obscured.
   - Navigation container has dedicated thin scrolling (`scrollbar-width: thin; overflow-y: auto;`) ensuring bottom items (e.g. Operations and Account) are never clipped.
   - Theme styling: Navy (`--ink` `#0f172a`) for Admin/Staff and Slate (`#0f172a` / `#1e293b`) for the Agency Partner Portal.
-- **Top Header**: Height 64 px (`h-16`), sticky position (`sticky top-0 z-20`), white background with bottom border `--line`. Layout (left to right):
+- **Top Header**: Sticky authenticated header with the existing navy-to-blue gradient and bottom border. It may wrap its title and action groups at constrained widths; headings and actions must remain within the available content column. Layout (left to right):
   1. Mobile menu toggle button (`lg:hidden`).
   2. Page heading & subtitle, or global search input.
   3. Fiscal year switcher dropdown (`Viewing: FY 2026`).
@@ -90,10 +90,11 @@ Rendered with system sans-serif font stack (`ui-sans-serif, system-ui, sans-seri
 - **Content Area**: Canvas `#F8FAFC`, full width with `min-w-0`, zero double padding (`w-full min-w-0` wrapping `p-4 md:p-6`).
 - **Mobile Drawer (< 1024 px)**: Sidebar collapses into off-canvas slide-over drawer triggered by the hamburger menu button with a 50% opacity backdrop overlay (`.staff-drawer-overlay`).
 
-#### Zero Horizontal Scroll & Responsive Table Cards
-- **Tabular Layout**: Every table in admin, staff, and agency views is `table-fixed w-full` with explicit column width percentages summing to exactly $100\%$.
-- **No Overflow Hiding**: Viewport boundaries and card wrappers use `overflow-hidden` (never masking horizontal overflow on `body`).
-- **Mobile Stacked Cards (< 768 px)**: Below $768\text{px}$, tables transform into vertically stacked card lists using `.responsive-card-table`. Each cell renders as a key-value row with `td::before { content: attr(data-label); }`, completely eliminating horizontal scrolling down to $375\text{px}$ viewports while maintaining table semantic DOM integrity for automated test suites.
+#### Contained Horizontal Overflow & Responsive Tables
+- **Page Width**: Authenticated shell, content grid children, and page cards use `min-width: 0`; page-level horizontal scrolling is prevented. Long tables scroll within their own card wrappers.
+- **Tabular Layout**: Fixed-layout tables use explicit widths where the columns need stable space. Column widths may total more than the visible viewport when a table wrapper provides its own horizontal scroll.
+- **Mobile Stacked Cards (< 768 px)**: Tables using `.responsive-card-table` transform into stacked card rows below $768\text{px}$ with `td::before { content: attr(data-label); }`. Do not rely on overflow clipping to hide wider content.
+- **Native Dialogs**: Open native `<dialog>` elements are centered in the viewport, constrained to viewport height, internally scrollable, and retain browser Escape/focus behavior. Dialog patterns may opt into backdrop-click dismissal.
 
 #### Turbo Drive Navigation (Authenticated Scoping)
 - **Scoped Drive**: `Turbo.session.drive = false` globally. Only authenticated layouts opt in via `data-turbo="true"` on `<body>`. Public resident pages, login/logout, setup wizard, and printable documents are strictly excluded.

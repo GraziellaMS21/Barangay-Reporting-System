@@ -142,6 +142,7 @@ class FormalRecordsSeparationTest extends TestCase
 
     public function test_blotter_csv_export_streams_entries(): void
     {
+        $this->staff->permissions()->attach(Permission::where('slug', 'reports_center.export')->firstOrFail());
         $this->actingAs($this->staff);
 
         Blotter::create([

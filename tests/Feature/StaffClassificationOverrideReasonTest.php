@@ -76,6 +76,34 @@ class StaffClassificationOverrideReasonTest extends TestCase
         ], $overrides);
     }
 
+    public function test_triage_discloses_reason_fields_for_restored_staff_selections(): void
+    {
+        $report = $this->reportWithAiSuggestion();
+
+        foreach ([
+            [$this->residentCategory->id, 'outside', false],
+            [$this->aiCategory->id, 'within', true],
+            [$this->aiCategory->id, 'uncertain', false],
+        ] as [$category, $jurisdiction, $jurisdictionHidden]) {
+            $response = $this->actingAs($this->staff)
+                ->withSession(['_old_input' => [
+                    'category_id' => $category,
+                    'urgency' => 'High',
+                    'jurisdiction_status' => $jurisdiction,
+                ]])
+                ->get(route('admin.reports.show', $report))
+                ->assertOk();
+
+            foreach ([
+                'data-override-reason-wrap' => $category === $this->aiCategory->id,
+                'data-jurisdiction-note-wrap' => $jurisdictionHidden,
+            ] as $attribute => $hidden) {
+                $this->assertSame(1, preg_match('/<div[^>]* '.$attribute.'([^>]*)>/', $response->getContent(), $match));
+                $this->assertSame($hidden ? 'hidden' : '', trim($match[1]), $attribute);
+            }
+        }
+    }
+
     public function test_overriding_ai_classification_without_reason_is_rejected(): void
     {
         $report = $this->reportWithAiSuggestion();

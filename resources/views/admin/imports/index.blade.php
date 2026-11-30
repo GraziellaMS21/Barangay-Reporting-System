@@ -4,7 +4,7 @@
 @section('page-heading', 'Legacy File Imports')
 
 @section('content')
-<div class="max-w-7xl mx-auto space-y-6">
+<div class="w-full min-w-0 space-y-6">
     <x-ui.page-header
         title="Legacy Excel / CSV File Imports"
         subtitle="Import historical cases, blotter entries, and parties across the last {{ count($allowedYears) - 1 }} record years ({{ min($allowedYears) }}–{{ max($allowedYears) }}) without consuming active numbering sequences."

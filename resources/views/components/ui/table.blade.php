@@ -3,8 +3,9 @@
     'footer' => null,
 ])
 
-<div {{ $attributes->merge(['class' => 'w-full rounded-xl border border-slate-200 bg-white shadow-xs']) }}>
-    <table class="w-full table-fixed divide-y divide-slate-200 text-left text-sm responsive-card-table">
+<div {{ $attributes->merge(['class' => 'w-full min-w-0 rounded-xl border border-slate-200 bg-white shadow-xs']) }}>
+  <div class="ui-table-scroll w-full min-w-0 overflow-x-auto rounded-xl">
+    <table class="w-full min-w-[760px] table-fixed divide-y divide-slate-200 text-left text-sm responsive-card-table">
         @if(isset($header) || $headers)
             <thead class="bg-slate-50 text-xs font-bold text-slate-500 uppercase tracking-wider">
                 @if(isset($header))
@@ -29,4 +30,5 @@
             </tfoot>
         @endif
     </table>
+  </div>
 </div>

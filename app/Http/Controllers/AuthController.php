@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Support\PortalNavigation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -28,21 +29,7 @@ class AuthController extends Controller
         if (Auth::attempt([...$credentials, 'is_active' => true], $remember)) {
             $request->session()->regenerate();
 
-            if ($request->user()->isAgency()) {
-                $intended = $request->session()->pull('url.intended');
-                if ($intended && str_contains($intended, '/agency')) {
-                    return redirect($intended);
-                }
-
-                return redirect()->route('agency.referrals.index');
-            }
-
-            $intended = $request->session()->pull('url.intended');
-            if ($intended && ! str_contains($intended, '/agency')) {
-                return redirect($intended);
-            }
-
-            return redirect()->route('admin.dashboard');
+            return redirect(app(PortalNavigation::class)->afterLogin($request));
         }
 
         $user = User::where('email', $credentials['email'])->first();

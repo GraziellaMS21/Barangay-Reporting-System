@@ -1,6 +1,22 @@
 # Current Implementation State & Code Gap Analysis
 
+Concern Intake no longer displays the Active Workload summary above the report queue.
+
+The shared barangay dashboard route resolves staff content before running admin analytics. Permission priority is Intake Desk, Lupon Case Desk, Oversight, Office Staff, then a minimal dashboard. Office dashboard queries use the signed-in user's office, and Oversight presents totals and status charts without write actions.
+
+Barangay login and the sidebar brand use the permission-filtered navigation configuration to choose a landing page. Staff with dashboard access share the staff dashboard, and agency users land in the referral inbox. Intended module URLs are accepted only when they match an allowed navigation destination. Record-specific links fall back to the portal landing page. Standalone concern, Blotter, and case CSV exports require the existing export permission.
+
+The staff review map shows the original resident pin over the same provisional Calarian outline and Purok boundaries used on the resident form. Location & Jurisdiction displays the GIS result alongside the staff assessment. Outside or uncertain staff assessments require justification.
+
+FC2.1 simplifies the staff Review & Triage panel. The two-column Evidence and review layout remains, with one AI analysis summary and a Location & Jurisdiction section. The classification reason appears for changes to concrete AI recommendations, and the jurisdiction justification appears for outside or uncertain assessments. Server validation and audit behavior remain authoritative.
+
+Admin concern review checks for queued Gemini results with a bounded polling loop. If analysis is still pending when the polling budget expires, the spinner gives way to manual review guidance. Reloading checks for results again. Database queue deployments need a running Laravel queue worker to process report screening.
+
 Admin navigation uses a progress bar in the header during Turbo page visits. Turbo form submissions from the main admin content show a loading overlay confined to that content; the header and sidebar remain outside the overlay. This does not cover asynchronous button actions that do not submit a Turbo form.
+
+Admin layout containment work started on `dev` at `9f18d56` (2026-11-30): staff content now reserves space when the desktop sidebar expands, admin pages use a light canvas, content children can shrink within the shell, and shared tables scroll inside their card wrappers. Concern Intake has a minimum desktop table width with fixed action space; user actions use a consistent Edit plus More menu. Settings, numbering, fiscal-year and response-template pages use the available content width, and native dialogs are centered and viewport-bounded. The legacy response-template seeder populated `name` but not nullable `title`; the list and edit form fall back to `name` for existing rows, while new seeded rows receive a title.
+
+**Layout regression verification (2026-11-30):** Focused suites passed for Concern Intake (8 tests / 57 assertions), fiscal years (8 / 22), personnel, party directory and legacy imports combined (14 / 136), the response-template-specific test (1 / 11), and NumberingService/AdminSettings (12 / 120). The report queue suite also passed its load/index coverage. The user and settings management groups had 3 unrelated failures among 20 tests: one password-change redirect assertion expects `/admin` while current portal navigation redirects to `/`, and two numbering assertions disagree with current numbering values/validation. These were not changed as part of this layout task. Full Pint reported 16 existing style violations outside the changed seeder; the seeder-specific Pint check passed. `node --check resources/js/app.js` and `git diff --check` passed. No browser automation package or browser control tool is available, so none of the requested viewport screenshots or visual assertions were performed. See [TESTING.md](TESTING.md) for command-level detail.
 
 ## Verified Dev Audit Snapshot (2026-11-30)
 

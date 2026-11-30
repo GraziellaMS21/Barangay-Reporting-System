@@ -39,7 +39,7 @@ class DashboardControllerTest extends TestCase
     public function test_dashboard_shows_metrics_charts_and_pending_items_in_tables(): void
     {
         $this->freezeTime();
-        $staff = $this->staffWithDashboardView(['reports.view', 'referrals.manage']);
+        $staff = User::factory()->admin()->create();
         $priorityReport = Report::factory()->create([
             'status' => 'in_progress',
             'urgency' => 'High',
@@ -99,7 +99,7 @@ class DashboardControllerTest extends TestCase
         $this->assertSame(2, substr_count($response->getContent(), 'data-table-cards'));
     }
 
-    public function test_dashboard_only_access_exposes_aggregate_metrics_not_report_or_referral_records(): void
+    public function test_dashboard_only_access_shows_no_report_or_referral_widgets(): void
     {
         $staff = $this->staffWithDashboardView();
         $report = Report::factory()->create([
@@ -123,20 +123,18 @@ class DashboardControllerTest extends TestCase
         $this->actingAs($staff)
             ->get(route('admin.dashboard'))
             ->assertOk()
-            ->assertSee('Needs attention')
+            ->assertViewIs('admin.staff-dashboard')
+            ->assertDontSee('Needs attention')
             ->assertDontSee($report->tracking_code)
             ->assertDontSee('Private report details must not appear.')
             ->assertDontSee('Referrals needing attention')
-            ->assertDontSee(route('admin.reports.index', ['attention' => '1']), false)
-            ->assertViewHas('needsAttentionReports', fn ($reports): bool => $reports->isEmpty())
-            ->assertViewHas('pendingReferrals', fn ($referrals): bool => $referrals->isEmpty())
-            ->assertViewHas('caseMetrics', fn (?array $metrics): bool => $metrics === null);
+            ->assertDontSee(route('admin.reports.index', ['attention' => '1']), false);
     }
 
     public function test_dashboard_counts_overlapping_needs_attention_conditions_once(): void
     {
         $this->freezeTime();
-        $staff = $this->staffWithDashboardView();
+        $staff = User::factory()->admin()->create();
         Report::factory()->create([
             'status' => 'in_progress',
             'urgency' => 'High',
@@ -157,7 +155,7 @@ class DashboardControllerTest extends TestCase
 
     public function test_dashboard_shows_no_average_resolution_when_no_reports_are_resolved(): void
     {
-        $staff = $this->staffWithDashboardView();
+        $staff = User::factory()->admin()->create();
         Report::factory()->create(['status' => 'submitted']);
 
         $this->actingAs($staff)
@@ -173,7 +171,7 @@ class DashboardControllerTest extends TestCase
     public function test_dashboard_average_resolution_excludes_negative_durations(): void
     {
         $this->freezeTime();
-        $staff = $this->staffWithDashboardView();
+        $staff = User::factory()->admin()->create();
         Report::factory()->create([
             'status' => 'resolved',
             'created_at' => now()->subHours(6),
@@ -197,7 +195,7 @@ class DashboardControllerTest extends TestCase
 
     public function test_dashboard_sends_only_aggregate_counts_to_gemini(): void
     {
-        $staff = $this->staffWithDashboardView();
+        $staff = User::factory()->admin()->create();
         Report::factory()->create([
             'reporter_name' => 'Private Demo Name',
             'reporter_contact' => '09171234567',
@@ -240,7 +238,7 @@ class DashboardControllerTest extends TestCase
 
     public function test_dashboard_shows_friendly_insights_fallback_when_gemini_is_not_configured(): void
     {
-        $staff = $this->staffWithDashboardView();
+        $staff = User::factory()->admin()->create();
         config(['services.gemini.key' => '']);
 
         $this->actingAs($staff)
@@ -251,7 +249,7 @@ class DashboardControllerTest extends TestCase
 
     public function test_dashboard_charts_show_empty_states_when_there_are_no_reports(): void
     {
-        $staff = $this->staffWithDashboardView();
+        $staff = User::factory()->admin()->create();
 
         $this->actingAs($staff)
             ->get(route('admin.dashboard'))
@@ -266,7 +264,7 @@ class DashboardControllerTest extends TestCase
 
     public function test_dashboard_chart_data_excludes_emergency_reports_from_category_and_urgency(): void
     {
-        $staff = $this->staffWithDashboardView();
+        $staff = User::factory()->admin()->create();
         $category = Category::create([
             'name' => 'Drainage',
             'slug' => 'drainage',
@@ -312,7 +310,7 @@ class DashboardControllerTest extends TestCase
     public function test_dashboard_applies_date_status_and_dimension_filters_to_its_metrics(): void
     {
         $this->freezeTime();
-        $staff = $this->staffWithDashboardView(['reports.view']);
+        $staff = User::factory()->admin()->create();
         $category = Category::create([
             'name' => 'Drainage',
             'slug' => 'drainage',
@@ -384,7 +382,7 @@ class DashboardControllerTest extends TestCase
 
     public function test_invalid_dashboard_date_range_is_reported_in_the_filter_panel(): void
     {
-        $staff = $this->staffWithDashboardView();
+        $staff = User::factory()->admin()->create();
 
         $this->actingAs($staff)
             ->followingRedirects()

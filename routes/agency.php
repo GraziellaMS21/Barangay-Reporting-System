@@ -6,6 +6,7 @@ use App\Http\Controllers\Agency\InvitationController;
 use App\Http\Controllers\Agency\ReferralController as AgencyReferralController;
 use App\Http\Controllers\Agency\RegistrationController;
 use App\Http\Controllers\Agency\TeamController;
+use App\Support\PortalNavigation;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -31,7 +32,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/email/verify/{id}/{hash}', function (EmailVerificationRequest $request) {
         $request->fulfill();
 
-        return redirect()->route('agency.referrals.index');
+        return redirect(app(PortalNavigation::class)->afterLogin($request));
     })->middleware(['signed'])->name('verification.verify');
 
     Route::post('/email/verification-notification', function (Request $request) {

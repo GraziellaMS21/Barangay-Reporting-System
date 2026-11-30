@@ -17,7 +17,7 @@
     </x-slot:actions>
 </x-ui.page-header>
 
-<form method="POST" action="{{ $user->exists ? route('admin.users.update', $user) : route('admin.users.store') }}" class="space-y-6 max-w-3xl">
+<form method="POST" action="{{ $user->exists ? route('admin.users.update', $user) : route('admin.users.store') }}" class="w-full min-w-0 space-y-6">
     @csrf
     @if($user->exists)
         @method('PUT')

@@ -5,6 +5,18 @@
     $reminderLine = $nextStep['reminder_line'] ?? null;
     $moreActions = $nextStep['more_actions'] ?? [];
     $primary = $nextStep['primary_action'] ?? null;
+    $canUseAction = static function (array $action): bool {
+        $modal = $action['modal'] ?? null;
+        if ($modal === null) {
+            return true;
+        }
+
+        return auth()->user()->can('cases.edit')
+            && ($modal !== 'modal-schedule-and-issue-summons' || auth()->user()->can('cases.summons'))
+            && ($modal !== 'modal-issue-cfa' || auth()->user()->can('cases.escalate'));
+    };
+    $primary = $primary && $canUseAction($primary) ? $primary : null;
+    $moreActions = array_filter($moreActions, $canUseAction);
     $statusPill = $nextStep['status_pill'] ?? null;
     $nextAttemptNo = $nextStep['next_attempt_no'] ?? 1;
     $badgeLabel = $nextStep['badge_label'] ?? 'Action Required';

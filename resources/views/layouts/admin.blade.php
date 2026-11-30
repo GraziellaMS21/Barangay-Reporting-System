@@ -9,47 +9,25 @@
   @php
     $currentUser = auth()->user();
     $isAdmin = $currentUser?->isAdmin() ?? false;
-    $isSecretary = $currentUser?->isSecretary() ?? false;
-
-    $personnel = $currentUser?->relationLoaded('personnel')
-        ? $currentUser->personnel
-        : $currentUser?->personnel()->with('position')->first();
-    $positionName = $personnel?->position?->name;
-
-    if ($isAdmin) {
-        $roleLabel = 'Admin';
-        $roleClass = 'admin';
-        $brandSubtitle = 'Admin Dashboard';
-        $dashboardRoute = route('admin.dashboard');
-    } elseif ($isSecretary) {
-        $roleLabel = $positionName ?: 'Secretary';
-        $roleClass = 'secretary';
-        $brandSubtitle = 'Secretary Portal';
-        $dashboardRoute = route('admin.secretary');
-    } elseif ($positionName) {
-        $roleLabel = $positionName ?: 'Personnel';
-        $roleClass = 'personnel';
-        $brandSubtitle = 'Personnel Portal';
-        $dashboardRoute = route('admin.dashboard');
-    } else {
-        $roleLabel = 'Staff';
-        $roleClass = 'staff';
-        $brandSubtitle = 'Staff Dashboard';
-        $dashboardRoute = route('admin.dashboard');
-    }
+    $roleLabel = $isAdmin ? 'Admin' : 'Staff';
+    $roleClass = $isAdmin ? 'admin' : 'staff';
+    $brandSubtitle = \App\Support\DashboardType::resolve($currentUser)->value;
+    $dashboardRoute = app(\App\Support\PortalNavigation::class)->home($currentUser);
   @endphp
   <title>@yield('title', $brandSubtitle) | Barangay Calarian</title>
   @vite(['resources/css/app.css', 'resources/js/app.js'])
   @stack('head')
 </head>
-<x-hall-background data-turbo="{{ config('features.admin_turbo', true) ? 'true' : 'false' }}">
+<x-hall-background class="staff-site-background" data-turbo="{{ config('features.admin_turbo', true) ? 'true' : 'false' }}">
   <div class="staff-shell">
     @php
       $adminNav = config('navigation.admin', []);
       $unconfirmedCount = 0;
-      try {
-          $unconfirmedCount = app(\App\Services\SettingsService::class)->unconfirmed()->count();
-      } catch (\Throwable) {}
+      if ($currentUser->hasPermission('settings.manage')) {
+          try {
+              $unconfirmedCount = app(\App\Services\SettingsService::class)->unconfirmed()->count();
+          } catch (\Throwable) {}
+      }
     @endphp
 
     <x-layout.sidebar
@@ -75,7 +53,9 @@
           <p>Barangay Calarian · Operations</p>
         </div>
         <div class="staff-header-actions flex flex-wrap items-center gap-3">
-          <x-ui.global-search />
+          @unless(request()->routeIs('admin.dashboard') && $brandSubtitle === \App\Support\DashboardType::Office->value)
+            <x-ui.global-search />
+          @endunless
           <x-year-switcher />
           @if($unconfirmedCount > 0)
             <x-ui.pending-badge :count="$unconfirmedCount" />

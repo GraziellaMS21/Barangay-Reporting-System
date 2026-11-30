@@ -23,7 +23,7 @@ Route::middleware(['auth', 'role:staff'])->prefix('admin')->name('admin.')->grou
     });
 
     // Hearings list
-    Route::middleware(['permission:cases.summons'])->group(function () {
+    Route::middleware(['permission:cases.view', 'permission:cases.summons'])->group(function () {
         Route::get('/hearings', [HearingController::class, 'index'])->name('hearings.index');
     });
 
@@ -65,7 +65,8 @@ Route::middleware(['auth', 'role:staff'])->prefix('admin')->name('admin.')->grou
         // Guided Katarungang Pambarangay Milestones & Post-Docket Workflow
         Route::middleware(['permission:cases.edit'])->prefix('workflow')->name('workflow.')->group(function () {
             Route::post('/mark-signed-complaint', [CaseWorkflowController::class, 'markSignedComplaint'])->name('mark-signed-complaint');
-            Route::post('/schedule-and-issue-summons', [CaseWorkflowController::class, 'scheduleHearingAndIssueSummons'])->name('schedule-and-issue-summons');
+            Route::post('/schedule-and-issue-summons', [CaseWorkflowController::class, 'scheduleHearingAndIssueSummons'])
+                ->middleware('permission:cases.summons')->name('schedule-and-issue-summons');
             Route::post('/reschedule-hearing', [CaseWorkflowController::class, 'rescheduleHearing'])->name('reschedule-hearing');
             Route::post('/record-summons-service', [CaseWorkflowController::class, 'recordSummonsService'])->name('record-summons-service');
             Route::post('/skip-summons-service', [CaseWorkflowController::class, 'skipSummonsService'])->name('skip-summons-service');
@@ -74,7 +75,8 @@ Route::middleware(['auth', 'role:staff'])->prefix('admin')->name('admin.')->grou
             Route::post('/mark-signed-settlement', [CaseWorkflowController::class, 'markSignedSettlement'])->name('mark-signed-settlement');
             Route::post('/record-repudiation', [CaseWorkflowController::class, 'recordRepudiation'])->name('record-repudiation');
             Route::post('/mark-court-transmitted', [CaseWorkflowController::class, 'markCourtTransmitted'])->name('mark-court-transmitted');
-            Route::post('/issue-cfa', [CaseWorkflowController::class, 'issueCfa'])->name('issue-cfa');
+            Route::post('/issue-cfa', [CaseWorkflowController::class, 'issueCfa'])
+                ->middleware('permission:cases.escalate')->name('issue-cfa');
         });
     });
 });

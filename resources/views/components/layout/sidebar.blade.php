@@ -13,8 +13,6 @@
 
 @php
     $currentUser = $currentUser ?? auth()->user();
-    $isAdmin = $currentUser?->isAdmin() ?? false;
-    $isSecretary = $currentUser?->isSecretary() ?? false;
     $initial = str($currentUser?->name ?? 'U')->substr(0, 1)->upper();
 @endphp
 
@@ -41,21 +39,9 @@
         <nav class="staff-nav" aria-label="Portal menu">
             @foreach($sections as $section)
                 @php
-                    $visibleItems = collect($section['items'] ?? [])->filter(function ($item) use ($isAdmin, $isSecretary, $isOfficeAdmin, $currentUser) {
-                        if (!empty($item['office_admin_only']) && !$isOfficeAdmin) {
-                            return false;
-                        }
-                        if (!empty($item['secretary_only']) && !$isSecretary) {
-                            return false;
-                        }
-                        if (!empty($item['admin_only']) && $isSecretary) {
-                            return false;
-                        }
-                        if (!empty($item['permission'])) {
-                            return $currentUser && $currentUser->hasPermission($item['permission']);
-                        }
-                        return true;
-                    });
+                    $visibleItems = collect($section['items'] ?? [])->filter(
+                        fn ($item) => \App\Support\PortalNavigation::allows($currentUser, $item)
+                    );
                 @endphp
 
                 @if($visibleItems->isNotEmpty())

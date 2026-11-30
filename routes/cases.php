@@ -44,7 +44,7 @@ Route::middleware(['auth', 'role:staff'])->prefix('admin')->name('admin.')->grou
 
         Route::middleware(['permission:cases.view'])->group(function () {
             Route::get('/', [CaseController::class, 'index'])->name('index');
-            Route::get('/export/csv', [CaseController::class, 'exportCsv'])->name('export-csv');
+            Route::get('/export/csv', [CaseController::class, 'exportCsv'])->middleware('permission:reports_center.export')->name('export-csv');
             Route::get('/{case}', [CaseController::class, 'show'])->name('show');
             Route::get('/{case}/print', [CaseController::class, 'print'])->name('print');
         });

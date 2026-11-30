@@ -4,7 +4,7 @@
 @section('page-heading', 'Create Response Template')
 
 @section('content')
-<div class="max-w-3xl space-y-6">
+<div class="w-full min-w-0 space-y-6">
     <x-ui.page-header
         title="Create Response Template"
         subtitle="Configure reusable boilerplate text for case notices, referral transmittals, and public status updates." />
@@ -50,8 +50,8 @@
                     </x-ui.form-field>
                 </div>
 
-                <x-ui.form-field label="Template Body Content *" name="body" required hint="The text inserted when this template is selected.">
-                    <textarea name="body" id="body" required rows="6"
+                <x-ui.form-field label="Template Body Content *" name="body" required hint="The text inserted when this template is selected. Available placeholder: @{{tracking_code}}.">
+                    <textarea name="body" id="body" required rows="9"
                         class="w-full rounded-lg border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500 font-sans"
                         placeholder="Type standard response text here...">{{ old('body') }}</textarea>
                 </x-ui.form-field>

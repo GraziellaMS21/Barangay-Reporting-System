@@ -4,7 +4,7 @@
 @section('page-heading', 'Edit Response Template')
 
 @section('content')
-<div class="max-w-3xl space-y-6">
+<div class="w-full min-w-0 space-y-6">
     <x-ui.page-header
         title="Edit Response Template"
         subtitle="Update boilerplate text and categorization." />
@@ -27,7 +27,7 @@
             <div class="space-y-5">
                 <x-ui.form-field label="Template Title *" name="title" required>
                     <input type="text" name="title" id="title" required
-                        value="{{ old('title', $template->title) }}"
+                        value="{{ old('title', $template->title ?: $template->name) }}"
                         class="w-full rounded-lg border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500 font-semibold" />
                 </x-ui.form-field>
 
@@ -51,8 +51,8 @@
                     </x-ui.form-field>
                 </div>
 
-                <x-ui.form-field label="Template Body Content *" name="body" required>
-                    <textarea name="body" id="body" required rows="6"
+                <x-ui.form-field label="Template Body Content *" name="body" required hint="Available placeholder: @{{tracking_code}}.">
+                    <textarea name="body" id="body" required rows="9"
                         class="w-full rounded-lg border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500 font-sans">{{ old('body', $template->body) }}</textarea>
                 </x-ui.form-field>
 

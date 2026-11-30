@@ -1,5 +1,26 @@
 # Testing Strategy & Verification Guide
 
+`StaffDashboardTest` covers demo account login and landing views, permission-specific widgets, agency isolation, and office scoping even when a different office is supplied in the URL. `DashboardTypeTest` verifies resolver priority. `DashboardControllerTest` exercises the full admin metrics and the minimal staff dashboard separately.
+
+`PortalNavigationTest` exercises the demo role landing pages, exact staff preset sidebar menus, denied module and action URLs, and the landing fallback for staff without dashboard access.
+
+Admin layout verification was run on the working tree based on starting commit `9f18d56` (2026-11-30):
+
+| Command / scope | Result |
+| --- | --- |
+| `php artisan test tests/Feature/ReportQueueAndInfoThreadTest.php` | Passed: 8 tests, 57 assertions. |
+| `php artisan test tests/Feature/Admin/FiscalYearManagementTest.php tests/Unit/FiscalYearServiceTest.php` | Passed: 8 tests, 22 assertions. |
+| `php artisan test tests/Unit/NumberingServiceTest.php tests/Feature/AdminSettingsTest.php` | Passed: 12 tests, 120 assertions. |
+| Personnel, party-directory, and legacy-import suites | Passed: 14 tests, 136 assertions. |
+| `php artisan test --filter=test_admin_can_manage_response_templates` | Passed: 1 test, 11 assertions. |
+| User and settings suites | 17 passed, 3 failed among 20 tests. One password-change redirect assertion expects `/admin` while current portal navigation redirects to `/`; two numbering assertions disagree with current referral format and required-format validation. These are unrelated to the layout edits and were not changed. |
+| `vendor/bin/pint --test` | Failed on 16 files outside the changed seeder. `vendor/bin/pint --test database/seeders/ResponseTemplateSeeder.php` passed. |
+| `node --check resources/js/app.js`; `git diff --check` | Passed. Git emitted line-ending conversion notices for existing CRLF files; no whitespace errors. |
+
+Playwright and a browser-control tool are unavailable in this environment. No screenshots or visual assertions at 1366, 1536, 1920, 1024, 768, or 390 px were performed. The create/edit template view forms were not separately covered by an existing feature test.
+
+FC2.1 review regressions cover AI acceptance, required override reasons, audit history, jurisdiction justification and saved assessment metadata. The triage rendering check also covers restored selections, including a return to matching AI recommendations. Responsive browser acceptance remains open.
+
 Testing standards, CLI commands, test suite organization, and the client demonstration runbook for **Barangay Problem Reporting and Management System**, aligned with [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`2026-11-28`).
 
 > **Environment & Honest Reporting Rule**: PHPUnit uses SQLite `:memory:` (`pdo_sqlite` PHP extension required). Always report actual command execution honestly—never claim tests passed if tests were not executed or if the local CLI environment lacks `pdo_sqlite`.

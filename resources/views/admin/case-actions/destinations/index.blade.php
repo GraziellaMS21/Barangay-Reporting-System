@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @section('content')
-<div class="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+<div class="w-full min-w-0 space-y-6">
     <div class="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
             <h1 class="text-2xl font-bold text-slate-900">Escalation Destinations</h1>

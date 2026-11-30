@@ -410,16 +410,14 @@
     const urgency = root.querySelector('[name="urgency"]');
     const missingCategory = !category?.value;
     const missingUrgency = !urgency?.value;
-
-    const categoryGateHint = root.querySelector('[data-gate-hint="category"]');
-    if (categoryGateHint) {
-      categoryGateHint.className = `review-gate-field-hint ${missingCategory ? 'is-missing' : 'is-ready'}`;
-      categoryGateHint.innerHTML = `<i class="fa-solid ${missingCategory ? 'fa-lock' : 'fa-check'}" aria-hidden="true"></i> <span>${missingCategory ? 'Required to route' : 'Ready to route'}</span>`;
-    }
-    const urgencyGateHint = root.querySelector('[data-gate-hint="urgency"]');
-    if (urgencyGateHint) {
-      urgencyGateHint.className = `review-gate-field-hint ${missingUrgency ? 'is-missing' : 'is-ready'}`;
-      urgencyGateHint.innerHTML = `<i class="fa-solid ${missingUrgency ? 'fa-lock' : 'fa-check'}" aria-hidden="true"></i> <span>${missingUrgency ? 'Required to route' : 'Ready to route'}</span>`;
+    const overrideWrap = root.querySelector('[data-override-reason-wrap]');
+    if (overrideWrap) {
+      overrideWrap.hidden = !rows.some((row) => {
+        if (!['category', 'urgency'].includes(row.dataset.field)) return false;
+        const control = row.querySelector('[data-final-control]');
+        return control && !control.disabled && control.value && row.dataset.aiValue
+          && control.value !== row.dataset.aiValue;
+      });
     }
 
     const hasUnverifiedAudio = root.dataset.hasUnverifiedAudio === 'true';
@@ -434,46 +432,18 @@
       if (routeButton) routeButton.disabled = true;
       const missingAgency = !agencySelect?.value;
       if (referralSubmit) referralSubmit.disabled = hasUnverifiedAudio || missingCategory || missingUrgency || missingAgency;
-      if (missingAgency) reasons.push('Choose an agency.');
     } else {
       if (referralSubmit) referralSubmit.disabled = true;
       const missingOffice = Boolean(routeButton && !officeSelect?.value);
-      if (missingOffice) reasons.push('Choose an office.');
       if (routeButton) routeButton.disabled = hasUnverifiedAudio || missingCategory || missingUrgency || missingOffice;
     }
 
     if (gateReason) {
-      if (reasons.length > 0) {
-        gateReason.innerHTML = `<i class="fa-solid fa-circle-exclamation text-amber-500 mr-1" aria-hidden="true"></i> <span>${reasons.join(' ')}</span>`;
-        gateReason.className = 'review-gate-hint text-xs font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 inline-flex items-center';
-      } else {
-        gateReason.innerHTML = '<i class="fa-solid fa-check text-emerald-600 mr-1" aria-hidden="true"></i> <span>Ready to route</span>';
-        gateReason.className = 'review-gate-hint text-xs font-medium text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 inline-flex items-center';
-      }
+      gateReason.textContent = reasons.join(' ');
+      gateReason.classList.add('text-amber-800');
     }
 
-    const card2GateReason = root.querySelector('[data-gate-reason-card2]');
-    if (card2GateReason) {
-      if (root.dataset.isAfterRoute === 'true') {
-        card2GateReason.hidden = true;
-      } else if (hasUnverifiedAudio) {
-        card2GateReason.textContent = 'Route gate: Audio verification required before routing';
-        card2GateReason.className = 'review-gate-hint review-card2-gate-summary is-missing';
-        card2GateReason.hidden = false;
-      } else if (missingCategory || missingUrgency) {
-        card2GateReason.textContent = `Route gate: Select ${missingCategory && missingUrgency ? 'Category & Urgency' : (missingCategory ? 'Category' : 'Urgency')} to route`;
-        card2GateReason.className = 'review-gate-hint review-card2-gate-summary is-missing';
-        card2GateReason.hidden = false;
-      } else if (remaining > 0) {
-        card2GateReason.textContent = `Route gate: ${remaining} field${remaining === 1 ? '' : 's'} pending review`;
-        card2GateReason.className = 'review-gate-hint review-card2-gate-summary';
-        card2GateReason.hidden = false;
-      } else {
-        card2GateReason.textContent = 'Route gate: Review requirements met';
-        card2GateReason.className = 'review-gate-hint review-card2-gate-summary is-ready';
-        card2GateReason.hidden = false;
-      }
-    }
+
   };
 
   // Step navigation listeners
@@ -482,12 +452,6 @@
     const urgency = root.querySelector('[name="urgency"]');
     const hasUnverifiedAudio = root.dataset.hasUnverifiedAudio === 'true';
     if (hasUnverifiedAudio || !category?.value || !urgency?.value) {
-      const card2 = root.querySelector('[data-gate-reason-card2]');
-      if (card2) {
-        card2.classList.remove('rw-shake');
-        void card2.offsetWidth;
-        card2.classList.add('rw-shake');
-      }
       if (!category?.value) category?.focus();
       else if (!urgency?.value) root.querySelector('[data-urgency-pill-btn]')?.focus();
       return false;
@@ -781,13 +745,21 @@
   });
 
   const pollAi = async () => {
-    if (aiState !== 'pending' || pollAttempts >= 24) return;
+    if (aiState !== 'pending' || !root.isConnected) return;
+    if (pollAttempts >= 24) {
+      applyAiResult({ status: 'unavailable' });
+      if (stateMessage) stateMessage.textContent = 'AI analysis has not finished. Continue manual review or reload the page to check for suggestions. Use Stop to cancel the analysis before trying again.';
+      return;
+    }
     pollAttempts += 1;
-    aiPollController = new AbortController();
+    const controller = new AbortController();
+    aiPollController = controller;
+    const requestTimeout = window.setTimeout(() => controller.abort(), 5000);
     try {
       const response = await fetch(pollUrl, {
         headers: { Accept: 'application/json' },
-        signal: aiPollController.signal,
+        signal: controller.signal,
+        cache: 'no-store',
       });
       if (!response.ok) throw new Error(`AI status request failed (${response.status}).`);
       const result = await response.json();
@@ -797,8 +769,12 @@
       }
       applyAiResult(result);
     } catch (err) {
-      if (err && err.name === 'AbortError') return;
-      aiPollTimer = window.setTimeout(pollAi, 5000);
+      if (aiState === 'pending' && root.isConnected) {
+        aiPollTimer = window.setTimeout(pollAi, 5000);
+      }
+    } finally {
+      window.clearTimeout(requestTimeout);
+      if (aiPollController === controller) aiPollController = null;
     }
   };
 
@@ -811,6 +787,14 @@
   });
 
   setWorkspaceStep(currentWorkspaceStep);
+  const jurisdictionStatus = root.querySelector('#jurisdiction-status');
+  const jurisdictionNote = root.querySelector('[data-jurisdiction-note-wrap]');
+  jurisdictionStatus?.addEventListener('change', () => {
+    if (!jurisdictionNote) return;
+    const needsJustification = ['outside', 'uncertain'].includes(jurisdictionStatus.value);
+    jurisdictionNote.hidden = !needsJustification;
+    jurisdictionNote.querySelector('textarea').required = needsJustification;
+  });
   syncUrgencyPills();
   setMode(currentMode);
   updateStickySummary();

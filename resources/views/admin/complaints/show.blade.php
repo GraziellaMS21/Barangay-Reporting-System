@@ -58,6 +58,18 @@
                         <span>Submitted / Pending Intake</span>
                     </span>
                 @endif
+                @if($intake->source === 'online_portal' && $intake->status === 'pending')
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                        <i class="fa-solid fa-triangle-exclamation text-amber-600"></i>
+                        <span>Unverified Online Intake</span>
+                    </span>
+                @endif
+                @if($intake->tracking_code)
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-slate-100 text-slate-800 border border-slate-300">
+                        <i class="fa-solid fa-hashtag text-slate-500"></i>
+                        <span>Tracking: {{ $intake->tracking_code }}</span>
+                    </span>
+                @endif
                 @if($detectedLang)
                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
                         <i class="fa-solid fa-language text-slate-500"></i>

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\CaseType;
 use App\Models\ComplaintIntake;
 use App\Models\FiscalYear;
@@ -87,6 +88,36 @@ class ComplaintWorkflowTest extends TestCase
         $this->assertDatabaseCount('parties', 0);
     }
 
+    public function test_tracking_code_persists_on_refresh_of_received_page(): void
+    {
+        // 1. Submit online complaint
+        $submitResponse = $this->post(route('complaint.store'), [
+            'complainant_name' => 'Persisting Resident',
+            'complainant_contact' => '0917-888-9999',
+            'complainant_address' => 'Upper Calarian',
+            'respondent_name' => 'Neighbor Person',
+            'respondent_address' => 'Upper Calarian',
+            'what_happened' => 'Water runoff issue flowing into residential yard.',
+            'rights_and_relief' => 'Repair drainage pipe to redirect waste water.',
+            'consent' => '1',
+        ]);
+
+        $submitResponse->assertRedirect(route('complaint.received'));
+        $trackingCode = session('tracking_code');
+        $this->assertNotNull($trackingCode);
+
+        // 2. Initial visit to received page displays tracking reference
+        $initialVisit = $this->get(route('complaint.received'));
+        $initialVisit->assertOk();
+        $initialVisit->assertSee($trackingCode);
+
+        // 3. Simulated page refresh (session flash consumed, but persistent session key remains)
+        $refreshVisit = $this->get(route('complaint.received'));
+        $refreshVisit->assertOk();
+        $refreshVisit->assertSee($trackingCode);
+        $refreshVisit->assertSee('Please write down or take a screenshot of this tracking reference');
+    }
+
     public function test_resident_can_submit_multiple_legitimate_complaints_without_daily_cap(): void
     {
         // Resident files 3 legitimate separate complaints in succession
@@ -109,6 +140,33 @@ class ComplaintWorkflowTest extends TestCase
         $this->assertDatabaseCount('complaint_intakes', 3);
         $codes = ComplaintIntake::pluck('tracking_code')->all();
         $this->assertCount(3, array_unique($codes), 'Each complaint received a unique tracking reference.');
+    }
+
+    public function test_staff_can_search_and_view_tracking_code_and_unverified_badge(): void
+    {
+        $onlineIntake = ComplaintIntake::create([
+            'source' => 'online_portal',
+            'tracking_code' => 'TRK-SRCH9999',
+            'complainant_name' => 'Searchable Complainant',
+            'complainant_contact' => '0917-777-6666',
+            'complainant_address' => 'Lower Calarian',
+            'respondent_name' => 'Searchable Respondent',
+            'respondent_address' => 'Lower Calarian',
+            'what_happened' => 'Boundary dispute requiring search verification.',
+            'status' => 'pending',
+        ]);
+
+        // Search in complaints queue by tracking reference
+        $listResponse = $this->actingAs($this->staff)->get(route('admin.complaints.index', ['search' => 'SRCH9999']));
+        $listResponse->assertOk();
+        $listResponse->assertSee('TRK-SRCH9999');
+        $listResponse->assertSee('Unverified Online Intake');
+
+        // Show view displays tracking code and unverified badge
+        $showResponse = $this->actingAs($this->staff)->get(route('admin.complaints.show', $onlineIntake));
+        $showResponse->assertOk();
+        $showResponse->assertSee('Tracking: TRK-SRCH9999');
+        $showResponse->assertSee('Unverified Online Intake');
     }
 
     public function test_walk_in_complaint_by_staff_functions_without_online_constraints(): void
@@ -212,6 +270,38 @@ class ComplaintWorkflowTest extends TestCase
         $this->assertEquals('pending', $currentIntake->fresh()->status);
     }
 
+    public function test_repeat_flags_ignore_null_or_blank_contacts(): void
+    {
+        // Multiple complaints with empty/blank contact numbers
+        $blank1 = ComplaintIntake::create([
+            'source' => 'walk_in',
+            'complainant_name' => 'Anonymous Walkin 1',
+            'complainant_contact' => '',
+            'complainant_address' => 'Purok 1',
+            'respondent_name' => 'Respondent X',
+            'respondent_address' => 'Purok 1',
+            'what_happened' => 'Incident 1 without contact number.',
+            'status' => 'pending',
+        ]);
+
+        $blank2 = ComplaintIntake::create([
+            'source' => 'walk_in',
+            'complainant_name' => 'Anonymous Walkin 2',
+            'complainant_contact' => '   ',
+            'complainant_address' => 'Purok 2',
+            'respondent_name' => 'Respondent Y',
+            'respondent_address' => 'Purok 2',
+            'what_happened' => 'Incident 2 without contact number.',
+            'status' => 'pending',
+        ]);
+
+        $response = $this->actingAs($this->staff)->get(route('admin.complaints.show', $blank2));
+        $response->assertOk();
+
+        // Must NOT match blank or whitespace contacts
+        $response->assertViewHas('contactRepeatCount', 0);
+    }
+
     public function test_decisions_reject_duplicate_and_clarification_require_non_empty_reasons_and_are_logged_to_audit(): void
     {
         $intake = ComplaintIntake::create([
@@ -247,13 +337,91 @@ class ComplaintWorkflowTest extends TestCase
         $this->assertStringContainsString('Duplicate intake of existing complaint or case', $freshIntake->outcome_reason);
         $this->assertStringContainsString('Exact duplicate of pending intake', $freshIntake->outcome_reason);
 
-        // Verify audit log entry
-        $this->assertDatabaseHas('audit_logs', [
-            'action' => 'complaint_intake.rejected',
-            'user_id' => $this->staff->id,
-            'model' => ComplaintIntake::class,
-            'model_id' => $intake->id,
+        // Verify comprehensive audit log entry (user, action, model, reason, timestamp)
+        $auditLog = AuditLog::where('action', 'complaint_intake.rejected')
+            ->where('model', ComplaintIntake::class)
+            ->where('model_id', $intake->id)
+            ->first();
+
+        $this->assertNotNull($auditLog);
+        $this->assertEquals($this->staff->id, $auditLog->user_id);
+        $this->assertNotNull($auditLog->created_at);
+        $this->assertStringContainsString('Duplicate intake of existing complaint or case', json_encode($auditLog->new_values));
+
+        // 3. Clarification decision requires non-empty reason and logs to audit
+        $intakeForClarify = ComplaintIntake::create([
+            'source' => 'online_portal',
+            'tracking_code' => 'TRK-CLARIFYTEST',
+            'complainant_name' => 'Clarify Complainant',
+            'complainant_contact' => '0917-111-9999',
+            'complainant_address' => 'Purok 1',
+            'respondent_name' => 'Clarify Respondent',
+            'respondent_address' => 'Purok 1',
+            'what_happened' => 'Vague narrative needing clarification.',
+            'status' => 'pending',
         ]);
+
+        $failClarify = $this->actingAs($this->staff)->post(route('admin.complaints.clarify', $intakeForClarify), [
+            'clarification_notes' => 'bad', // < 5 chars
+        ]);
+        $failClarify->assertSessionHasErrors('clarification_notes');
+
+        $successClarify = $this->actingAs($this->staff)->post(route('admin.complaints.clarify', $intakeForClarify), [
+            'clarification_notes' => 'Please provide specific date and time of incident.',
+        ]);
+        $successClarify->assertRedirect(route('admin.complaints.show', $intakeForClarify));
+
+        $clarifyAudit = AuditLog::where('action', 'complaint_intake.clarification_requested')
+            ->where('model', ComplaintIntake::class)
+            ->where('model_id', $intakeForClarify->id)
+            ->first();
+
+        $this->assertNotNull($clarifyAudit);
+        $this->assertEquals($this->staff->id, $clarifyAudit->user_id);
+        $this->assertNotNull($clarifyAudit->created_at);
+        $this->assertStringContainsString('Please provide specific date and time', json_encode($clarifyAudit->new_values));
+    }
+
+    public function test_docketing_online_complaint_assigns_official_cmp_number(): void
+    {
+        // Unverified online complaint has no complaint_number initially
+        $onlineIntake = ComplaintIntake::create([
+            'source' => 'online_portal',
+            'tracking_code' => 'TRK-DOCKET99',
+            'complaint_number' => null,
+            'complainant_name' => 'Docketing Complainant',
+            'complainant_contact' => '0917-333-4444',
+            'complainant_address' => 'Purok 1, Calarian',
+            'respondent_name' => 'Docketing Respondent',
+            'respondent_address' => 'Purok 1, Calarian',
+            'what_happened' => 'Property line boundary dispute ready for formal docketing.',
+            'status' => 'pending',
+        ]);
+
+        $docketPayload = [
+            'case_type_id' => $this->caseType->id,
+            'purok_id' => $this->purok->id,
+            'what_happened' => 'Property line boundary dispute ready for formal docketing.',
+            'kp_eligibility' => [
+                'same_barangay' => '1',
+                'kp_matter' => '1',
+                'non_confidential' => '1',
+                'residency_verified' => '1',
+            ],
+        ];
+
+        $response = $this->actingAs($this->staff)->post(route('admin.complaints.docket', $onlineIntake), $docketPayload);
+
+        $freshIntake = $onlineIntake->fresh();
+        $this->assertEquals('docketed', $freshIntake->status);
+        $this->assertNotNull($freshIntake->case_id);
+        // Assert official CMP- number was assigned upon docketing
+        $this->assertNotNull($freshIntake->complaint_number);
+        $this->assertStringStartsWith('CMP-', $freshIntake->complaint_number);
+        // Original tracking code is preserved
+        $this->assertEquals('TRK-DOCKET99', $freshIntake->tracking_code);
+
+        $response->assertRedirect(route('admin.cases.show', $freshIntake->case));
     }
 
     public function test_docketed_complaint_cannot_be_rejected_clarified_or_referred(): void
@@ -293,5 +461,9 @@ class ComplaintWorkflowTest extends TestCase
         ]);
         $referAttempt->assertSessionHas('error');
         $this->assertEquals('docketed', $docketedIntake->fresh()->status);
+
+        // Attempting to re-trigger AI on a docketed complaint is blocked
+        $retryAiAttempt = $this->actingAs($this->staff)->post(route('admin.complaints.retry-ai', $docketedIntake));
+        $retryAiAttempt->assertSessionHas('error');
     }
 }

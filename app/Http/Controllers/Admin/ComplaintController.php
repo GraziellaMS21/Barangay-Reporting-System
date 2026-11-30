@@ -50,6 +50,7 @@ class ComplaintController extends Controller
                         ->orWhere('what_happened', 'like', "%{$term}%")
                         ->orWhere('where_happened', 'like', "%{$term}%")
                         ->orWhere('incident_narrative', 'like', "%{$term}%")
+                        ->orWhere('tracking_code', 'like', "%{$term}%")
                         ->orWhere('complaint_number', 'like', "%{$term}%");
                 });
             })
@@ -379,8 +380,12 @@ class ComplaintController extends Controller
                 'residency_at_filing' => $respondentParty->residency_status,
             ]);
 
+            // Assign official complaint_number upon docketing if unassigned (e.g. online complaint)
+            $complaintNumber = $complaint->complaint_number ?: $this->numberingService->next('complaint', $fy);
+
             // Mark complaint as docketed
             $complaint->update([
+                'complaint_number' => $complaintNumber,
                 'status' => 'docketed',
                 'case_id' => $case->id,
                 'reviewed_by' => $request->user()->id,
@@ -400,7 +405,7 @@ class ComplaintController extends Controller
                 action: 'complaint_intake.docketed',
                 subject: $complaint,
                 old: ['status' => 'pending'],
-                new: ['status' => 'docketed', 'case_id' => $case->id, 'case_number' => $case->case_number]
+                new: ['status' => 'docketed', 'case_id' => $case->id, 'case_number' => $case->case_number, 'complaint_number' => $complaintNumber]
             );
 
             return $case;
@@ -523,6 +528,11 @@ class ComplaintController extends Controller
      */
     public function retryAi(ComplaintIntake $complaint): RedirectResponse
     {
+        if ($complaint->status === 'docketed') {
+            return redirect()->back()
+                ->with('error', 'Cannot re-run AI extraction on an intake that has already been docketed into an official Barangay Case.');
+        }
+
         $this->gemini->analyzeComplaint($complaint);
 
         return back()->with('status', 'AI analysis was re-triggered for this complaint intake.');

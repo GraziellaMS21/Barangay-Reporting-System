@@ -128,14 +128,22 @@ class ComplaintController extends Controller
             Log::warning('Complaint AI analysis exception in controller: '.$e->getMessage());
         }
 
+        // Persist tracking code in resident session so it survives page reloads
+        session(['recent_complaint_tracking_code' => $trackingCode]);
+        session(['recent_complaint_id' => $intake->id]);
+
         return redirect()->route('complaint.received')->with('tracking_code', $trackingCode);
     }
 
     /**
      * Display the private acknowledgement screen.
      */
-    public function received(): View
+    public function received(Request $request): View
     {
-        return view('resident.complaint.received');
+        $trackingCode = session('tracking_code') ?: session('recent_complaint_tracking_code');
+
+        return view('resident.complaint.received', [
+            'trackingCode' => $trackingCode,
+        ]);
     }
 }

@@ -31,16 +31,20 @@
         Your dispute complaint request has been forwarded to the <strong>Office of the Lupong Tagapamayapa</strong> at Barangay Calarian.
       </p>
 
-      @if(session('tracking_code'))
+      @php
+        $activeTracking = $trackingCode ?? session('tracking_code') ?? session('recent_complaint_tracking_code');
+      @endphp
+
+      @if(!empty($activeTracking))
       <div style="background: #f0fdf4; border: 1.5px dashed #16a34a; border-radius: 12px; padding: 1.1rem 1.25rem; text-align: center; margin-bottom: 1.75rem;">
         <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: #15803d; letter-spacing: 0.06em; margin-bottom: 0.35rem;">
           Official Intake Tracking Reference
         </div>
         <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 1.45rem; font-weight: 800; color: #166534; letter-spacing: 0.08em;">
-          {{ session('tracking_code') }}
+          {{ $activeTracking }}
         </div>
         <p style="font-size: 0.8rem; color: #4b5563; margin: 0.35rem 0 0; line-height: 1.4;">
-          Please present this tracking reference when inquiring or completing your in-person sworn signing at the Barangay Hall.
+          Please write down or take a screenshot of this tracking reference. You will present this code when completing your in-person sworn signing at the Barangay Hall.
         </p>
       </div>
       @endif

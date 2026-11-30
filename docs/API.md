@@ -24,7 +24,8 @@ Routing is modularized under `routes/` and registered via `routes/web.php`:
 - `routes/resident.php`: Guest resident submissions, tracking, and resolution feedback.
 - `routes/engine.php`: API utilities (e.g. nearby reports Haversine calculation).
 - `routes/staff.php`: Authenticated staff queue, review cards, assignments, and updates.
-- `routes/assignments.php`: Assigned to me at `GET /assignments` (optional `status`) and `GET /assignments/{report}`. Scoped photo requests use `/{report}/photo` and `/{report}/photos/{photo}`. The work actions are `POST /assignments/{report}/acknowledge`, `/updates`, `/resolve`, and `/return-to-staff`. They require an active assignment and return 403 to users outside the current assignment. Out-of-scope reads return 404. Acknowledgement retries preserve the original time and timeline entry.
+- `routes/assignments.php`: Eligible internal assignees use `GET /assignments/dashboard` for personal metrics and `GET /assignments` for Reports with optional `status` and `q` filters. Detail and scoped photos use `GET /assignments/{report}`, `/{report}/photo`, and `/{report}/photos/{photo}`. The work actions are `POST /assignments/{report}/acknowledge`, `/updates`, `/resolve`, and `/return-to-staff`. They require an active assignment and return 403 to users outside the current assignment. Out-of-scope detail reads return 404. Acknowledgement retries preserve the original time and timeline entry. A newly dispatched assignment requires acknowledgement before work or resolution submissions. Resolution requires `proof_photos[]` or `no_photo_reason`.
+- `GET /admin/reports/{report}/assignment-monitor` returns the staff-only internal assignment pipeline, assignee activity, and applicable staff verification controls.
 - `routes/admin.php`: Administrative settings, user management, and security audit logs.
 - `routes/setup.php`: Onboarding setup wizard (WS1).
 - `routes/settings.php`: Dynamic settings, fiscal years, templates, backups, and search (WS1).
@@ -340,7 +341,8 @@ Protected by `auth`, `role:agency`, `agency.active` (or `agencies.manage` on adm
 | `GET` | `/agency/register` | `agency.register` | `guest`, `throttle:5,1` | Agency registration with ID/letter upload. | Built |
 | `POST` | `/agency/register` | `agency.register.store` | `guest`, `throttle:5,1` | Submit credentials and official agency proof. | Built |
 | `GET` | `/agency/pending` | `agency.pending` | `auth` | Awaiting admin account approval landing page.| Built |
-| `GET` | `/agency/referrals` | `agency.referrals.index` | `role:agency, agency.active` | Outside agency referral inbox. | Built |
+| `GET` | `/agency/dashboard` | `agency.dashboard` | `role:agency, agency.active` | Office-scoped counts, trends, and recent referrals. | Built |
+| `GET` | `/agency/referrals` | `agency.referrals.index` | `role:agency, agency.active` | Office-scoped Reports list with `q` and `status` filters. | Built |
 | `GET` | `/agency/referrals/{id}` | `agency.referrals.show` | `role:agency, agency.active` | Referral case dossier & paper attachments. | Built |
 | `POST` | `/agency/referrals/{id}/accept` | `agency.referrals.accept` | `role:agency, agency.active` | Agency acknowledgment of referred case. | Built |
 | `POST` | `/agency/referrals/{id}/updates` | `agency.referrals.updates.store`| `role:agency, agency.active` | Agency progress milestone or resolution update. | Built |

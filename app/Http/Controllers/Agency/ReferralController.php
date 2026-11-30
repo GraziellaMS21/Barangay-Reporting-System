@@ -6,9 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Referral;
 use App\Models\ReferralAttachment;
 use App\Models\ReferralUpdate;
+use App\Models\ReportThreadMessage;
 use App\Services\AuditLogger;
 use App\Services\ReferralService;
+use App\Services\ReportStatusService;
 use App\Support\AssignmentWorkspace;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,32 +22,96 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReferralController extends Controller
 {
-    public function index(Request $request): View
+    private const ACTIVE_STATUSES = ['sent', 'acknowledged', 'action_taken', 'in_progress', 'on_hold'];
+
+    private function assignedReferrals(Request $request): Builder
     {
         $user = $request->user();
-        abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
-        $status = $request->query('status', 'active');
+        abort_if(! $user->office_id || ! $user->office?->is_active, 403);
 
-        $query = AssignmentWorkspace::visibleItems(Referral::query(), $user)->with(['report.category', 'report.purok'])->latest();
+        return AssignmentWorkspace::visibleItems(Referral::query(), $user)->where('status', '!=', 'prepared');
+    }
+
+    public function dashboard(Request $request): View
+    {
+        $base = $this->assignedReferrals($request);
+        $now = now()->toImmutable();
+        $finished = (clone $base)->where('status', 'closed')->where('outcome', 'resolved');
+        $statusCounts = (clone $base)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $total = $statusCounts->sum();
+        $resolved = $finished->count();
+        $metrics = [
+            ['Total reports assigned', $total, 'inbox'],
+            ['Finished / resolved', $resolved, 'circle-check'],
+            ['Pending / in progress', $statusCounts->only(self::ACTIVE_STATUSES)->sum(), 'clock'],
+            ['Overdue reports', (clone $base)->whereIn('status', self::ACTIVE_STATUSES)
+                ->where(fn (Builder $dates) => $dates->where('expected_completion_date', '<', $now->toDateString())
+                    ->orWhere(fn (Builder $followUp) => $followUp->whereNull('expected_completion_date')->where('follow_up_at', '<', $now)))
+                ->count(), 'calendar-xmark'],
+            ['Completion rate', ($total ? round(100 * $resolved / $total, 1) : 0).'%', 'percent'],
+            ['Assigned this month', (clone $base)->whereBetween('sent_at', [$now->startOfMonth(), $now])->count(), 'calendar-days'],
+            ['Assigned this week', (clone $base)->whereBetween('sent_at', [$now->startOfWeek(), $now])->count(), 'calendar-week'],
+        ];
+        $months = collect(range(5, 0))->map(fn (int $offset) => $now->startOfMonth()->subMonths($offset));
+        $received = $this->monthlyCounts(clone $base, 'sent_at', $months->first(), $now);
+        $completed = $this->monthlyCounts($finished, 'closed_at', $months->first(), $now);
+        $categories = Referral::query()->whereIn('referrals.id', (clone $base)->select('id'))
+            ->leftJoin('reports', 'reports.id', '=', 'referrals.report_id')
+            ->leftJoin('categories', 'categories.id', '=', 'reports.category_id')
+            ->selectRaw("case when referrals.case_id is not null and referrals.report_id is null then 'Barangay Case' else coalesce(categories.name, 'Uncategorized') end as category_label, count(*) as total")
+            ->groupBy('category_label')->orderByDesc('total')->orderBy('category_label')->pluck('total', 'category_label');
+        $charts = [
+            ['Reports by status', 'doughnut', [
+                'labels' => $statusCounts->keys()->map(fn (string $status) => Referral::STATUSES[$status] ?? ucfirst(str_replace('_', ' ', $status)))->all(),
+                'counts' => $statusCounts->values()->all(),
+            ]],
+            ['Received and finished by month', 'line', [
+                'labels' => $months->map(fn ($month) => $month->format('M Y'))->all(),
+                'counts' => $months->map(fn ($month) => $received[$month->format('Y-m')] ?? 0)->all(),
+                'label' => 'Received',
+                'comparison' => $months->map(fn ($month) => $completed[$month->format('Y-m')] ?? 0)->all(),
+            ]],
+            ['Reports by category', 'horizontal-bar', ['labels' => $categories->keys()->all(), 'counts' => $categories->values()->all()]],
+        ];
+        $recent = (clone $base)->with(['report.category', 'case'])->latest('sent_at')->latest('id')->limit(5)->get();
+
+        return view('agency.referrals.dashboard', compact('metrics', 'charts', 'recent'));
+    }
+
+    private function monthlyCounts(Builder $query, string $column, \DateTimeInterface $start, \DateTimeInterface $end): array
+    {
+        return $query->whereBetween($column, [$start, $end])
+            ->selectRaw("substr($column, 1, 7) as month_key, count(*) as total")
+            ->groupBy('month_key')->pluck('total', 'month_key')->all();
+    }
+
+    public function index(Request $request): View
+    {
+        $filters = $request->validate(['status' => ['nullable', 'string'], 'q' => ['nullable', 'string', 'max:120']]);
+        $status = $filters['status'] ?? 'active';
+        $search = trim($filters['q'] ?? '');
+
+        $base = $this->assignedReferrals($request);
+        $query = (clone $base)->with(['report.category', 'report.purok'])->latest();
+        $query->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $match) => $match
+            ->where('reference_no', 'like', '%'.$search.'%')
+            ->orWhere('referral_text', 'like', '%'.$search.'%')
+            ->orWhereHas('report', fn (Builder $report) => $report->where('tracking_code', 'like', '%'.$search.'%'))
+            ->orWhereHas('case', fn (Builder $case) => $case->where('case_number', 'like', '%'.$search.'%'))));
 
         if ($status === 'active') {
-            $query->whereIn('status', ['sent', 'acknowledged', 'action_taken']);
+            $query->whereIn('status', self::ACTIVE_STATUSES);
         } elseif ($status !== 'all') {
             $query->where('status', $status);
         }
 
         $referrals = $query->paginate(20)->withQueryString();
 
-        $counts = [
-            'active' => AssignmentWorkspace::visibleItems(Referral::query(), $user)->whereIn('status', ['sent', 'acknowledged', 'action_taken'])->count(),
-            'sent' => AssignmentWorkspace::visibleItems(Referral::query(), $user)->where('status', 'sent')->count(),
-            'acknowledged' => AssignmentWorkspace::visibleItems(Referral::query(), $user)->where('status', 'acknowledged')->count(),
-            'action_taken' => AssignmentWorkspace::visibleItems(Referral::query(), $user)->where('status', 'action_taken')->count(),
-            'closed' => AssignmentWorkspace::visibleItems(Referral::query(), $user)->where('status', 'closed')->count(),
-            'all' => AssignmentWorkspace::visibleItems(Referral::query(), $user)->count(),
-        ];
+        $counts = $base->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $counts['all'] = $counts->sum();
+        $counts['active'] = $counts->only(self::ACTIVE_STATUSES)->sum();
 
-        return view('agency.referrals.index', compact('referrals', 'counts', 'status'));
+        return view('agency.referrals.index', compact('referrals', 'counts', 'status', 'search'));
     }
 
     public function show(Request $request, Referral $referral, AuditLogger $auditLogger): View
@@ -159,7 +226,7 @@ class ReferralController extends Controller
 
             $visibleToResident = $request->boolean('visible_to_resident', true);
 
-            DB::transaction(function () use ($referral, $validated, $request, $auditLogger, $visibleToResident, $referralService) {
+            DB::transaction(function () use ($referral, $validated, $request, $auditLogger, $visibleToResident) {
                 $oldStatus = $referral->status;
                 $referral->update([
                     'status' => 'action_taken',
@@ -188,7 +255,7 @@ class ReferralController extends Controller
                 if ($referral->report) {
                     $report = $referral->report;
                     if (in_array($report->status, ['referred', 'on_hold'], true)) {
-                        app(\App\Services\ReportStatusService::class)->transition(
+                        app(ReportStatusService::class)->transition(
                             $report,
                             'in_progress',
                             'Agency inspection / response action in progress: '.Str::limit($validated['note'], 120),
@@ -247,7 +314,7 @@ class ReferralController extends Controller
                 ]);
 
                 if ($referral->report) {
-                    app(\App\Services\ReportStatusService::class)->transition(
+                    app(ReportStatusService::class)->transition(
                         $referral->report,
                         'on_hold',
                         "Placed on hold by {$referral->agencyDisplayName()}: {$validated['reason']}",
@@ -314,7 +381,7 @@ class ReferralController extends Controller
                             ]);
 
                             if ($report->status !== 'in_progress') {
-                                app(\App\Services\ReportStatusService::class)->transition(
+                                app(ReportStatusService::class)->transition(
                                     $report,
                                     'in_progress',
                                     "Agency marked as resolved: {$validated['note']} (awaiting barangay verification)",
@@ -343,7 +410,7 @@ class ReferralController extends Controller
                                 'closed_at' => now(),
                             ]);
 
-                            app(\App\Services\ReportStatusService::class)->transition(
+                            app(ReportStatusService::class)->transition(
                                 $report,
                                 'awaiting_confirmation',
                                 "Agency resolved: {$validated['note']}",
@@ -398,7 +465,7 @@ class ReferralController extends Controller
             ]);
 
             if ($referral->report) {
-                \App\Models\ReportThreadMessage::create([
+                ReportThreadMessage::create([
                     'report_id' => $referral->report->id,
                     'sender_id' => $request->user()->id,
                     'sender_role' => 'agency',

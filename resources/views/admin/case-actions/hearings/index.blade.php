@@ -1,13 +1,11 @@
 @extends('layouts.admin')
 
+@section('title', 'Conciliation Hearings')
+@section('page-heading', 'Conciliation Hearings')
+
 @section('content')
-<div class="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-    <div class="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <h1 class="text-2xl font-bold text-slate-900">Conciliation Hearings</h1>
-            <p class="mt-1 text-sm text-slate-600">Mediation and conciliation hearing schedule across all barangay cases.</p>
-        </div>
-    </div>
+<x-ui.queue-header title="Conciliation Hearings"
+    subtitle="Mediation and conciliation hearing schedule across all barangay cases." />
 
     <!-- Quick Stats -->
     <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
@@ -21,32 +19,18 @@
         </div>
     </div>
 
-    <!-- Filter Bar -->
-    <div class="flex items-center gap-2 border-b border-slate-200 pb-2">
-        <a href="{{ route('admin.hearings.index', ['filter' => 'upcoming']) }}" class="px-3 py-1.5 text-xs font-semibold rounded-md {{ $filter === 'upcoming' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100' }}">
-            Upcoming
-        </a>
-        <a href="{{ route('admin.hearings.index', ['filter' => 'today']) }}" class="px-3 py-1.5 text-xs font-semibold rounded-md {{ $filter === 'today' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100' }}">
-            Today ({{ $todayCount }})
-        </a>
-        <a href="{{ route('admin.hearings.index', ['filter' => 'past']) }}" class="px-3 py-1.5 text-xs font-semibold rounded-md {{ $filter === 'past' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100' }}">
-            Past Proceedings
-        </a>
-        <a href="{{ route('admin.hearings.index', ['filter' => 'all']) }}" class="px-3 py-1.5 text-xs font-semibold rounded-md {{ $filter === 'all' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100' }}">
-            All
-        </a>
-    </div>
-
-    <!-- Hearings Table -->
-    @if($hearings->isEmpty())
-        <div class="rounded-xl border border-dashed border-slate-300 p-12 text-center bg-white">
-            <i class="fa-solid fa-calendar-xmark text-4xl text-slate-400 mb-3"></i>
-            <h3 class="text-base font-bold text-slate-800">No hearings found</h3>
-            <p class="mt-1 text-xs text-slate-500">There are no hearings matching the selected filter.</p>
-        </div>
-    @else
-        <div class="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-            <table class="w-full text-left text-xs table-fixed responsive-card-table">
+<x-ui.queue-card>
+    <x-ui.queue-toolbar :action="route('admin.hearings.index')">
+        <x-ui.queue-search name="q" :value="$search" placeholder="Case number, title, or venue..." />
+        <label for="hearing-filter" class="sr-only">Schedule</label>
+        <select id="hearing-filter" name="filter" class="rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs">
+            @foreach(['upcoming' => 'Upcoming', 'today' => 'Today', 'past' => 'Past proceedings', 'all' => 'All hearings'] as $key => $label)
+                <option value="{{ $key }}" @selected($filter === $key)>{{ $label }}</option>
+            @endforeach
+        </select>
+        <button type="submit" class="btn btn-navy btn-small">Apply</button>
+    </x-ui.queue-toolbar>
+    <x-ui.queue-table class="table-fixed">
                 <thead class="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider">
                     <tr>
                         <th class="py-3 px-4 w-[16%]">Date & Time</th>
@@ -59,7 +43,7 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
-                    @foreach($hearings as $h)
+                    @forelse($hearings as $h)
                         <tr class="hover:bg-slate-50/70 transition-colors">
                             <td data-label="Date & Time" class="py-3 px-4 font-bold text-slate-900">
                                 {{ $h->scheduled_at?->format('M d, Y · h:i A') }}
@@ -91,14 +75,11 @@
                                 </a>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <x-ui.queue-empty :columns="7" message="No hearings match your filters." />
+                    @endforelse
                 </tbody>
-            </table>
-        </div>
-
-        <div class="mt-4">
-            {{ $hearings->links() }}
-        </div>
-    @endif
-</div>
+    </x-ui.queue-table>
+    <x-ui.queue-pagination :records="$hearings" />
+</x-ui.queue-card>
 @endsection

@@ -1824,16 +1824,59 @@
                   placeholder="e.g. Near the chapel, beside school">
 
                 <!-- Landmark Suggestions Container -->
-                <div id="landmark-suggestions-container" style="display:none;margin-top:0.5rem;">
-                  <div style="display:flex;align-items:center;gap:0.4rem;font-size:0.75rem;color:var(--wiz-muted);font-weight:600;margin-bottom:0.3rem;">
-                    <i class="fa-solid fa-wand-magic-sparkles" style="color:var(--wiz-blue);font-size:0.7rem;"></i>
-                    <span data-i18n="loc_suggested_label">Suggested from your pin:</span>
+                <div id="landmark-suggestions-container" style="display:none;margin-top:0.5rem;" role="region" aria-label="Landmark suggestions">
+                  <div id="landmark-suggestions-header" style="display:flex;align-items:center;justify-content:space-between;gap:0.4rem;margin-bottom:0.35rem;">
+                    <div style="display:flex;align-items:center;gap:0.4rem;font-size:0.75rem;color:var(--wiz-muted);font-weight:600;">
+                      <i class="fa-solid fa-wand-magic-sparkles" style="color:var(--wiz-blue);font-size:0.7rem;"></i>
+                      <span data-i18n="loc_suggested_label">Suggested from your pin:</span>
+                    </div>
+                    <button type="button" id="btn-dismiss-suggestion" onclick="dismissLandmarkSuggestion()" style="background:none;border:none;font-size:0.72rem;color:var(--wiz-muted);cursor:pointer;padding:0.1rem 0.35rem;border-radius:4px;display:flex;align-items:center;gap:0.25rem;" title="Dismiss">
+                      <i class="fa-solid fa-xmark"></i> <span data-i18n="btn_dismiss">Dismiss</span>
+                    </button>
                   </div>
-                  <div id="landmark-suggestions-loading" style="display:none;align-items:center;gap:0.4rem;font-size:0.75rem;color:var(--wiz-muted);padding:0.25rem 0;">
-                    <i class="fa-solid fa-spinner fa-spin" style="font-size:0.72rem;"></i>
-                    <span data-i18n="loc_suggested_loading">Finding nearby landmarks...</span>
+
+                  <div id="landmark-suggestions-loading" style="display:none;align-items:center;gap:0.4rem;font-size:0.75rem;color:var(--wiz-muted);padding:0.35rem 0.5rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
+                    <i class="fa-solid fa-spinner fa-spin" style="font-size:0.72rem;color:var(--wiz-blue);"></i>
+                    <span data-i18n="loc_suggested_loading">Finding nearby landmarks or streets...</span>
                   </div>
-                  <div id="landmark-suggestions-list" style="display:flex;flex-wrap:wrap;gap:0.35rem;"></div>
+
+                  <!-- Found Suggestion Banner with Accept / Dismiss -->
+                  <div id="landmark-suggestion-banner" style="display:none;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:0.5rem 0.65rem;margin-bottom:0.35rem;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+                      <div style="display:flex;align-items:center;gap:0.4rem;font-size:0.8rem;color:#1e40af;font-weight:600;min-width:0;flex:1;">
+                        <i class="fa-solid fa-location-dot" style="flex-shrink:0;"></i>
+                        <span id="landmark-suggested-text" style="word-break:break-word;"></span>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:0.35rem;flex-shrink:0;">
+                        <button type="button" id="btn-accept-suggestion" class="wizard-btn-primary" style="padding:0.25rem 0.65rem;font-size:0.75rem;height:auto;min-height:unset;line-height:1.2;" onclick="acceptLandmarkSuggestion()">
+                          <i class="fa-solid fa-check" style="font-size:0.7rem;margin-right:0.25rem;"></i>
+                          <span data-i18n="btn_accept">Accept</span>
+                        </button>
+                        <button type="button" class="wizard-btn-outline" style="padding:0.25rem 0.55rem;font-size:0.75rem;height:auto;min-height:unset;line-height:1.2;background:#ffffff;" onclick="dismissLandmarkSuggestion()">
+                          <span data-i18n="btn_dismiss">Dismiss</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Other suggestion chips if multiple exist -->
+                  <div id="landmark-suggestions-list" style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-top:0.25rem;"></div>
+
+                  <!-- Cannot Detect Error Banner with Dismiss -->
+                  <div id="landmark-suggestions-error" style="display:none;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:0.5rem 0.65rem;font-size:0.78rem;color:#92400e;">
+                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.5rem;">
+                      <div style="display:flex;align-items:flex-start;gap:0.4rem;">
+                        <i class="fa-solid fa-circle-exclamation" style="margin-top:0.15rem;color:#d97706;flex-shrink:0;"></i>
+                        <div>
+                          <strong data-i18n="loc_suggest_error_title">Cannot detect nearby landmark or street.</strong>
+                          <span style="display:block;font-size:0.74rem;color:#78350f;margin-top:0.1rem;" data-i18n="loc_suggest_error_desc">Please fill in the landmark or street field manually above.</span>
+                        </div>
+                      </div>
+                      <button type="button" onclick="dismissLandmarkSuggestion()" style="background:none;border:none;color:#92400e;font-size:0.75rem;cursor:pointer;padding:0.1rem 0.3rem;flex-shrink:0;" title="Dismiss">
+                        <i class="fa-solid fa-xmark"></i>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -2331,7 +2374,11 @@
         legend_mock_puroks: "Mock Puroks 1–7",
         legend_hint: "Click a Purok to highlight it and drop a pin, or click anywhere on the map.",
         loc_suggested_label: "Suggested from your pin:",
-        loc_suggested_loading: "Finding nearby landmarks..."
+        loc_suggested_loading: "Finding nearby landmarks or streets...",
+        loc_suggest_error_title: "Cannot detect nearby landmark or street.",
+        loc_suggest_error_desc: "Please fill in the landmark or street field manually above.",
+        btn_accept: "Accept",
+        btn_dismiss: "Dismiss"
       },
       fil: {
         hero_title: "Mag-ulat ng concern sa Barangay Calarian",
@@ -2482,7 +2529,11 @@
         legend_mock_puroks: "Mga Mock Purok 1–7",
         legend_hint: "Pindutin ang isang Purok upang mai-highlight at malagyan ng pin, o mag-click kahit saan sa mapa.",
         loc_suggested_label: "Iminungkahi mula sa iyong pin:",
-        loc_suggested_loading: "Naghahanap ng mga kalapit na landmark..."
+        loc_suggested_loading: "Naghahanap ng mga kalapit na landmark o kalye...",
+        loc_suggest_error_title: "Hindi matukoy ang kalapit na landmark o kalye.",
+        loc_suggest_error_desc: "Mangyaring ilagay nang manu-mano ang landmark o kalye sa itaas.",
+        btn_accept: "Tanggapin",
+        btn_dismiss: "I-dismiss"
       }
     };
 
@@ -2584,6 +2635,9 @@
       if (targetStep === 2) {
         if (!mapInstance && typeof initReportMap === 'function') {
           initReportMap();
+        }
+        if (typeof renderLocationState === 'function') {
+          renderLocationState();
         }
         requestAnimationFrame(() => {
           if (mapInstance) {
@@ -3121,6 +3175,7 @@
 
       if (mapEl._leaflet_id && window.leafletMapInstance) {
         mapInstance = window.leafletMapInstance;
+        window.mapInstance = mapInstance;
         return;
       }
 
@@ -3137,6 +3192,7 @@
       }).setView(CALARIAN_CENTER, 15);
 
       window.leafletMapInstance = mapInstance;
+      window.mapInstance = mapInstance;
 
       if (window.setupCooperativeMapGestures) {
         window.setupCooperativeMapGestures(mapInstance, mapEl);
@@ -3185,21 +3241,24 @@
       const oldPurok = parseInt(document.getElementById('purok_id')?.value, 10);
       const oldLandmark = (document.getElementById('landmark')?.value || '').trim();
 
-      if (!Number.isNaN(oldLat) && !Number.isNaN(oldLng)) {
+      const initialLat = !Number.isNaN(oldLat) ? oldLat : locationState.lat;
+      const initialLng = !Number.isNaN(oldLng) ? oldLng : locationState.lng;
+
+      if (initialLat != null && initialLng != null && !Number.isNaN(initialLat) && !Number.isNaN(initialLng)) {
         setLocationState({
-          lat: oldLat,
-          lng: oldLng,
-          purokId: !Number.isNaN(oldPurok) ? oldPurok : null,
-          landmark: oldLandmark,
+          lat: initialLat,
+          lng: initialLng,
+          purokId: !Number.isNaN(oldPurok) ? oldPurok : locationState.purokId,
+          landmark: oldLandmark || locationState.landmark,
           source: 'init'
         });
-        mapInstance.setView([oldLat, oldLng], 16);
-      } else if (!Number.isNaN(oldPurok) || oldLandmark) {
+        mapInstance.setView([initialLat, initialLng], 16);
+      } else if (!Number.isNaN(oldPurok) || oldLandmark || locationState.purokId || locationState.landmark) {
         setLocationState({
           lat: null,
           lng: null,
-          purokId: !Number.isNaN(oldPurok) ? oldPurok : null,
-          landmark: oldLandmark,
+          purokId: !Number.isNaN(oldPurok) ? oldPurok : locationState.purokId,
+          landmark: oldLandmark || locationState.landmark,
           source: 'init'
         });
       }
@@ -4587,11 +4646,12 @@
       if (purokEl) purokEl.value = locationState.purokId != null ? locationState.purokId : '';
 
       // 2. Map Marker
-      if (locationState.lat != null && locationState.lng != null && window.mapInstance) {
+      const currentMap = mapInstance || window.leafletMapInstance || window.mapInstance;
+      if (locationState.lat != null && locationState.lng != null && currentMap) {
         if (window.markerInstance) {
           window.markerInstance.setLatLng([locationState.lat, locationState.lng]);
         } else if (typeof L !== 'undefined') {
-          const m = L.marker([locationState.lat, locationState.lng], { draggable: true }).addTo(window.mapInstance);
+          const m = L.marker([locationState.lat, locationState.lng], { draggable: true }).addTo(currentMap);
           window.markerInstance = m;
           m.setZIndexOffset(1000);
           m.on('drag', e => {
@@ -4611,6 +4671,9 @@
             });
           });
         }
+      } else if (window.markerInstance && currentMap && (locationState.lat == null || locationState.lng == null)) {
+        currentMap.removeLayer(window.markerInstance);
+        window.markerInstance = null;
       }
 
       // 3. Highlight Purok Polygon & Chip
@@ -4906,76 +4969,143 @@
     }
 
     // --- Landmark Suggestions (OSM Reverse Geocoding) ---
+    let currentSuggestedLandmark = null;
+
     function scheduleLandmarkSuggestions(lat, lng) {
       if (landmarkSuggestTimer) clearTimeout(landmarkSuggestTimer);
       const container = document.getElementById('landmark-suggestions-container');
       const loading = document.getElementById('landmark-suggestions-loading');
+      const banner = document.getElementById('landmark-suggestion-banner');
       const list = document.getElementById('landmark-suggestions-list');
+      const errorBox = document.getElementById('landmark-suggestions-error');
 
       if (container) container.style.display = 'block';
       if (loading) loading.style.display = 'flex';
+      if (banner) banner.style.display = 'none';
       if (list) list.innerHTML = '';
+      if (errorBox) errorBox.style.display = 'none';
 
-      // Debounce 800ms after pin placement stops
+      // Debounce 600ms after pin placement stops
       landmarkSuggestTimer = setTimeout(async () => {
         try {
           const res = await fetch(`{{ route('api.location.suggest') }}?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`, {
             headers: { 'Accept': 'application/json' }
           });
           if (loading) loading.style.display = 'none';
-          if (!res.ok) return;
+          if (!res.ok) {
+            showLandmarkSuggestionError();
+            return;
+          }
           const data = await res.json();
-          renderLandmarkSuggestions(data.suggestions || []);
+          const suggestions = (data && Array.isArray(data.suggestions)) ? data.suggestions : [];
+          if (!suggestions.length) {
+            showLandmarkSuggestionError();
+          } else {
+            renderLandmarkSuggestions(suggestions);
+          }
         } catch (e) {
           if (loading) loading.style.display = 'none';
+          showLandmarkSuggestionError();
         }
-      }, 800);
+      }, 600);
+    }
+
+    function showLandmarkSuggestionError() {
+      const container = document.getElementById('landmark-suggestions-container');
+      const loading = document.getElementById('landmark-suggestions-loading');
+      const banner = document.getElementById('landmark-suggestion-banner');
+      const list = document.getElementById('landmark-suggestions-list');
+      const errorBox = document.getElementById('landmark-suggestions-error');
+
+      if (container) container.style.display = 'block';
+      if (loading) loading.style.display = 'none';
+      if (banner) banner.style.display = 'none';
+      if (list) list.innerHTML = '';
+      if (errorBox) errorBox.style.display = 'block';
     }
 
     function clearLandmarkSuggestions() {
       if (landmarkSuggestTimer) clearTimeout(landmarkSuggestTimer);
       const container = document.getElementById('landmark-suggestions-container');
-      const list = document.getElementById('landmark-suggestions-list');
       if (container) container.style.display = 'none';
-      if (list) list.innerHTML = '';
+      currentSuggestedLandmark = null;
     }
 
     function renderLandmarkSuggestions(suggestions) {
       const container = document.getElementById('landmark-suggestions-container');
+      const banner = document.getElementById('landmark-suggestion-banner');
+      const textEl = document.getElementById('landmark-suggested-text');
       const list = document.getElementById('landmark-suggestions-list');
-      if (!list || !container) return;
-      list.innerHTML = '';
+      const errorBox = document.getElementById('landmark-suggestions-error');
+      if (!container) return;
 
       if (!suggestions || !suggestions.length) {
-        container.style.display = 'none';
+        showLandmarkSuggestionError();
         return;
       }
 
+      if (errorBox) errorBox.style.display = 'none';
       container.style.display = 'block';
-      suggestions.forEach((item, index) => {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'landmark-suggestion-chip';
-        chip.innerHTML = `<i class="fa-solid fa-location-dot" style="color:var(--wiz-blue);font-size:0.68rem;"></i> <span>${escapeHtml(item.label || item.name)}</span>`;
-        chip.addEventListener('click', () => {
-          const input = document.getElementById('landmark');
-          if (input) {
-            input.value = item.label || item.name;
-            landmarkUserTyped = true;
-            setLocationState({ landmark: input.value });
-          }
-        });
-        list.appendChild(chip);
 
-        // Auto-fill into Landmark input if field is untouched & empty (first suggestion)
-        if (index === 0 && !landmarkUserTyped) {
-          const input = document.getElementById('landmark');
-          if (input && input.value.trim() === '') {
-            input.value = item.label || item.name;
-            setLocationState({ landmark: input.value });
-          }
+      // Primary suggestion
+      const primary = suggestions[0];
+      currentSuggestedLandmark = primary.label || primary.name;
+
+      if (banner && textEl) {
+        textEl.textContent = currentSuggestedLandmark;
+        banner.style.display = 'block';
+      }
+
+      // Additional chips if more than 1
+      if (list) {
+        list.innerHTML = '';
+        if (suggestions.length > 1) {
+          suggestions.slice(1).forEach(item => {
+            const val = item.label || item.name;
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'landmark-suggestion-chip';
+            chip.innerHTML = `<i class="fa-solid fa-location-dot" style="color:var(--wiz-blue);font-size:0.68rem;"></i> <span>${escapeHtml(val)}</span>`;
+            chip.addEventListener('click', () => {
+              applyLandmarkValue(val);
+            });
+            list.appendChild(chip);
+          });
         }
-      });
+      }
     }
+
+    function acceptLandmarkSuggestion() {
+      if (currentSuggestedLandmark) {
+        applyLandmarkValue(currentSuggestedLandmark);
+        const banner = document.getElementById('landmark-suggestion-banner');
+        if (banner) {
+          banner.style.background = '#f0fdf4';
+          banner.style.borderColor = '#bbf7d0';
+          banner.innerHTML = `<span style="font-size:0.78rem;color:#15803d;font-weight:600;"><i class="fa-solid fa-check" style="margin-right:0.3rem;"></i>${currentLang === 'fil' ? 'Nailagay na sa landmark field.' : 'Applied to landmark field.'}</span>`;
+          setTimeout(() => {
+            dismissLandmarkSuggestion();
+          }, 1500);
+        }
+      }
+    }
+
+    function applyLandmarkValue(val) {
+      const input = document.getElementById('landmark');
+      if (input) {
+        input.value = val;
+        landmarkUserTyped = true;
+        setLocationState({ landmark: val });
+        input.focus();
+      }
+    }
+
+    function dismissLandmarkSuggestion() {
+      const container = document.getElementById('landmark-suggestions-container');
+      if (container) container.style.display = 'none';
+    }
+
+    window.acceptLandmarkSuggestion = acceptLandmarkSuggestion;
+    window.dismissLandmarkSuggestion = dismissLandmarkSuggestion;
   </script>
 @endsection

@@ -20,16 +20,26 @@ class AgencyManagementController extends Controller
 {
     public function index(Request $request): View
     {
-        $status = $request->query('status', 'agencies');
+        $filters = $request->validate(['status' => ['nullable', 'string'], 'q' => ['nullable', 'string', 'max:120']]);
+        $status = $filters['status'] ?? 'agencies';
+        $search = trim($filters['q'] ?? '');
+        $term = '%'.$search.'%';
 
         $agencies = Office::where(function ($query) {
-                $query->where('is_external', true)->orWhere('type', 'external');
-            })
+            $query->where('is_external', true)->orWhere('type', 'external');
+        })
+            ->when($search !== '', fn ($query) => $query->where(fn ($match) => $match
+                ->where('name', 'like', $term)->orWhere('code', 'like', $term)))
             ->with(['users' => fn ($q) => $q->where('role', 'agency')])
             ->orderBy('name')
             ->get();
 
         $query = AgencyRegistration::with(['user', 'office'])->latest();
+        if ($search !== '') {
+            $query->where(fn ($match) => $match->where('agency_name_claimed', 'like', $term)
+                ->orWhereHas('office', fn ($office) => $office->where('name', 'like', $term))
+                ->orWhereHas('user', fn ($user) => $user->where('name', 'like', $term)->orWhere('email', 'like', $term)));
+        }
 
         if ($status !== 'all' && $status !== 'agencies') {
             $query->where('status', $status);
@@ -46,7 +56,7 @@ class AgencyManagementController extends Controller
             'all' => AgencyRegistration::count(),
         ];
 
-        return view('admin.agencies.index', compact('registrations', 'counts', 'status', 'agencies'));
+        return view('admin.agencies.index', compact('registrations', 'counts', 'status', 'agencies', 'search'));
     }
 
     public function show(AgencyRegistration $registration): View

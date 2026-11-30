@@ -4,13 +4,13 @@
 @section('page-heading', 'User Accounts Directory')
 
 @section('content')
-<x-ui.page-header title="User Accounts Directory" subtitle="Manage administrator and barangay staff logins, role presets, and granular permissions.">
+<x-ui.queue-header title="User Accounts Directory" subtitle="Manage administrator and barangay staff logins, role presets, and granular permissions.">
     <x-slot:actions>
-        <x-ui.button variant="primary" :href="route('admin.users.create')">
-            <i class="fa-solid fa-user-plus"></i> + Add User
-        </x-ui.button>
+        <a class="btn btn-navy btn-small" href="{{ route('admin.users.create') }}">
+            <i class="fa-solid fa-user-plus" aria-hidden="true"></i> Add User
+        </a>
     </x-slot:actions>
-</x-ui.page-header>
+</x-ui.queue-header>
 
 @if(session('requires_reassignment_confirm'))
     <div class="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
@@ -57,12 +57,9 @@
     </div>
 @endif
 
-<x-ui.card class="mb-6">
-    <form method="GET" action="{{ route('admin.users.index') }}" class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
-        <x-ui.form-field label="Search Name / Email" name="q">
-            <input type="text" name="q" value="{{ request('q') }}" placeholder="Search user..."
-                   class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-        </x-ui.form-field>
+<x-ui.queue-card>
+    <x-ui.queue-toolbar :action="route('admin.users.index')">
+        <x-ui.queue-search id="q" :value="request('q')" label="Search accounts" placeholder="Name or email..." />
 
         <x-ui.form-field label="Role" name="role">
             <select name="role" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
@@ -74,13 +71,12 @@
         </x-ui.form-field>
 
         <div class="flex items-center gap-2">
-            <x-ui.button type="submit" variant="secondary">Filter</x-ui.button>
+            <button type="submit" class="btn btn-navy btn-small">Apply</button>
             <x-ui.button variant="ghost" :href="route('admin.users.index')">Clear</x-ui.button>
         </div>
-    </form>
-</x-ui.card>
+    </x-ui.queue-toolbar>
 
-<x-ui.table class="users-directory-table">
+<x-ui.queue-table class="table-fixed">
     <x-slot:header>
         <tr>
             <th class="px-4 py-3 w-[22%]">Name</th>
@@ -132,13 +128,13 @@
                 {{ $u->last_login_at ? $u->last_login_at->diffForHumans() : 'Never' }}
             </td>
             <td data-label="Actions" class="px-4 py-3 text-right">
-                <div class="flex items-center justify-end gap-2">
+                <div class="flex flex-wrap items-center justify-end gap-2">
                     <x-ui.button size="sm" variant="primary" :href="route('admin.users.edit', $u)">Edit</x-ui.button>
-                    <details class="user-actions-menu relative text-left">
+                    <details class="user-actions-menu relative open:flex open:w-full open:flex-col open:items-end">
                         <summary class="inline-flex min-h-9 w-9 cursor-pointer list-none items-center justify-center rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600" aria-label="More actions for {{ $u->name }}" title="More actions">
                             <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
                         </summary>
-                        <div class="mt-2 grid min-w-48 gap-1 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
+                        <div class="mt-2 grid min-w-48 gap-1 rounded-lg border border-slate-200 bg-white p-2 text-left shadow-lg">
                             @if($u->role === 'staff')
                                 <a href="{{ route('admin.users.permissions.edit', $u) }}" class="rounded px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">Permissions</a>
                             @endif
@@ -160,13 +156,9 @@
             </td>
         </tr>
     @empty
-        <tr>
-            <td colspan="7" class="px-4 py-8 text-center text-slate-500">No user accounts match the current filter.</td>
-        </tr>
-    @endforelse
-</x-ui.table>
-
-<div class="mt-4">
-    {{ $users->links() }}
-</div>
+            <x-ui.queue-empty :columns="7" message="No user accounts match your filters." />
+        @endforelse
+</x-ui.queue-table>
+<x-ui.queue-pagination :records="$users" />
+</x-ui.queue-card>
 @endsection

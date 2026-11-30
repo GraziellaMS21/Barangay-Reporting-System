@@ -27,6 +27,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin,staff'])
         Route::get('/reports/{report}/photos/{photo}', [AdminReportController::class, 'showPhoto'])->name('reports.photos.show');
         Route::get('/reports/{report}/proofs/{proof}', [AdminReportController::class, 'showProofPhoto'])->name('reports.proofs.show');
         Route::get('/reports/{report}/review-ai', [AdminReportController::class, 'reviewAiStatus'])->name('reports.review-ai');
+        Route::get('/reports/{report}/assignment-monitor', [AdminReportController::class, 'assignmentMonitor'])->name('reports.assignment-monitor');
         // Review form also carries "Prepare referral" (POST from card 3, Mode B),
         // so accept both verbs through the same endpoint.
         Route::patch('/reports/{report}/review-info', [AdminReportController::class, 'editReviewInfo'])->name('reports.review-info');

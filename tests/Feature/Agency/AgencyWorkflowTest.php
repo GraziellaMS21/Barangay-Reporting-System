@@ -130,6 +130,20 @@ class AgencyWorkflowTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('REF-A-001');
         $response->assertDontSee('REF-B-001');
+        $this->get(route('agency.dashboard'))->assertOk()->assertViewIs('agency.referrals.dashboard')
+            ->assertSee('Recent assignments')->assertSee('REF-A-001')->assertDontSee('REF-B-001')
+            ->assertViewHas('metrics', fn (array $metrics) => $metrics[0][1] === 1 && $metrics[4][1] === '0%');
+        $this->get(route('agency.referrals.index', ['status' => 'all', 'q' => 'Welfare check']))
+            ->assertOk()->assertSee('No reports match your filters.')->assertDontSee('REF-B-001');
+
+        foreach (range(1, 21) as $index) {
+            $referralA->replicate()->fill(['reference_no' => 'REF-A-PAGE-'.$index])->save();
+        }
+        $referralA->replicate()->fill(['reference_no' => 'REF-A-CLOSED', 'status' => 'closed'])->save();
+        $this->get(route('agency.referrals.index', ['status' => 'sent', 'q' => 'Investigation']))
+            ->assertOk()->assertSee('data-table-queue', false)
+            ->assertSee('status=sent&amp;q=Investigation&amp;page=2', false)
+            ->assertDontSee('REF-B-001')->assertDontSee('REF-A-CLOSED');
 
         // Direct show scoping
         $this->actingAs($agencyUserA)->get(route('agency.referrals.show', $referralA))->assertStatus(200);
@@ -164,12 +178,25 @@ class AgencyWorkflowTest extends TestCase
         ]);
 
         // Acknowledge
+        $this->actingAs($agencyUser)->get(route('agency.referrals.show', $referral))
+            ->assertOk()
+            ->assertSee('Referral Delivery & Resolution Pipeline')
+            ->assertSeeInOrder(['Referral dossier', 'Evidence', 'Timeline', 'Messages', 'Road repair matter', 'Agency Actions'])
+            ->assertSee('aria-controls="referral-acknowledge"', false)
+            ->assertDontSee('aria-controls="referral-action_taken"', false);
+
         $ackResponse = $this->actingAs($agencyUser)->post(route('agency.referrals.update', $referral), [
             'action_type' => 'acknowledge',
             'agency_reference_no' => 'ENG-CASE-99',
         ]);
         $ackResponse->assertRedirect(route('agency.referrals.show', $referral));
         $this->assertDatabaseHas('referrals', ['id' => $referral->id, 'status' => 'acknowledged', 'agency_reference_no' => 'ENG-CASE-99']);
+        $this->get(route('agency.referrals.show', $referral))->assertOk()
+            ->assertSee('ENG-CASE-99')
+            ->assertSee('aria-controls="referral-action_taken"', false)
+            ->assertSee('aria-controls="referral-on_hold"', false)
+            ->assertSee('aria-controls="referral-mark_resolved"', false)
+            ->assertDontSee('aria-controls="referral-acknowledge"', false);
 
         // Action taken
         $actionResponse = $this->actingAs($agencyUser)->post(route('agency.referrals.update', $referral), [
@@ -178,6 +205,8 @@ class AgencyWorkflowTest extends TestCase
         ]);
         $actionResponse->assertRedirect(route('agency.referrals.show', $referral));
         $this->assertDatabaseHas('referrals', ['id' => $referral->id, 'status' => 'action_taken']);
+        $this->get(route('agency.referrals.show', $referral))->assertOk()
+            ->assertSee('Dispatched engineering inspection team.');
     }
 
     public function test_agency_login_redirects_to_agency_portal(): void
@@ -203,7 +232,7 @@ class AgencyWorkflowTest extends TestCase
             'password' => 'password123',
         ]);
 
-        $response->assertRedirect(route('agency.referrals.index'));
+        $response->assertRedirect(route('agency.dashboard'));
     }
 
     public function test_inactive_agency_user_login_shows_pending_message(): void

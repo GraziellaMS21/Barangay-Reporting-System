@@ -1,31 +1,32 @@
 @extends('layouts.admin')
 
 @section('title', 'Barangay Blotter Registry')
+@section('page-heading', 'Barangay Blotter Registry')
 
 @section('content')
 <div class="w-full min-w-0 space-y-6">
 
     <!-- Page Header -->
-    <x-ui.page-header
+    <x-ui.queue-header
         title="Barangay Blotter Registry"
         subtitle="Official record of incidents, disputes, and events reported to Barangay Calarian"
     >
         <x-slot:actions>
   @can('reports_center.export')
-            <a href="{{ route('admin.blotter.export-csv', request()->query()) }}" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors" data-turbo="false">
+            <a href="{{ route('admin.blotter.export-csv', request()->query()) }}" class="btn btn-outline btn-small" data-turbo="false">
                 <i class="fa-solid fa-download"></i>
                 <span>Export CSV</span>
             </a>
   @endcan
 
             @can('cases.create')
-                <a href="{{ route('admin.blotter.create') }}" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors shadow-sm">
+                <a href="{{ route('admin.blotter.create') }}" class="btn btn-navy btn-small">
                     <i class="fa-solid fa-plus"></i>
                     <span>Create Blotter Entry</span>
                 </a>
             @endcan
         </x-slot:actions>
-    </x-ui.page-header>
+    </x-ui.queue-header>
 
     <!-- Metrics Summary Cards -->
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -64,25 +65,9 @@
         </div>
     </div>
 
-    <div class="directory-table-card">
-        <form method="GET" action="{{ route('admin.blotter.index') }}" class="directory-filter-toolbar">
-            <!-- Search -->
-            <div class="sm:col-span-2 xl:col-span-2">
-                <label for="search" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Search Registry</label>
-                <div class="relative">
-                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                        <i class="fa-solid fa-magnifying-glass text-xs"></i>
-                    </div>
-                    <input
-                        type="text"
-                        name="search"
-                        id="search"
-                        value="{{ $search }}"
-                        placeholder="Blotter #, reporter, respondent, or narrative..."
-                        class="block w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-md focus:ring-1 focus:ring-blue-500 focus:border-blue-500 text-slate-800"
-                    />
-                </div>
-            </div>
+    <x-ui.queue-card>
+        <x-ui.queue-toolbar :action="route('admin.blotter.index')">
+            <x-ui.queue-search id="search" name="search" :value="$search" label="Search registry" placeholder="Blotter number, party, or narrative..." />
 
             <!-- Status Filter -->
             <div>
@@ -120,8 +105,8 @@
 
             <!-- Filter Action Buttons -->
             <div class="flex items-end gap-2 sm:col-span-2 md:col-span-1 xl:col-span-1">
-                <button type="submit" class="flex-1 py-1.5 px-3 text-xs font-semibold text-white bg-slate-800 rounded-md hover:bg-slate-900 transition-colors">
-                    Filter
+                <button type="submit" class="btn btn-navy btn-small">
+                    Apply
                 </button>
                 @if(request()->hasAny(['search', 'status', 'purok_id', 'incident_date_from', 'incident_date_to']))
                     <a href="{{ route('admin.blotter.index') }}" class="py-1.5 px-2 text-xs font-medium text-slate-500 hover:text-slate-800 border border-slate-300 rounded-md bg-white text-center">
@@ -129,11 +114,11 @@
                     </a>
                 @endif
             </div>
-        </form>
+        </x-ui.queue-toolbar>
 
 
     <!-- Blotter Table -->
-    <x-ui.table>
+    <x-ui.queue-table class="table-fixed">
         <x-slot:header>
             <tr>
                 <th scope="col" class="py-3 pl-4 pr-3 sm:pl-6 w-[28%] sm:w-[22%] md:w-[20%]">Blotter No. &amp; Date</th>
@@ -232,25 +217,11 @@
                 </td>
             </tr>
         @empty
-            <tr>
-                <td colspan="6" class="py-12">
-                    <x-ui.empty-state
-                        title="No Blotter Entries Found"
-                        description="No incident reports match the active filter criteria for this fiscal year."
-                    />
-                </td>
-            </tr>
+            <x-ui.queue-empty :columns="6" message="No blotter entries match your filters." />
         @endforelse
-
-        @if($blotters->hasPages())
-            <x-slot:footer>
-                <div class="p-3">
-                    {{ $blotters->links() }}
-                </div>
-            </x-slot:footer>
-        @endif
-    </x-ui.table>
-    </div>
+    </x-ui.queue-table>
+    <x-ui.queue-pagination :records="$blotters" />
+    </x-ui.queue-card>
 
 </div>
 @endsection

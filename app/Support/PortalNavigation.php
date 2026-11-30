@@ -12,7 +12,7 @@ class PortalNavigation
     {
         $route = $item['route'] ?? '';
         $isAssignee = AssignmentWorkspace::appliesTo($user);
-        if ($route === 'assignments.index') {
+        if (in_array($route, ['assignments.dashboard', 'assignments.index'], true)) {
             return $isAssignee;
         }
         if ($isAssignee && Str::is(AssignmentWorkspace::STAFF_REPORT_ROUTES, $route)) {

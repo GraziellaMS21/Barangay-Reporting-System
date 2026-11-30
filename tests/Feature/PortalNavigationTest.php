@@ -32,7 +32,7 @@ class PortalNavigationTest extends TestCase
             'staff@calarian.gov.ph' => ['staff', 'admin.dashboard'],
             'clerk@calarian.gov.ph' => ['staff', 'admin.dashboard'],
             'reviewer@calarian.gov.ph' => ['staff', 'admin.dashboard'],
-            'cswdo@zamboanga.gov.ph' => ['agency', 'agency.referrals.index'],
+            'cswdo@zamboanga.gov.ph' => ['agency', 'agency.dashboard'],
         ] as $email => [$role, $destination]) {
             $user = User::factory()->create(['email' => $email, 'role' => $role]);
             if ($role === 'staff') {

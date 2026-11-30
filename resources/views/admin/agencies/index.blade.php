@@ -6,20 +6,17 @@
 @section('content')
 
 {{-- Page Header --}}
-<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-  <div>
-    <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Partner Agencies</h1>
-    <p class="text-sm text-slate-500 mt-0.5">Manage external government agencies, in-system referral capabilities, and agency user accounts.</p>
-  </div>
+<x-ui.queue-header title="Partner Agencies" subtitle="Manage external agencies, referral capabilities, and agency accounts.">
+  <x-slot:actions>
   <div class="flex items-center gap-3">
     <button type="button" onclick="document.getElementById('createAgencyModal').showModal()"
-            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-xs text-white bg-blue-600 hover:bg-blue-700 shadow-sm transition-colors">
+            class="btn btn-navy btn-small">
       <i class="fa-solid fa-plus text-xs" aria-hidden="true"></i>
       <span>Add Agency</span>
     </button>
   </div>
-</div>
-
+  </x-slot:actions>
+</x-ui.queue-header>
 
 @if($errors->any())
   <div class="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm">
@@ -36,11 +33,11 @@
 @endif
 
 {{-- Status Tabs --}}
-<section class="card rounded-2xl bg-white shadow-sm border border-slate-100">
-  <div class="px-6 pt-5 pb-0">
-    <nav class="-mb-px flex gap-6 overflow-x-auto border-b border-slate-100" aria-label="Status Tabs">
-      @php $currentStatus = request('status', 'agencies'); @endphp
-      <a href="{{ route('admin.agencies.index', ['status' => 'agencies']) }}"
+<x-ui.queue-card>
+  <x-ui.queue-toolbar>
+    <nav class="flex w-full min-w-0 gap-6 overflow-x-auto border-b border-slate-100" aria-label="Status tabs">
+      @php $currentStatus = $status; @endphp
+      <a href="{{ route('admin.agencies.index', ['status' => 'agencies'] + request()->only('q')) }}"
          class="whitespace-nowrap pb-3.5 px-1 border-b-2 font-semibold text-xs uppercase tracking-wider transition-colors {{ $currentStatus === 'agencies' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-400 hover:text-slate-700 hover:border-slate-300' }}">
         Agencies & Accounts
         <span class="ml-1.5 py-0.5 px-2 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800">
@@ -49,7 +46,7 @@
       </a>
 
       @foreach(['pending' => 'Pending Verification', 'approved' => 'Approved Partners', 'all' => 'Legacy Registrations'] as $statusKey => $label)
-        <a href="{{ route('admin.agencies.index', ['status' => $statusKey]) }}"
+        <a href="{{ route('admin.agencies.index', ['status' => $statusKey] + request()->only('q')) }}"
            class="whitespace-nowrap pb-3.5 px-1 border-b-2 font-semibold text-xs uppercase tracking-wider transition-colors {{ $currentStatus === $statusKey ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-400 hover:text-slate-700 hover:border-slate-300' }}">
           {{ $label }}
           @if(isset($counts[$statusKey]) && $counts[$statusKey] > 0)
@@ -60,12 +57,19 @@
         </a>
       @endforeach
     </nav>
-  </div>
+  </x-ui.queue-toolbar>
+  <x-ui.queue-toolbar :action="route('admin.agencies.index')">
+    <input type="hidden" name="status" value="{{ $status }}">
+    <x-ui.queue-search id="agency-search" :value="$search" label="Search partner agencies" placeholder="Agency name or keyword..." />
+    <button type="submit" class="btn btn-navy btn-small">Apply</button>
+    @if($search !== '')
+      <a href="{{ route('admin.agencies.index', ['status' => $status]) }}" class="btn btn-ghost btn-small">Clear</a>
+    @endif
+  </x-ui.queue-toolbar>
 
   @if($currentStatus === 'agencies')
     {{-- Agencies Directory Table --}}
-    <div class="table-wrap">
-      <table class="data-table data-table-cards w-full text-left border-collapse">
+    <x-ui.queue-table class="table-fixed">
         <thead>
           <tr class="bg-slate-50/80 text-slate-500 text-xs font-semibold uppercase tracking-wider">
             <th class="py-3 px-5 rounded-l-lg">Agency Name</th>
@@ -79,7 +83,7 @@
         <tbody class="divide-y divide-slate-100">
           @forelse($agencies as $agency)
             <tr class="hover:bg-slate-50/60 transition-colors">
-              <td class="py-4 px-5">
+              <td data-label="Agency Name" class="py-4 px-5">
                 <div class="font-bold text-sm text-slate-900">{{ $agency->name }}</div>
                 @if($agency->code)
                   <span class="inline-block mt-0.5 px-2 py-0.5 text-[10px] font-mono font-medium rounded bg-slate-100 text-slate-600 border border-slate-200">
@@ -90,7 +94,7 @@
                   <p class="text-xs text-slate-400 mt-1 line-clamp-1">{{ $agency->description }}</p>
                 @endif
               </td>
-              <td class="py-4 px-5">
+              <td data-label="Referral Capability" class="py-4 px-5">
                 @if($agency->has_account)
                   <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                     <i class="fa-solid fa-circle-check text-emerald-600 text-[11px]" aria-hidden="true"></i>
@@ -105,7 +109,7 @@
                   <div class="text-[11px] text-slate-400 mt-1">Manual letter dispatch</div>
                 @endif
               </td>
-              <td class="py-4 px-5 text-xs text-slate-600">
+              <td data-label="Contact Details" class="py-4 px-5 text-xs text-slate-600">
                 @if($agency->contact_person || $agency->email || $agency->phone)
                   @if($agency->contact_person)
                     <div class="font-medium text-slate-800">{{ $agency->contact_person }}</div>
@@ -120,7 +124,7 @@
                   <span class="text-slate-400 italic">No contact info recorded</span>
                 @endif
               </td>
-              <td class="py-4 px-5">
+              <td data-label="Linked Users" class="py-4 px-5">
                 <div class="flex items-center gap-2">
                   <span class="font-semibold text-xs text-slate-700">
                     {{ $agency->users->count() }} user(s)
@@ -167,7 +171,7 @@
                   </div>
                 @endif
               </td>
-              <td class="py-4 px-5 whitespace-nowrap">
+              <td data-label="Status" class="py-4 px-5 whitespace-nowrap">
                 @if($agency->is_active)
                   <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Active
@@ -178,7 +182,7 @@
                   </span>
                 @endif
               </td>
-              <td class="py-4 px-5 text-right whitespace-nowrap">
+              <td data-label="Actions" class="py-4 px-5 text-right whitespace-nowrap">
                 <div class="flex items-center justify-end gap-2">
                   <button type="button"
                           onclick="openEditAgencyModal({{ $agency->id }}, '{{ addslashes($agency->name) }}', '{{ addslashes($agency->code ?? '') }}', '{{ addslashes($agency->description ?? '') }}', '{{ addslashes($agency->email ?? '') }}', '{{ addslashes($agency->phone ?? '') }}', '{{ addslashes($agency->contact_person ?? '') }}', {{ $agency->is_active ? 'true' : 'false' }})"
@@ -195,22 +199,13 @@
               </td>
             </tr>
           @empty
-            <tr>
-              <td class="table-empty py-12 text-center" colspan="6">
-                <div class="flex flex-col items-center justify-center gap-2 text-slate-400">
-                  <i class="fa-solid fa-building-shield text-2xl text-slate-300" aria-hidden="true"></i>
-                  <span class="text-xs font-medium text-slate-500">No agencies found. Click "Add Agency" above to register an external partner.</span>
-                </div>
-              </td>
-            </tr>
-          @endforelse
+            <x-ui.queue-empty :columns="6" message="No agencies match your filters." />
+        @endforelse
         </tbody>
-      </table>
-    </div>
+      </x-ui.queue-table>
   @else
     {{-- Legacy Registrations Table --}}
-    <div class="table-wrap">
-      <table class="data-table data-table-cards w-full text-left border-collapse" style="table-layout:fixed;">
+    <x-ui.queue-table class="table-fixed">
         <thead>
           <tr class="bg-slate-50/80 text-slate-500 text-xs font-semibold uppercase tracking-wider">
             <th class="py-3 px-5 rounded-l-lg w-[24%]">Agency / Department</th>
@@ -276,26 +271,16 @@
               </td>
             </tr>
           @empty
-            <tr>
-              <td class="table-empty py-12 text-center" colspan="7">
-                <div class="flex flex-col items-center justify-center gap-2 text-slate-400">
-                  <i class="fa-solid fa-building-shield text-2xl text-slate-300" aria-hidden="true"></i>
-                  <span class="text-xs font-medium text-slate-500">No partner agency requests found for this filter.</span>
-                </div>
-              </td>
-            </tr>
-          @endforelse
+            <x-ui.queue-empty :columns="7" message="No partner agency requests match your filters." />
+        @endforelse
         </tbody>
-      </table>
-    </div>
+      </x-ui.queue-table>
 
     @if($registrations->hasPages())
-      <div class="px-6 py-4 border-t border-slate-100">
-        {{ $registrations->links() }}
-      </div>
+      <x-ui.queue-pagination :records="$registrations" />
     @endif
   @endif
-</section>
+</x-ui.queue-card>
 
 {{-- MODALS --}}
 

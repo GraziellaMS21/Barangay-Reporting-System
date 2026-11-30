@@ -325,19 +325,7 @@
             <input type="hidden" name="pin" value="{{ request('pin') }}">
         @endif
 
-        <!-- Search Bar -->
-        <div class="relative w-full sm:w-64 shrink-0">
-            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                <i class="fa-solid fa-magnifying-glass text-xs" aria-hidden="true"></i>
-            </div>
-            <input type="search"
-                   name="q"
-                   id="queue-search"
-                   value="{{ request('q') }}"
-                   placeholder="Tracking code or keyword..."
-                   class="block w-full pl-8 pr-3 py-2 text-xs border border-slate-300 rounded-lg bg-slate-50/50 focus:bg-white focus:ring-1 focus:ring-slate-900 focus:border-slate-900 text-slate-900 placeholder:text-slate-400 transition-colors"
-                   aria-label="Search reports" autocomplete="off">
-        </div>
+        <x-ui.queue-search id="queue-search" :value="request('q')" />
 
         <!-- My Cases Chip -->
         <a href="{{ $myCasesToggleUrl }}"

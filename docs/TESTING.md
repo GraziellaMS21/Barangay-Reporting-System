@@ -1,6 +1,22 @@
 # Testing Strategy & Verification Guide
 
+`DirectoryQueueLayoutTest` seeds paginated results for the blotter, complaint, hearing, referral, user account, and partner agency registration directories. It verifies that filters and searches survive pagination and that each directory renders the shared empty state. The agency workflow test verifies the office-scoped dashboard at the unchanged `/agency/dashboard` URL using the `agency.referrals.dashboard` view.
+
+Edge comparison used a seeded, isolated development database at 1280 px and 375 px. The six directories and agency dashboard fit the viewport without horizontal page overflow. The six directory toolbars matched the report queue padding. Their mobile cards retain each directory’s own labeled columns. The user actions menu fit within the table at both widths.
+
+Agency and staff Reports queue tests cover search, status filtering, preserved pagination query strings, empty results, detail links, and isolation. The staff list test enables committee detail visibility and confirms that the Reports list still excludes other assignees’ records.
+
+For the agency dashboard, run `php artisan migrate` and `php artisan db:seed --class=DemoDataSeeder` on a development database. Sign in as the seeded CSWDO agency account and open `/agency/dashboard` and `/agency/referrals`. Dispatch referrals to CSWDO and a second agency to check isolation. Use a pending referral with a past follow-up date and a closed referral with a resolved outcome to exercise the overdue and completion metrics. The agency feature test checks office isolation in the recent list, total count, and report search, plus the dashboard login redirect.
+
+Assigned to me uses the shared list toolbar at `/assignments`. The assignment workspace feature test checks that searching for a tracking code returns the current assignee’s matching concern and excludes a concern assigned to another staff member.
+
+For the internal assignee Dashboard, seed `DemoDataSeeder` on a development database and sign in as `kagawad.health@calarian.gov.ph` with the demo password. Login opens `/assignments/dashboard`. The Reports sidebar item opens `/assignments`. Route concerns to that user and a second assignee, give one of the first user’s concerns a past target date, and resolve one through the configured closure flow. `AssignedReportWorkspaceTest` checks access, isolation under committee visibility, all metric values, monthly chart series, overdue ordering, the empty state, and login routing.
+
+Agency referral detail was checked in headless Edge at 375 px with a seeded, isolated SQLite database. The acknowledged pipeline rendered, the dossier and action tabs switched by mouse and keyboard, and the tested panels fit without horizontal page scroll. Agency feature coverage checks the dispatched, acknowledged, and action-taken views and a closed referral linked only to a Barangay Case.
+
 `AssignedReportWorkspaceTest` verifies assignment milestone backfill, acknowledgement retries, current-assignee authorization, progress, resolution proposal, return reasons, and reassignment resets.
+
+The seeded assignment scenario checks the staff Step 3 pipeline, monitor responses after acknowledgement and progress, and the verification panel after a proposal. A headless Edge run against an isolated seeded SQLite database confirmed that those updates appeared in the already-open staff view without navigation. The combined assignment, concern lifecycle, staff case management, and agency suites passed 103 tests with 638 assertions.
 
 `StaffCaseManagementTest::test_reviewed_concern_awaiting_information_can_continue_to_internal_work` checks that a reviewed concern awaiting clarification offers the internal routing action in step 2 and opens Work & Resolve after staff confirm the route.
 

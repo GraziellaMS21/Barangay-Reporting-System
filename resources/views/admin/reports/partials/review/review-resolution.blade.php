@@ -19,6 +19,11 @@
             <p class="m-0">Use the emergency banner above to either mark as <em>Not an emergency</em>, <em>Handle Locally (Tanod Response)</em>, or redirect to 911 via <em>Take No Action</em>.</p>
           </div>
         @else
+          @php
+            $showAssignment = in_array($report->status, ['routed', 'in_progress', 'on_hold', 'needs_info', 'awaiting_confirmation', 'resolved'], true)
+                && !$report->activeReferral;
+          @endphp
+          @unless($showAssignment)
           {{-- Active Work Header Strip --}}
           <div class="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 flex flex-wrap items-center justify-between gap-2">
             <div class="text-xs text-slate-800">
@@ -34,155 +39,35 @@
               @endif
             </div>
           </div>
+          @endunless
 
-          @if(in_array($report->status, ['routed', 'in_progress', 'on_hold', 'needs_info'], true))
-            @php
-              $updateTypes = \App\Models\Report::UPDATE_TYPES;
-              $defaultUpdateType = array_key_first($updateTypes);
-              $selectedUpdateType = old('update_type', $defaultUpdateType);
-              if (! isset($updateTypes[$selectedUpdateType])) {
-                  $selectedUpdateType = $defaultUpdateType;
-              }
-              $selectedUpdateMeta = $updateTypes[$selectedUpdateType];
-              $defaultUpdateMessage = old('message', $selectedUpdateMeta['template'] ?? '');
-              $openResolutionForm = $errors->has('note') || $errors->has('proof_photos') || $errors->has('proof_photos.*');
-            @endphp
-
-            {{-- Log Progress Update --}}
-            <form method="POST" action="{{ route('admin.reports.updates.store', $report) }}" enctype="multipart/form-data" class="rounded-xl border border-slate-200 p-4 space-y-3" data-prevent-double-submit>
-              @csrf
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700 m-0">Log Progress Update</h3>
-                <div class="flex flex-wrap gap-1.5">
-                  @foreach(['Work started' => 'Field crew on-site; work has started.', 'Inspection scheduled' => 'Site inspection has been scheduled.', 'Waiting on materials' => 'Waiting on required materials for repair.'] as $chipLabel => $chipMsg)
-                    <button type="button" class="btn-quick-fill text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 hover:bg-blue-50 text-slate-700 border border-slate-200 transition"
-                            data-chip-target="update-message" data-chip-text="{{ $chipMsg }}">
-                      {{ $chipLabel }}
-                    </button>
-                  @endforeach
-                </div>
-              </div>
-
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label for="update-type" class="block text-xs font-bold text-slate-700 mb-1">Update type</label>
-                  <select id="update-type" name="update_type" required data-update-type-select class="w-full h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-xs">
-                    @foreach($updateTypes as $typeKey => $typeMeta)
-                      <option value="{{ $typeKey }}" data-template="{{ $typeMeta['template'] }}" data-message-required="{{ $typeMeta['message_required'] ? '1' : '0' }}" @selected($selectedUpdateType === $typeKey)>
-                        {{ $typeMeta['label'] }} ({{ \App\Models\Report::STATUSES[$typeMeta['status']] ?? $typeMeta['status'] }})
-                      </option>
+          @if($showAssignment)
+            @include('admin.reports.partials.review.internal-assignment')
+            @if(auth()->user()?->hasPermission('reports.assign'))
+              <dialog id="reassign-concern" class="rounded-xl border border-slate-200 p-4 backdrop:bg-slate-900/40">
+                <form method="POST" action="{{ route('admin.reports.assign', $report) }}" class="space-y-3">
+                  @csrf
+                  @method('PATCH')
+                  <label for="reassign-person" class="block text-sm font-semibold">New assignee</label>
+                  <select id="reassign-person" name="assigned_to" required class="w-full rounded-lg border border-slate-300 p-2 text-sm">
+                    <option value="">Select an assignee</option>
+                    @foreach($staffUsers->where('office_id', $report->office_id)->where('id', '!=', $report->assigned_to) as $member)
+                      <option value="{{ $member->id }}">{{ $member->name }}</option>
                     @endforeach
                   </select>
-                </div>
-                <div>
-                  <label for="expected-completion-date" class="block text-xs font-bold text-slate-700 mb-1">Expected completion date <span class="text-slate-400 font-normal">(optional)</span></label>
-                  <input id="expected-completion-date" type="date" name="expected_completion_date" min="{{ now()->toDateString() }}" value="{{ old('expected_completion_date') }}" class="w-full h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-xs">
-                </div>
-              </div>
-
-              <div>
-                <label for="update-message" class="block text-xs font-bold text-slate-700 mb-1">
-                  Message to resident <span class="text-slate-400 font-normal" data-update-message-optional>{{ $selectedUpdateMeta['message_required'] ? '(required)' : '(optional)' }}</span>
-                </label>
-                <textarea id="update-message" name="message" rows="2" maxlength="2000" data-update-message @if($selectedUpdateMeta['message_required']) required @endif
-                          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">{{ $defaultUpdateMessage }}</textarea>
-              </div>
-
-              <div class="review-form-field">
-                <label for="update-photos" class="block text-xs font-bold text-slate-700 mb-1">Progress photos <span class="text-slate-400 font-normal">(optional · max {{ $proofConfig['max_files'] }}, {{ round($proofConfig['max_size_kb'] / 1024) }} MB each)</span></label>
-                <input id="update-photos" type="file" name="photos[]" multiple accept="{{ $proofConfig['accept'] }}"
-                       data-proof-input data-max-files="{{ $proofConfig['max_files'] }}" data-max-size-kb="{{ $proofConfig['max_size_kb'] }}" class="text-xs">
-                <ul class="review-proof-errors" data-proof-errors hidden></ul>
-                <div class="review-proof-preview" data-proof-preview></div>
-              </div>
-
-              <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div class="w-full">
-                  <label for="update-internal-note" class="block text-xs font-semibold">Internal note (optional)</label>
-                  <textarea id="update-internal-note" name="internal_note" rows="2" maxlength="2000" class="w-full rounded-lg border border-slate-300 p-2 text-xs">{{ old('internal_note') }}</textarea>
-                </div>
-                <div class="flex items-center gap-2">
-                  <button type="submit" class="rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3.5 py-2 transition" data-submit-once>Post update</button>
-                  <button type="button" class="rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold px-3.5 py-2 transition"
-                          data-toggle-resolution aria-expanded="{{ $openResolutionForm ? 'true' : 'false' }}" aria-controls="resolution-form-panel">
-                    Mark resolved
-                  </button>
-                </div>
-              </div>
-            </form>
-
-            {{-- Upload Proof Photos & Propose Resolution --}}
-            <div id="resolution-form-panel" class="rounded-xl border border-emerald-200 bg-emerald-50/30 p-4 space-y-3" data-resolution-panel @if(! $openResolutionForm) hidden @endif>
-              <form method="POST" action="{{ route('admin.reports.resolve', $report) }}" enctype="multipart/form-data" class="space-y-3" data-prevent-double-submit>
-                @csrf
-                <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-900 m-0">Upload Proof Photos &amp; Propose Resolution</h3>
-                <div>
-                  <label for="resolution-note" class="block text-xs font-bold text-slate-700 mb-1">Resolution note <span class="text-rose-600">*</span></label>
-                  <textarea id="resolution-note" name="note" rows="3" required maxlength="2000" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs">{{ old('note') }}</textarea>
-                  @error('note')<span class="review-field-error">{{ $message }}</span>@enderror
-                </div>
-                <div class="review-form-field">
-                  <label for="proof-photos" class="block text-xs font-bold text-slate-700 mb-1">Proof photos <span class="text-slate-400 font-normal">(up to {{ $proofConfig['max_files'] }} images, {{ round($proofConfig['max_size_kb'] / 1024) }} MB each)</span></label>
-                  <input id="proof-photos" type="file" name="proof_photos[]" multiple accept="{{ $proofConfig['accept'] }}"
-                         data-proof-input data-max-files="{{ $proofConfig['max_files'] }}" data-max-size-kb="{{ $proofConfig['max_size_kb'] }}" class="text-xs">
-                  <ul class="review-proof-errors" data-proof-errors hidden></ul>
-                  <div class="review-proof-preview" data-proof-preview></div>
-                </div>
-                <div class="flex justify-end">
-                  <button type="submit" class="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 transition" data-submit-once>
-                    <i class="fa-solid fa-check-circle mr-1" aria-hidden="true"></i> {{ setting('closure_mode', 'resident_confirmation') === 'staff_verification' ? 'Mark resolved' : 'Submit resolution proof' }}
-                  </button>
-                </div>
-                @if(setting('closure_mode', 'resident_confirmation') === 'staff_verification' && (auth()->user()?->isAdmin() || $report->reviewed_by === auth()->id()) && ($report->assigned_to === null || $report->assigned_to === auth()->id()))
-                  <button class="btn btn-outline" name="resolution_action" value="direct">Resolve directly</button>
-                @endif
-              </form>
-
-              @if($report->proofPhotos->isNotEmpty())
-                <div class="pt-3 border-t border-emerald-200">
-                  <h4 class="text-xs font-bold text-slate-700 mb-2">Saved proof photos</h4>
-                  <div class="review-proof-preview">
-                    @foreach($report->proofPhotos as $proofPhoto)
-                      <div class="review-proof-item">
-                        <a href="{{ route('admin.reports.proof-photos.show', [$report, $proofPhoto]) }}" target="_blank" rel="noopener">
-                          <img src="{{ route('admin.reports.proof-photos.show', [$report, $proofPhoto]) }}" alt="Saved proof photo">
-                        </a>
-                        <form method="POST" action="{{ route('admin.reports.proof-photos.destroy', [$report, $proofPhoto]) }}"
-                              data-confirm-delete="Delete this proof photo? This cannot be undone.">
-                          @csrf
-                          @method('DELETE')
-                          <button type="submit" class="review-proof-delete" aria-label="Delete proof photo">&times;</button>
-                        </form>
-                      </div>
-                    @endforeach
-                  </div>
-                </div>
-              @endif
-            </div>
-
-            @if(in_array($report->status, ['routed', 'in_progress', 'on_hold'], true))
-              <form method="POST" action="{{ route('admin.reports.return-to-staff', $report) }}" class="space-y-2">
-                @csrf
-                <label for="return-to-staff-reason" class="block text-xs font-semibold">Reason for returning to staff</label>
-                <textarea id="return-to-staff-reason" name="reason" required maxlength="1000" class="w-full rounded-lg border border-slate-300 p-2"></textarea>
-                <button class="btn btn-outline">Return to staff</button>
-              </form>
-            @endif
-          @elseif($report->status === 'awaiting_confirmation')
-            @if(setting('closure_mode', 'resident_confirmation') === 'staff_verification')
-              <h3 class="font-bold">For Verification</h3>
-              <p class="whitespace-pre-wrap text-sm">{{ $report->resolutionProofs->sortByDesc('id')->first()?->note }}</p>
-              @foreach($report->proofPhotos as $photo)
-                <a href="{{ route('admin.reports.proof-photos.show', [$report, $photo]) }}">View proof photo {{ $loop->iteration }}</a>
-              @endforeach
-              @if(auth()->user()?->isAdmin() || $report->reviewed_by === auth()->id())
-                <form method="POST" action="{{ route('admin.reports.close', $report) }}" class="space-y-2">
-                  @csrf
-                  <button class="btn btn-navy" name="verification_action" value="close">Verify and close</button>
-                  <label for="rework-reason" class="block text-xs font-semibold">Reason for rework</label>
-                  <textarea id="rework-reason" name="reason" maxlength="1000" class="w-full rounded-lg border border-slate-300 p-2"></textarea>
-                  <button class="btn btn-outline" name="verification_action" value="rework">Return for rework</button>
+                  <label for="reassign-reason" class="block text-sm font-semibold">Reason for reassignment</label>
+                  <textarea id="reassign-reason" name="assign_reason" required maxlength="500" class="w-full rounded-lg border border-slate-300 p-2 text-sm"></textarea>
+                  <button type="button" class="btn btn-small btn-outline" onclick="this.closest('dialog').close()">Cancel</button>
+                  <button class="btn btn-small btn-navy">Reassign</button>
                 </form>
+              </dialog>
+            @endif
+          @endif
+
+          @if($report->status === 'awaiting_confirmation')
+            @if(setting('closure_mode', 'resident_confirmation') === 'staff_verification')
+              @if($report->activeReferral)
+                @include('admin.reports.partials.review.verify-assignment')
               @endif
             @else
             <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
@@ -261,105 +146,14 @@
                   $isInProgress = in_array($referral->status, ['action_taken', 'on_hold', 'closed']) || in_array($report->status, ['in_progress', 'for_verification', 'awaiting_confirmation', 'resolved']);
                   $isResolved = $referral->outcome === 'resolved' || in_array($report->status, ['for_verification', 'awaiting_confirmation', 'resolved']);
                 @endphp
-                <div class="bg-white rounded-xl p-3 border border-indigo-100 shadow-xs">
-                  <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Referral Delivery &amp; Resolution Pipeline</div>
-                  <div class="flex items-center justify-between gap-2 text-xs">
-                    {{-- Sent Step --}}
-                    <div class="flex items-center gap-2">
-                      <span class="w-6 h-6 rounded-full flex items-center justify-center font-bold {{ $isSent ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600' }}">
-                        <i class="fa-solid fa-check text-[10px]"></i>
-                      </span>
-                      <div>
-                        <div class="font-bold text-slate-800">Sent</div>
-                        <div class="text-[10px] text-slate-400">{{ $referral->sent_at ? $referral->sent_at->format('M d, Y') : 'Pending' }}</div>
-                      </div>
-                    </div>
-                    <div class="flex-1 h-0.5 {{ $isAck ? 'bg-emerald-500' : 'bg-slate-200' }}"></div>
+                <x-resolution-pipeline :stages="[
+                    ['label' => 'Sent', 'done' => $isSent, 'detail' => $referral->sent_at?->format('M d, Y') ?? 'Pending'],
+                    ['label' => 'Acknowledged', 'done' => $isAck, 'detail' => $isAck ? 'by '.($referral->handler?->name ?? 'Agency') : 'Pending'],
+                    ['label' => 'In Progress', 'done' => $isInProgress, 'detail' => $referral->status === 'on_hold' ? 'On Hold' : ($isInProgress ? 'Under Action' : 'Pending'), 'tone' => $referral->status === 'on_hold' ? 'text-amber-600 font-semibold' : ''],
+                    ['label' => 'Resolved', 'done' => $isResolved, 'detail' => $report->status === 'for_verification' ? 'For Verification' : ($isResolved ? 'Completed' : 'Pending'), 'tone' => $report->status === 'for_verification' ? 'text-blue-600 font-semibold' : ''],
+                ]" agency />
 
-                    {{-- Acknowledged Step --}}
-                    <div class="flex items-center gap-2">
-                      <span class="w-6 h-6 rounded-full flex items-center justify-center font-bold {{ $isAck ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600' }}">
-                        @if($isAck) <i class="fa-solid fa-check text-[10px]"></i> @else 2 @endif
-                      </span>
-                      <div>
-                        <div class="font-bold text-slate-800">Acknowledged</div>
-                        <div class="text-[10px] text-slate-400">
-                          @if($isAck)
-                            by {{ $referral->handler?->name ?? 'Agency' }}
-                          @else
-                            Pending
-                          @endif
-                        </div>
-                      </div>
-                    </div>
-                    <div class="flex-1 h-0.5 {{ $isInProgress ? 'bg-emerald-500' : 'bg-slate-200' }}"></div>
-
-                    {{-- In Progress Step --}}
-                    <div class="flex items-center gap-2">
-                      <span class="w-6 h-6 rounded-full flex items-center justify-center font-bold {{ $isInProgress ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600' }}">
-                        @if($isInProgress) <i class="fa-solid fa-check text-[10px]"></i> @else 3 @endif
-                      </span>
-                      <div>
-                        <div class="font-bold text-slate-800">In Progress</div>
-                        <div class="text-[10px] text-slate-400">
-                          @if($referral->status === 'on_hold')
-                            <span class="text-amber-600 font-semibold">On Hold</span>
-                          @elseif($isInProgress)
-                            Under Action
-                          @else
-                            Pending
-                          @endif
-                        </div>
-                      </div>
-                    </div>
-                    <div class="flex-1 h-0.5 {{ $isResolved ? 'bg-emerald-500' : 'bg-slate-200' }}"></div>
-
-                    {{-- Resolved Step --}}
-                    <div class="flex items-center gap-2">
-                      <span class="w-6 h-6 rounded-full flex items-center justify-center font-bold {{ $isResolved ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600' }}">
-                        @if($isResolved) <i class="fa-solid fa-check text-[10px]"></i> @else 4 @endif
-                      </span>
-                      <div>
-                        <div class="font-bold text-slate-800">Resolved</div>
-                        <div class="text-[10px] text-slate-400">
-                          @if($report->status === 'for_verification')
-                            <span class="text-blue-600 font-semibold">For Verification</span>
-                          @elseif($isResolved)
-                            Completed
-                          @else
-                            Pending
-                          @endif
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {{-- Agency's Logged Updates (Read-only for staff) --}}
-                <div class="bg-white rounded-xl p-3 border border-indigo-100 shadow-xs space-y-2">
-                  <div class="flex items-center justify-between">
-                    <span class="text-xs font-bold text-slate-800">Agency Updates &amp; Actions Log</span>
-                    <span class="text-[10px] text-slate-400">Live feed from {{ $referral->agencyDisplayName() }}</span>
-                  </div>
-                  @if($referral->updates->isEmpty())
-                    <p class="text-xs text-slate-400 italic py-2">No updates recorded by the agency yet.</p>
-                  @else
-                    <div class="space-y-2 max-h-48 overflow-y-auto">
-                      @foreach($referral->updates as $update)
-                        <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-                          <div class="flex items-center justify-between text-slate-500 mb-1">
-                            <span class="font-semibold text-slate-800">{{ $update->user?->name ?? 'Agency' }}</span>
-                            <span>{{ $update->created_at->format('M d, Y h:i A') }}</span>
-                          </div>
-                          <p class="text-slate-700 m-0 whitespace-pre-line">{{ $update->note }}</p>
-                          @if($update->visible_to_resident)
-                            <span class="inline-block mt-1 text-[10px] font-semibold text-emerald-700">✓ Visible to resident</span>
-                          @endif
-                        </div>
-                      @endforeach
-                    </div>
-                  @endif
-                </div>
+                <x-updates-feed :entries="$referral->updates" actor="Agency" :source="$referral->agencyDisplayName()" />
 
                 {{-- Staff Actions Bar --}}
                 <div class="pt-2 flex items-center justify-between gap-2 flex-wrap">
@@ -582,5 +376,4 @@
             </div>
           @endif
         @endif
-          @include('assignments.thread', ['staffThread' => true])
 </div>

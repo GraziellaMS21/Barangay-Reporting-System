@@ -53,10 +53,10 @@ class StaffDashboardTest extends TestCase
         Report::factory()->create(['office_id' => $office->id, 'assigned_to' => $colleague->id, 'tracking_code' => 'OFFICE-OTHER']);
 
         $this->post('/login', ['email' => $worker->email, 'password' => 'password'])
-            ->assertRedirect(route('assignments.index'));
-        $this->get(route('admin.dashboard'))->assertRedirect(route('assignments.index'));
+            ->assertRedirect(route('assignments.dashboard'));
+        $this->get(route('admin.dashboard'))->assertRedirect(route('assignments.dashboard'));
         $this->get(route('assignments.index'))->assertOk()
-            ->assertSee('Assigned to me')->assertSee('OFFICE-OWN')->assertDontSee('OFFICE-OTHER');
+            ->assertSee('Reports')->assertSee('OFFICE-OWN')->assertDontSee('OFFICE-OTHER');
     }
 
     public function test_captain_and_secretary_land_on_full_admin_dashboard(): void
@@ -78,7 +78,7 @@ class StaffDashboardTest extends TestCase
             AgencyRegistration::factory()->create(['user_id' => $user->id, 'office_id' => $office->id, 'status' => 'approved']);
             $this->withSession(['url.intended' => route('admin.dashboard')])
                 ->post('/login', ['email' => $user->email, 'password' => 'password'])
-                ->assertRedirect(route('agency.referrals.index'));
+                ->assertRedirect(route('agency.dashboard'));
             $this->get(route('agency.referrals.index'))->assertOk();
             $this->get(route('admin.dashboard'))->assertForbidden();
             $this->post(route('logout'));

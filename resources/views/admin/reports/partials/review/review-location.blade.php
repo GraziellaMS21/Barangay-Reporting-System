@@ -1,15 +1,29 @@
+        @php
+          $assignmentEvidence = $assignmentEvidence ?? false;
+          $photoRoute = $assignmentEvidence ? 'assignments.photos.show' : 'admin.reports.photos.show';
+          $legacyPhotoRoute = $assignmentEvidence ? 'assignments.photo' : 'admin.reports.photo';
+          if ($assignmentEvidence) {
+              $residentPurok = $report->residentPurok ?? ($report->reviewed_at === null ? $report->purok : null);
+              $residentLandmark = $report->resident_landmark ?? ($report->reviewed_at === null ? $report->landmark : null);
+              $googleMapsUrl = $report->lat !== null && $report->lng !== null
+                  ? 'https://www.google.com/maps/search/?api=1&query='.$report->lat.','.$report->lng
+                  : null;
+          }
+        @endphp
         {{-- Photo & Location Section --}}
         <div class="pt-3 border-t border-slate-100">
           <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Photo &amp; Location</span>
-          <div class="grid grid-cols-2 gap-3">
+          <div @class(['grid gap-3', 'grid-cols-1 sm:grid-cols-2' => $assignmentEvidence, 'grid-cols-2' => !$assignmentEvidence])>
             <div>
               @if($report->photos->isNotEmpty())
                 @php $firstPhoto = $report->photos->first(); @endphp
                 <div class="relative group">
-                  <img src="{{ route('admin.reports.photos.show', [$report, $firstPhoto]) }}"
+                  @if($assignmentEvidence)<a href="{{ route($photoRoute, [$report, $firstPhoto]) }}" target="_blank" rel="noopener" class="block">@endif
+                  <img src="{{ route($photoRoute, [$report, $firstPhoto]) }}"
                        alt="Resident report photo"
-                       data-lightbox-src="{{ route('admin.reports.photos.show', [$report, $firstPhoto]) }}"
+                       data-lightbox-src="{{ route($photoRoute, [$report, $firstPhoto]) }}"
                        class="rounded-xl object-cover h-36 w-full cursor-zoom-in border border-slate-200">
+                  @if($assignmentEvidence)</a>@endif
                   @if($report->photos->count() > 1)
                     <span class="absolute bottom-1.5 left-1.5 rounded-md bg-slate-900/75 text-white text-[10px] font-bold px-2 py-0.5">
                       +{{ $report->photos->count() - 1 }} more
@@ -19,18 +33,22 @@
                 @if($report->photos->count() > 1)
                   <div class="flex gap-1.5 mt-1.5 overflow-x-auto">
                     @foreach($report->photos->skip(1) as $extraPhoto)
-                      <img src="{{ route('admin.reports.photos.show', [$report, $extraPhoto]) }}"
+                      @if($assignmentEvidence)<a href="{{ route($photoRoute, [$report, $extraPhoto]) }}" target="_blank" rel="noopener" class="shrink-0">@endif
+                      <img src="{{ route($photoRoute, [$report, $extraPhoto]) }}"
                            alt="Additional resident report photo"
-                           data-lightbox-src="{{ route('admin.reports.photos.show', [$report, $extraPhoto]) }}"
+                           data-lightbox-src="{{ route($photoRoute, [$report, $extraPhoto]) }}"
                            class="h-10 w-10 rounded-lg object-cover cursor-zoom-in border border-slate-200 flex-shrink-0">
+                      @if($assignmentEvidence)</a>@endif
                     @endforeach
                   </div>
                 @endif
               @elseif($report->photo_path)
-                <img src="{{ route('admin.reports.photo', $report) }}"
+                @if($assignmentEvidence)<a href="{{ route($legacyPhotoRoute, $report) }}" target="_blank" rel="noopener" class="block">@endif
+                <img src="{{ route($legacyPhotoRoute, $report) }}"
                      alt="Resident report photo"
-                     data-lightbox-src="{{ route('admin.reports.photo', $report) }}"
+                     data-lightbox-src="{{ route($legacyPhotoRoute, $report) }}"
                      class="rounded-xl object-cover h-36 w-full cursor-zoom-in border border-slate-200">
+                @if($assignmentEvidence)</a>@endif
               @else
                 <div class="h-36 rounded-xl border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center text-xs text-slate-400 italic text-center px-2">
                   No photo attached
@@ -57,7 +75,7 @@
             <div>
               <strong>Purok:</strong>
               @if($report->lat !== null && $report->lng !== null)
-                <span>{{ $residentPurok?->name ?? 'Outside provisional boundary' }} <span class="text-slate-400 font-normal">(from pin)</span></span>
+                <span>{{ $residentPurok?->name ?? ($assignmentEvidence ? 'Not recorded' : 'Outside provisional boundary') }} <span class="text-slate-400 font-normal">(from pin)</span></span>
               @elseif($residentPurok)
                 <span>{{ $residentPurok->name }}</span>
               @else
@@ -69,6 +87,9 @@
                 <span>{{ $residentLandmark }}</span>
               @else
                 <span class="italic text-slate-400">Not provided</span>
+              @endif
+              @if($assignmentEvidence && filled($report->landmark) && $report->landmark !== $residentLandmark)
+                <div><strong>Reviewed landmark:</strong> {{ $report->landmark }}</div>
               @endif
             </div>
             @if($report->lat !== null && $report->lng !== null)
@@ -88,6 +109,7 @@
             @endif
           </div>
 
+          @unless($assignmentEvidence)
           {{-- Outside Incident Jurisdiction / Assist Assessment --}}
           @php
             $isIncidentOutside = ($report->lat !== null && $report->lng !== null && ($report->purok_id === null || !$report->purok));
@@ -126,4 +148,5 @@
               </div>
             </div>
           @endif
+          @endunless
         </div>

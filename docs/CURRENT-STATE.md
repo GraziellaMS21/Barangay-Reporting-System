@@ -1,6 +1,20 @@
 # Current Implementation State & Code Gap Analysis
 
+External agency users land on the Dashboard with metrics and charts for their office’s dispatched referrals. Its Blade view lives at `agency/referrals/dashboard.blade.php`. Agency Reports and internal Reports share the `assignments/index.blade.php` list layout, with separate search queries, result rows, and role scopes.
+
+The blotter, complaint, hearing, referral, user account, and partner agency directories share report queue components for headings, filters, tables, empty results, and pagination. Hearings can be searched by docket, title, or venue. Partner agencies can be searched by office name or code, and registration records by office or representative.
+
+Eligible internal assignees land on `/assignments/dashboard`. Their Reports link opens `/assignments`. Dashboard metrics, charts, and attention rows include only the signed-in user’s assignments even when committee-wide listing visibility is enabled. Weekly and monthly assignment counts use recorded dispatch dates. Average resolution time uses completed reports with both dispatch and resolution timestamps. The internal and agency dashboards share their cards, chart markup, and tables.
+
+Agency referral detail shows a four-stage delivery and resolution pipeline above a sticky Evidence, Timeline, and Messages dossier and a separate tabbed Agency Actions workspace. Evidence shows the referral endorsement and authorized attachments. Timeline includes referral updates and correspondence. The page uses the existing agency endpoints for downloads, uploads, messages, and lifecycle actions.
+
+Agency and staff Reports use the admin concern queue’s table, toolbar, mobile row, and pagination styles through a shared Blade layout. Agency results are scoped to the receiving office. Staff Reports lists only the current user’s assignments.
+
+Assigned to me shows the assigned category, committee, urgency, and Purok in the left Evidence tab. It shares the staff incident description and photo and location layout, using assignee-scoped photo URLs. Reporter contact details, restricted recordings, and staff jurisdiction controls remain in staff intake.
+
 Internal assignment history records dispatch, acknowledgement, first progress, resolution proposal, and assignment end. Current assignees can acknowledge from Assigned to me. Acknowledgement is internal, and the assignee work endpoints require current ownership.
+
+Review report Step 3 uses a read-only internal assignment pipeline and assignee feed. The view polls its staff-only monitor for updates and exposes reassignment and verification controls. **Message assignee** opens the coordination thread in the left column. In Assigned to me, **Ask Reporter for More Info** appears in a dedicated resident communication section above the work forms. Resolution proposals require a proof photo or a reason.
 
 The resident AI complaint hint can copy the description, Purok, landmark, and a matching category into the guest session. The complaint form shows the copied narrative and any matching type suggestion, and clears the draft after successful submission. Photos, coordinates, and AI-generated text are outside the handoff.
 
@@ -80,6 +94,7 @@ Historical report rows and status history are preserved, but existing public cod
 - **FC1.3 Location Detection & Three-Step Form Alignment**:
   - Verified Leaflet map, GPS locator, Point-in-Polygon boundary detection, and provisional Calarian GeoJSON.
   - Aligned wizard panels: Step 1 (Issue Details), Step 2 (Location), Step 3 (Photo, Contact & Submit).
+  - Fixed resident concern wizard Step 2 map pin rendering: resolved map instance reference in `renderLocationState()` to ensure the draggable pin is placed and updated on map click, purok selection, GPS location, and form initialization.
 - **FC1.4 Concern & Complaint Submission Verification**:
   - Verified secure online submission generating 256-bit private resident access key, delivered securely via session to the confirmation receipt.
   - Verified duplicate submission prevention within 20 seconds.

@@ -2,12 +2,9 @@
 
 namespace Tests\Feature;
 
-use App\Events\InfoRequested;
 use App\Events\ResolutionProposed;
-use App\Listeners\Notifications\SendInfoRequested;
 use App\Listeners\Notifications\SendResolutionProposed;
 use App\Models\Category;
-use App\Models\NotificationLog;
 use App\Models\Office;
 use App\Models\Permission;
 use App\Models\Purok;
@@ -16,7 +13,6 @@ use App\Models\Report;
 use App\Models\ReportProofPhoto;
 use App\Models\ResolutionProof;
 use App\Models\User;
-use App\Services\NotificationService;
 use App\Services\ReferralService;
 use App\Services\ReportAssignmentService;
 use App\Services\ReportStatusService;
@@ -103,6 +99,8 @@ class ConcernManagementLifecycleTest extends TestCase
         Storage::fake('local');
         Event::fake([ResolutionProposed::class]);
 
+        $worker = User::factory()->staff()->create(['office_id' => $this->internalOffice->id]);
+        $worker->permissions()->sync(Permission::where('slug', 'reports.view')->pluck('id'));
         $report = $this->createReport();
 
         // 1. Assign to staff and internal office, and accept internally (routed) (TR4.2)
@@ -111,7 +109,7 @@ class ConcernManagementLifecycleTest extends TestCase
             $report,
             $this->admin,
             [
-                'assigned_to' => $this->staff->id,
+                'assigned_to' => $worker->id,
                 'office_id' => $this->internalOffice->id,
             ],
             'Assigned to duty officer for field investigation'
@@ -126,16 +124,16 @@ class ConcernManagementLifecycleTest extends TestCase
         );
 
         $report->refresh();
-        $this->assertSame($this->staff->id, $report->assigned_to);
+        $this->assertSame($worker->id, $report->assigned_to);
         $this->assertSame($this->internalOffice->id, $report->office_id);
         $this->assertSame(ReportStatus::ROUTED, $report->status);
 
         // 2. Transition to in_progress with a progress update (TR4.3)
-        $this->actingAs($this->staff)
-            ->patch(route('admin.reports.status', $report), [
-                'status' => ReportStatus::IN_PROGRESS,
-                'comment' => 'Officers dispatched to site for inspection.',
-            ])
+        $this->actingAs($worker)->post(route('assignments.acknowledge', $report))->assertRedirect();
+        $this->post(route('assignments.updates.store', $report), [
+            'update_type' => 'work_started',
+            'message' => 'Officers dispatched to site for inspection.',
+        ])
             ->assertRedirect();
 
         $report->refresh();
@@ -143,8 +141,8 @@ class ConcernManagementLifecycleTest extends TestCase
 
         // 3. Propose resolution with proof photo (TR4.6)
         $proofPhoto = UploadedFile::fake()->image('repair_completed.jpg', 800, 600);
-        $this->actingAs($this->staff)
-            ->post(route('admin.reports.resolve', $report), [
+        $this->actingAs($worker)
+            ->post(route('assignments.resolve', $report), [
                 'note' => 'Repairs completed and validated by duty team.',
                 'proof_photos' => [$proofPhoto],
             ])

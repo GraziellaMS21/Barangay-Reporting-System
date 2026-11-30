@@ -762,3 +762,5 @@ Stores citizen-initiated dispute complaint requests prior to staff review and of
 ### Internal assignment history
 
 `report_assignment_history` stores one row per tracked assignment. A unique nullable `active_report_id` identifies the current row. The row stores the assignee, known dispatch and acknowledgement actors and times, first progress and resolution proposal times, and the end time and reason. Backfill reads existing report and timeline evidence and leaves unknown dates unset.
+
+`resolution_proofs.no_photo_reason` records the assignee’s explanation when a proposal has no proof photos. Existing proposals retain a null value.

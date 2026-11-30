@@ -4,6 +4,34 @@
   const root = document.querySelector('[data-review-workflow]');
   if (!root) return;
 
+  let assignmentRequestPending = false;
+  const refreshAssignment = async () => {
+    const monitor = root.querySelector('[data-assignment-monitor]');
+    if (!monitor || assignmentRequestPending || document.hidden || monitor.closest('[hidden]') || monitor.contains(document.activeElement)
+        || monitor.querySelector('textarea')?.value) return;
+
+    assignmentRequestPending = true;
+    try {
+      const response = await fetch(monitor.dataset.monitorUrl, { cache: 'no-store' });
+      if (!response.ok || !monitor.isConnected || monitor.contains(document.activeElement)) return;
+      const html = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const next = html.querySelector('[data-assignment-monitor]');
+      if (next && next.innerHTML !== monitor.innerHTML && !monitor.contains(document.activeElement)) {
+        monitor.replaceWith(next);
+      }
+    } catch {
+      // Keep the last successful view during a connection interruption.
+    } finally {
+      assignmentRequestPending = false;
+    }
+  };
+  if (root.querySelector('[data-assignment-monitor]')) {
+    const assignmentTimer = window.setInterval(() => {
+      if (root.isConnected) refreshAssignment();
+      else window.clearInterval(assignmentTimer);
+    }, 5000);
+  }
+
   const form = document.getElementById('review-form');
   const stateMessage = root.querySelector('[data-ai-state-message]');
   const aiStateBadge = root.querySelector('[data-ai-state-badge]');

@@ -1,3 +1,5 @@
+@inject('lifecycle', 'App\Services\ReportAssignmentLifecycle')
+
 <div class="space-y-4">
 
     <!-- Top Navigation & Status Header -->
@@ -28,6 +30,8 @@
             @endif
         </div>
     </div>
+
+    <x-resolution-pipeline :stages="$lifecycle->stages($report)" />
 
     @if($errors->any())
         <div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 shadow-2xs">
@@ -99,76 +103,49 @@
                     </div>
                 @endif
 
-                {{-- Report Identity Strip --}}
-                <div class="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 space-y-2">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="font-mono text-xs font-extrabold text-blue-900">{{ $report->tracking_code }}</span>
-                        <span class="text-[11px] font-semibold text-slate-500">
-                            {{ $report->created_at->format('M j, Y g:i A') }}
-                        </span>
-                    </div>
-                    <div class="flex items-center gap-2 flex-wrap text-xs">
-                        <span class="font-bold text-slate-800">{{ $report->category?->name ?? 'Unclassified' }}</span>
-                        <span class="text-slate-400">&middot;</span>
-                        <span class="text-slate-600">{{ $report->urgency ?? 'No priority' }}</span>
-                    </div>
-                </div>
+                <p class="text-xs text-slate-500">
+                    Reported {{ $report->created_at->format('M j, Y g:i A') }}
+                </p>
 
-                {{-- Narrative Statement --}}
-                <div class="space-y-1.5">
-                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Resident Incident Description</h3>
-                    <div class="rounded-xl border border-slate-200 bg-slate-50/40 p-3.5">
-                        <p class="whitespace-pre-wrap break-words text-xs text-slate-800 leading-relaxed">
-                            {{ $report->staff_description ?: $report->description }}
-                        </p>
-                    </div>
-                </div>
-
-                {{-- Location Details --}}
-                <div class="space-y-1.5 border-t border-slate-100 pt-3">
-                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Location</h3>
-                    <div class="rounded-xl border border-slate-200 bg-slate-50/40 p-3.5 space-y-1.5">
-                        <p class="text-xs text-slate-800 flex items-start gap-2">
-                            <i class="fa-solid fa-location-dot text-red-500 mt-0.5 shrink-0 text-xs"></i>
-                            <span><strong>Location:</strong> {{ collect([$report->purok?->name, $report->landmark])->filter()->implode(' · ') ?: 'Not provided' }}</span>
-                        </p>
-                        @if($report->lat !== null && $report->lng !== null)
-                            <div class="pt-1">
-                                <a class="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-900 underline" 
-                                   href="https://www.google.com/maps/search/?api=1&amp;query={{ $report->lat }},{{ $report->lng }}" 
-                                   target="_blank" rel="noopener">
-                                    <i class="fa-solid fa-map-location-dot text-[11px]"></i>
-                                    <span>View location on map</span>
-                                </a>
+                <div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        {{-- Field 1: Category & Committee --}}
+                        <div class="rounded-xl border border-slate-200/80 bg-slate-50/50 p-3 space-y-1">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Assigned Category</span>
+                            <div class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                                <i class="fa-solid fa-tag text-blue-600 text-[11px]"></i>
+                                <span>{{ $report->category?->name ?? 'Unclassified' }}</span>
                             </div>
-                        @endif
+                            <div class="text-[11px] text-slate-500">
+                                Office: <strong>{{ $report->office?->name ?? 'Barangay Office' }}</strong>
+                            </div>
+                        </div>
+
+                        {{-- Field 2: Priority & Response SLA --}}
+                        <div class="rounded-xl border border-slate-200/80 bg-slate-50/50 p-3 space-y-1">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Urgency Level</span>
+                            <div class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                                <span class="h-2 w-2 rounded-full {{ in_array($report->urgency, ['High', 'Critical']) ? 'bg-red-500' : 'bg-blue-500' }}"></span>
+                                <span>{{ $report->urgency ?? 'Normal Priority' }}</span>
+                            </div>
+                            <div class="text-[11px] text-slate-500">
+                                Purok: <strong>{{ $report->purok?->name ?? 'Calarian' }}</strong>
+                            </div>
+                        </div>
+
                     </div>
                 </div>
 
-                {{-- Photo Attachments --}}
-                <div class="space-y-1.5 border-t border-slate-100 pt-3">
-                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Photographic Evidence</h3>
-                    @if($report->photos->isNotEmpty())
-                        <div class="grid grid-cols-3 gap-2">
-                            @foreach($report->photos as $photo)
-                                <a href="{{ route('assignments.photos.show', [$report, $photo]) }}" 
-                                   class="group relative aspect-square overflow-hidden rounded-lg border border-slate-200 bg-slate-100 shadow-2xs hover:border-blue-400 transition" target="_blank">
-                                    <img class="size-20 w-full h-full object-cover transition-transform group-hover:scale-105" 
-                                         src="{{ route('assignments.photos.show', [$report, $photo]) }}" 
-                                         alt="Concern photo {{ $loop->iteration }}">
-                                </a>
-                            @endforeach
-                        </div>
-                    @elseif($report->photo_path)
-                        <a href="{{ route('assignments.photo', $report) }}" class="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline">
-                            <i class="fa-regular fa-image text-slate-400"></i>
-                            <span>View concern photo</span>
-                        </a>
-                    @else
-                        <p class="text-xs text-slate-400 italic">No photographic attachments provided.</p>
-                    @endif
-                </div>
+                @include('admin.reports.partials.review.review-incident-description', ['assignmentEvidence' => true])
 
+                @if(filled($report->staff_description) && $report->staff_description !== $report->description)
+                    <div>
+                        <h3 class="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">Reviewed description</h3>
+                        <p class="m-0 whitespace-pre-wrap break-words rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-800 sm:text-sm">{{ $report->staff_description }}</p>
+                    </div>
+                @endif
+
+                @include('admin.reports.partials.review.review-location', ['assignmentEvidence' => true])
             </div>
 
             {{-- TAB 2: TIMELINE & PROGRESS HISTORY --}}
@@ -250,37 +227,6 @@
                 </div>
             </div>
 
-            {{-- 2x2 Triage Summary Field Grid (Tailored for Kagawad) --}}
-            <div class="p-5 border-b border-slate-100">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    
-                    {{-- Field 1: Category & Committee --}}
-                    <div class="rounded-xl border border-slate-200/80 bg-slate-50/50 p-3 space-y-1">
-                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Assigned Category</span>
-                        <div class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                            <i class="fa-solid fa-tag text-blue-600 text-[11px]"></i>
-                            <span>{{ $report->category?->name ?? 'Unclassified' }}</span>
-                        </div>
-                        <div class="text-[11px] text-slate-500">
-                            Office: <strong>{{ $report->office?->name ?? 'Barangay Office' }}</strong>
-                        </div>
-                    </div>
-
-                    {{-- Field 2: Priority & Response SLA --}}
-                    <div class="rounded-xl border border-slate-200/80 bg-slate-50/50 p-3 space-y-1">
-                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Urgency Level</span>
-                        <div class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                            <span class="h-2 w-2 rounded-full {{ in_array($report->urgency, ['High', 'Critical']) ? 'bg-red-500' : 'bg-blue-500' }}"></span>
-                            <span>{{ $report->urgency ?? 'Normal Priority' }}</span>
-                        </div>
-                        <div class="text-[11px] text-slate-500">
-                            Purok: <strong>{{ $report->purok?->name ?? 'Calarian' }}</strong>
-                        </div>
-                    </div>
-
-                </div>
-            </div>
-
             {{-- Action Panels (Only visible when user can work on report) --}}
             @if($canAcknowledge)
                 <form method="POST" action="{{ route('assignments.acknowledge', $report) }}" class="px-5 pt-4">
@@ -289,6 +235,31 @@
                 </form>
             @endif
             @if($canWork)
+                <section aria-labelledby="resident-communication-heading" class="mx-5 mt-5 rounded-xl border border-blue-200 bg-blue-50/50 p-3.5">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 id="resident-communication-heading" class="text-xs font-bold text-slate-800">
+                                <i class="fa-solid fa-comments text-blue-600 mr-1.5" aria-hidden="true"></i>
+                                Direct Resident Communication
+                            </h3>
+                            <span class="text-[11px] text-slate-500">Need more photos, details, or direct clarification from the reporter?</span>
+                        </div>
+                        <button type="button" class="btn btn-navy inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold shadow-2xs"
+                                data-chat-open
+                                data-report-id="{{ $report->id }}"
+                                data-chat-user-scope="{{ auth()->id() }}"
+                                data-chat-url="{{ route('assignments.info-requests.index', $report) }}"
+                                data-chat-post-url="{{ route('assignments.info-requests.store', $report) }}"
+                                data-chat-tracking="{{ $report->tracking_code }}"
+                                data-chat-category="{{ $report->category?->name ?? 'Category not assigned' }}"
+                                data-chat-status="{{ \App\Models\Report::STATUSES[$report->status] ?? $report->status }}"
+                                data-chat-summary="{{ $report->description }}{{ $report->purok ? ' — '.$report->purok->name : '' }}">
+                            <i class="fa-solid fa-comment-dots text-xs" aria-hidden="true"></i>
+                            <span>Ask Reporter for More Info</span>
+                        </button>
+                    </div>
+                </section>
+
                 <div class="p-5 space-y-5">
                     
                     {{-- Action Stepper Toolbar --}}
@@ -336,36 +307,8 @@
                                 <input id="expected_completion_date" name="expected_completion_date" type="date" min="{{ today()->toDateString() }}" value="{{ old('expected_completion_date') }}" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-medium text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
                             </x-ui.form-field>
 
-                            <div class="rounded-xl border border-blue-200 bg-blue-50/50 p-3.5 space-y-2">
-                                <div class="flex items-center justify-between gap-2">
-                                    <div>
-                                        <span class="block text-xs font-bold text-slate-800">
-                                            <i class="fa-solid fa-comments text-blue-600 mr-1.5"></i>
-                                            Direct Resident Communication
-                                        </span>
-                                        <span class="text-[11px] text-slate-500">Need more photos, details, or direct clarification from the reporter?</span>
-                                    </div>
-                                    <button type="button" class="btn btn-navy inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold shadow-2xs whitespace-nowrap"
-                                            data-chat-open
-                                            data-report-id="{{ $report->id }}"
-                                            data-chat-user-scope="{{ auth()->id() }}"
-                                            data-chat-url="{{ route('assignments.info-requests.index', $report) }}"
-                                            data-chat-post-url="{{ route('assignments.info-requests.store', $report) }}"
-                                            data-chat-tracking="{{ $report->tracking_code }}"
-                                            data-chat-category="{{ $report->category?->name ?? 'Category not assigned' }}"
-                                            data-chat-status="{{ \App\Models\Report::STATUSES[$report->status] ?? $report->status }}"
-                                            data-chat-summary="{{ $report->description }}{{ $report->purok ? ' — '.$report->purok->name : '' }}">
-                                        <i class="fa-solid fa-comment-dots text-xs"></i>
-                                        <span>Ask Reporter for More Info</span>
-                                    </button>
-                                </div>
-                            </div>
-                            <x-ui.form-field name="message" label="Message to resident" hint="Leave blank for an internal update.">
-                                <textarea id="message" name="message" maxlength="2000" rows="3" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500">{{ old('message') }}</textarea>
-                            </x-ui.form-field>
-
-                            <x-ui.form-field name="internal_note" label="Internal note" hint="Private note visible only to you. Will not show in the timeline.">
-                                <textarea id="internal_note" name="internal_note" maxlength="2000" rows="2" placeholder="Private memo visible to you only..." class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500">{{ old('internal_note') }}</textarea>
+                            <x-ui.form-field name="internal_note" label="Internal note" hint="Shared with staff through the assignment log.">
+                                <textarea id="internal_note" name="internal_note" maxlength="2000" rows="2" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500">{{ old('internal_note') }}</textarea>
                             </x-ui.form-field>
 
                             <x-ui.form-field name="photos" label="Progress photos" hint="Up to 5 photos, 5 MB each.">
@@ -387,7 +330,7 @@
                             <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-900">
                                 Mark resolved
                             </h3>
-                            <span class="text-[11px] text-slate-500">Submit resolution proposal (proof photos optional)</span>
+                            <span class="text-[11px] text-slate-500">Include a proof photo or explain why one is unavailable.</span>
                         </div>
 
                         <form method="POST" action="{{ route('assignments.resolve', $report) }}" enctype="multipart/form-data" class="space-y-3">
@@ -396,8 +339,11 @@
                                 <textarea id="note" name="note" maxlength="2000" rows="3" required placeholder="Detail the resolution actions taken and outcome achieved..." class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">{{ old('note') }}</textarea>
                             </x-ui.form-field>
 
-                            <x-ui.form-field name="proof_photos" label="Proof photos (optional)" hint="Optional: Up to 5 photos, 5 MB each.">
+                            <x-ui.form-field name="proof_photos" label="Proof photos" hint="Up to 5 photos, 5 MB each.">
                                 <input id="proof_photos" type="file" name="proof_photos[]" accept="{{ config('reports.proof_photos.accept') }}" multiple class="w-full text-xs text-slate-600 file:mr-2 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-emerald-100 file:text-emerald-800 hover:file:bg-emerald-200">
+                            </x-ui.form-field>
+                            <x-ui.form-field name="no_photo_reason" label="Reason if no proof photo is available">
+                                <textarea id="no_photo_reason" name="no_photo_reason" maxlength="1000" rows="2" class="w-full rounded-lg border border-slate-300 p-2 text-xs">{{ old('no_photo_reason') }}</textarea>
                             </x-ui.form-field>
 
                             <div class="pt-2">
@@ -434,7 +380,7 @@
                     </div>
 
                 </div>
-            @else
+            @elseif(!$canAcknowledge)
                 <div class="p-8 text-center text-slate-500 space-y-2">
                     <div class="flex h-12 w-12 mx-auto items-center justify-center rounded-full bg-slate-100 text-slate-400">
                         <i class="fa-solid fa-lock text-lg"></i>
@@ -457,6 +403,7 @@ function switchAssignedTab(panelId) {
     document.querySelectorAll('.assigned-tab-panel').forEach(el => el.style.display = 'none');
     const panel = document.getElementById(panelId);
     if (panel) panel.style.display = 'block';
+    if (panelId === 'tab-evidence') requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
 
     document.querySelectorAll('#assigned-dossier-tabs button').forEach(btn => {
         if (btn.getAttribute('data-tab-target') === panelId) {

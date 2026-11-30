@@ -128,17 +128,17 @@
   };
 @endphp
 
-<div class="flex flex-wrap items-center justify-between gap-3">
-  <div class="page-heading"><h2>{{ $isMyCases ? 'My assigned cases' : 'Concern Intake' }}</h2><p>{{ $isMyCases ? 'Reports currently assigned to you for inspection, response, and resolution.' : 'Review incoming concerns, narrow the queue, and open a report to manage its status.' }}</p></div>
-  <div class="flex flex-wrap items-center gap-2">
+<x-ui.queue-header :title="$isMyCases ? 'My assigned cases' : 'Concern Intake'"
+    :subtitle="$isMyCases ? 'Reports currently assigned to you for inspection, response, and resolution.' : 'Review incoming concerns, narrow the queue, and open a report to manage its status.'">
+  <x-slot:actions>
     @can('reports_center.export')<a class="btn btn-outline btn-small" href="{{ route('admin.reports.export', $exportParams) }}" data-turbo="false"><i class="fa-solid fa-file-csv" aria-hidden="true"></i> Export CSV</a>@endcan
     @can('reports.log_phone')<a class="btn btn-navy btn-small" href="{{ route('admin.reports.phone.create') }}"><i class="fa-solid fa-phone-volume" aria-hidden="true"></i> Record phone report</a>@endcan
-  </div>
-</div>
+  </x-slot:actions>
+</x-ui.queue-header>
 @if($stageCounts->has('for_verification'))
   <span class="text-xs font-semibold text-slate-600">Awaiting verification: {{ $stageCounts->get('for_verification') }}</span>
 @endif
-<div class="queue-unified-card rounded-xl border border-slate-200 bg-white">
+<x-ui.queue-card>
 <x-ui.queue-filters
   :current-stage="$currentStage"
   :stage-counts="$stageCounts"
@@ -427,19 +427,14 @@
           </td>
         </tr>
       @empty
-        <tr>
-          <td colspan="7" class="table-empty text-center py-8 text-slate-500" data-label="">
-            <i class="fa-regular fa-folder-open text-3xl mb-2 text-slate-400 block" aria-hidden="true"></i>
-            <p class="text-sm font-medium">No reports match your filters.</p>
-          </td>
-        </tr>
+        <x-ui.queue-empty :columns="7" />
       @endforelse
     </tbody>
   </table>
 </div>
 
-<div class="pagination-wrap">{{ $reports->links() }}</div>
-</div>
+<x-ui.queue-pagination :records="$reports" />
+</x-ui.queue-card>
 
 {{-- Status icon legend: opened from the "?" button beside the Status header. --}}
 <dialog id="status-legend-modal" class="legend-modal" role="dialog" aria-modal="true" aria-labelledby="status-legend-title">

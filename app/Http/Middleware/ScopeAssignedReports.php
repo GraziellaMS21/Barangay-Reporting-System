@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Report;
+use App\Services\ReportAssignmentLifecycle;
 use App\Support\AssignmentWorkspace;
 use Closure;
 use Illuminate\Http\Request;
@@ -18,7 +19,7 @@ class ScopeAssignedReports
             if ($request->routeIs(AssignmentWorkspace::STAFF_REPORT_ROUTES)
                 && AssignmentWorkspace::appliesTo($user)) {
                 if ($request->routeIs('admin.dashboard*')) {
-                    return redirect()->route('assignments.index');
+                    return redirect()->route('assignments.dashboard');
                 }
                 abort(403);
             }
@@ -51,6 +52,9 @@ class ScopeAssignedReports
 
             abort_unless(in_array($report->status, AssignmentWorkspace::WORK_STATUSES, true), 422);
             abort_if($report->is_emergency || $request->hasAny(['resolution_action', 'photo']), 403);
+            if ($request->routeIs('assignments.updates.store', 'assignments.resolve')) {
+                abort_if(app(ReportAssignmentLifecycle::class)->awaitsAcknowledgement($report), 422, 'Acknowledge the assignment before posting work.');
+            }
             $request->route()->setParameter('report', $report);
 
             return $next($request);

@@ -25,7 +25,7 @@
       :theme="'slate'"
       :brand-title="$internalAssignee ? 'Concern assignments' : 'Agency Portal'"
       :brand-subtitle="$agencyOffice?->name ?? 'External Agency'"
-      :brand-route="route($internalAssignee ? 'assignments.index' : 'agency.referrals.index')"
+      :brand-route="route($internalAssignee ? 'assignments.dashboard' : 'agency.dashboard')"
       :sections="$agencyNav"
       :current-user="$agencyUser"
       :user-role-label="$positionTitle"

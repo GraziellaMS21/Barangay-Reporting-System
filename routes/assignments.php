@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:staff'])->prefix('assignments')->name('assignments.')->group(function () {
     Route::get('/', [AssignedReportController::class, 'index'])->name('index');
+    Route::get('/dashboard', [AssignedReportController::class, 'dashboard'])->name('dashboard');
     Route::get('/{report}', [AssignedReportController::class, 'show'])->name('show');
     Route::post('/{report}/acknowledge', [AssignedReportController::class, 'acknowledge'])->name('acknowledge');
     Route::post('/{report}/thread', [ReportThreadController::class, 'store'])->name('thread.store');

@@ -929,6 +929,16 @@ class ReportController extends Controller
         return back()->with('success', $message);
     }
 
+    public function assignmentMonitor(Request $request, Report $report): View
+    {
+        abort_if($report->is_emergency || $report->activeReferral, 404);
+        abort_unless(in_array($report->status, ['routed', 'in_progress', 'on_hold', 'needs_info', 'awaiting_confirmation', 'resolved', 'returned_to_staff'], true), 404);
+
+        $thread = AssignmentWorkspace::canCoordinate($request->user()) && $report->assigned_to !== null;
+
+        return view('admin.reports.partials.review.internal-assignment', compact('report', 'thread'));
+    }
+
     public function reviewAiStatus(Report $report): JsonResponse
     {
         $report->load('aiResult');
@@ -1283,6 +1293,10 @@ class ReportController extends Controller
             'no_action_reason.required' => 'A reason code is required when taking no action.',
         ]);
 
+        if (! $report->is_emergency && in_array($validated['status'], ['in_progress', 'awaiting_confirmation', 'resolved'], true)) {
+            $this->authorizeAssignmentWork($request, $report);
+        }
+
         try {
             DB::transaction(function () use ($report, $validated, $request, $routingService, $priorityService, $statusService, $assignmentService) {
                 $toStatus = $validated['status'];
@@ -1554,6 +1568,7 @@ class ReportController extends Controller
         $validated = $request->validate([
             'note' => ['required', 'string', 'max:2000'],
             // Legacy single-photo input; kept until the new multi-upload is verified.
+            'no_photo_reason' => ['nullable', 'string', 'max:1000'],
             'photo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:10240'],
             'proof_photos' => ['nullable', 'array', 'max:'.$proofConfig['max_files']],
             'proof_photos.*' => [
@@ -1586,6 +1601,9 @@ class ReportController extends Controller
         $requireProof = ! $assigneeResolution && (! $staffMode || config('reports.staff_resolution_requires_proof', true));
 
         $files = array_values($validated['proof_photos'] ?? []);
+        if ($assigneeResolution && $files === [] && blank($validated['no_photo_reason'] ?? null)) {
+            throw ValidationException::withMessages(['no_photo_reason' => 'Upload a proof photo or explain why one is unavailable.']);
+        }
         if ($requireProof && $files === [] && ! $report->proofPhotos()->exists()) {
             throw ValidationException::withMessages([
                 'proof_photos' => 'Upload at least one proof photo before proposing resolution.',
@@ -1618,6 +1636,7 @@ class ReportController extends Controller
                     'user_id' => $reviewer->id,
                     'note' => $validated['note'],
                     'photo_path' => $storedPhotoPath,
+                    'no_photo_reason' => $assigneeResolution && $files === [] ? ($validated['no_photo_reason'] ?? null) : null,
                 ]);
 
                 if ($files !== []) {
@@ -1681,7 +1700,8 @@ class ReportController extends Controller
                 $reason = $request->validate(['reason' => ['required', 'string', 'max:1000']])['reason'];
                 $statusService->transition($report, ReportStatus::IN_PROGRESS, $reason, $user, ['visible_to_resident' => false]);
             } else {
-                abort_if(config('reports.staff_resolution_requires_proof', true) && ! $report->proofPhotos()->exists(), 422);
+                $noPhotoReason = $report->resolutionProofs()->latest('id')->value('no_photo_reason');
+                abort_if(config('reports.staff_resolution_requires_proof', true) && ! $report->proofPhotos()->exists() && blank($noPhotoReason), 422);
                 $statusService->transition($report, ReportStatus::RESOLVED, 'Barangay staff verified the resolution and closed this concern.', $user, ['visible_to_resident' => true]);
             }
 
@@ -1745,7 +1765,7 @@ class ReportController extends Controller
         $targetStatus = $validated['update_type'] === 'waiting_materials' && ($request->routeIs('assignments.*') || $request->has('internal_note'))
             ? 'on_hold'
             : $updateTypeConfig['status'];
-        $message = $validated['message'] ?: ($updateTypeConfig['template'] ?? null);
+        $message = ($validated['message'] ?? null) ?: ($updateTypeConfig['template'] ?? null);
         $expectedDate = $validated['expected_completion_date'] ?? null;
         $splitMessages = $request->routeIs('assignments.*') || $request->has('internal_note');
         $visibleToResident = $splitMessages ? filled($validated['message'] ?? null) : $request->boolean('visible_to_resident', true);

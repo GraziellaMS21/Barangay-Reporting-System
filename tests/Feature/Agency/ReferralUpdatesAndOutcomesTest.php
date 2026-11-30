@@ -22,11 +22,17 @@ class ReferralUpdatesAndOutcomesTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private User $staff;
+
     private Office $officeA;
+
     private Office $officeB;
+
     private User $agencyUserA;
+
     private User $agencyUserB;
+
     private ReferralService $referralService;
 
     protected function setUp(): void
@@ -206,7 +212,7 @@ class ReferralUpdatesAndOutcomesTest extends TestCase
         // Parent report moves to in_progress (NOT resolved) for barangay on-site verification and photo proof
         $report->refresh();
         $this->assertSame('in_progress', $report->status);
-        $this->assertStringContainsString('awaiting barangay verification', $report->statusLogs()->latest('id')->first()->note);
+        $this->assertStringContainsString('awaiting barangay verification', $report->statusLogs()->reorder('id', 'desc')->first()->note);
     }
 
     public function test_agency_declined_outcome_preserves_parent_report_and_referral_record(): void

@@ -257,7 +257,7 @@
             <span class="rw-step-dot w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all duration-200">3</span>
             <span class="text-left leading-tight">
               <span class="block text-xs sm:text-sm font-bold text-slate-600">Work &amp; Resolve</span>
-              <span class="hidden sm:block text-[10px] text-slate-500">Log progress &amp; resolution proof</span>
+              <span class="hidden sm:block text-[10px] text-slate-500">Monitor progress &amp; verify resolution</span>
             </span>
           </button>
         </div>

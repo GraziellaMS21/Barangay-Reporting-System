@@ -15,12 +15,62 @@ use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AssignedReportWorkspaceTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_dashboard_requires_an_eligible_assignee_and_handles_an_empty_workspace(): void
+    {
+        $url = route('assignments.dashboard');
+        $this->get($url)->assertRedirect(route('login'));
+        $this->actingAsAdmin()->get($url)->assertForbidden();
+        $this->actingAsAgency()->get($url)->assertForbidden();
+        $this->actingAs(User::factory()->staff()->create())->get($url)->assertForbidden();
+
+        [$worker, , $report] = $this->assignments();
+        $report->update(['assigned_to' => null]);
+        $this->actingAs($worker)->get($url)->assertOk()
+            ->assertSee('No open assignments need attention.')
+            ->assertSee('No data for this chart yet.')
+            ->assertViewHas('metrics', fn (array $metrics) => array_column($metrics, 1) === [0, 0, 0, 0, '0%', '—', 0, 0]);
+    }
+
+    public function test_dashboard_counts_only_my_reports_and_places_overdue_work_first(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-09 12:00:00'));
+        config(['reports.assignee_committee_visibility' => true]);
+        [$worker, , $overdue, $otherReport] = $this->assignments();
+        $overdue->update(['due_at' => now()->addDay(), 'updated_at' => now()->subDay()]);
+        $overdue->statusLogs()->create([
+            'from_status' => 'routed', 'to_status' => 'routed', 'expected_completion_date' => now()->subDay()->toDateString(),
+        ]);
+        $otherReport->update(['due_at' => now()->subDay()]);
+        $pending = Report::factory()->create(['assigned_to' => $worker->id, 'office_id' => $worker->office_id, 'status' => 'in_progress']);
+        $finished = Report::factory()->create([
+            'assigned_to' => $worker->id, 'office_id' => $worker->office_id, 'status' => 'resolved', 'resolved_at' => now(),
+        ]);
+        foreach ([$overdue, $finished, $otherReport] as $report) {
+            DB::table('report_assignment_history')->insert([
+                'report_id' => $report->id,
+                'active_report_id' => $report->id,
+                'assignee_id' => $report->assigned_to,
+                'sent_at' => now()->subDays(2),
+            ]);
+        }
+
+        $this->actingAs($worker)->get(route('assignments.dashboard'))->assertOk()
+            ->assertSeeInOrder(['Needs attention', $overdue->tracking_code, $pending->tracking_code])
+            ->assertDontSee($otherReport->tracking_code)
+            ->assertViewHas('metrics', fn (array $metrics) => array_column($metrics, 1) === [3, 1, 2, 1, '33.3%', '2 days', 2, 2])
+            ->assertViewHas('charts', fn (array $charts) => array_sum($charts[0][2]['counts']) === 3
+                && $charts[1][2]['counts'][5] === 2 && $charts[1][2]['comparison'][5] === 1
+                && array_sum($charts[2][2]['counts']) === 3);
+    }
 
     public function test_backfill_preserves_known_dispatch_and_leaves_unknown_dates_null(): void
     {
@@ -44,11 +94,40 @@ class AssignedReportWorkspaceTest extends TestCase
         [$worker, $other, $report, $otherReport] = $this->assignments();
         $report->statusLogs()->create(['from_status' => 'submitted', 'to_status' => 'routed', 'notify_user_id' => $worker->id, 'internal_note' => 'Inspect the culvert.']);
         $report->statusLogs()->create(['from_status' => 'routed', 'to_status' => 'routed', 'visible_to_resident' => false, 'internal_note' => 'Private desk note.']);
-        $report->update(['reporter_contact' => '09179999999']);
+        $report->update([
+            'reporter_contact' => '09179999999',
+            'description' => 'Water crossed the culvert.',
+            'staff_description' => 'Water crossed the culvert near the footbridge.',
+            'photo_path' => 'test/culvert.jpg',
+            'lat' => 6.917341,
+            'lng' => 122.094689,
+        ]);
 
-        $this->actingAs($worker)->get(route('assignments.index'))->assertOk()->assertSee('Assigned to me')->assertDontSee('Concern Intake')
+        config(['reports.assignee_committee_visibility' => true]);
+        $this->actingAs($worker)->get(route('assignments.index'))->assertOk()->assertSee('Reports')->assertDontSee('Concern Intake')
             ->assertSee($report->tracking_code)->assertDontSee($otherReport->tracking_code);
+        $this->get(route('assignments.index', ['q' => $report->tracking_code]))
+            ->assertOk()->assertSee('View concern')->assertSee($report->tracking_code);
+        $this->get(route('assignments.index', ['q' => $otherReport->tracking_code]))
+            ->assertOk()->assertSee('No reports match your filters.')->assertDontSee('View concern');
+        Report::factory()->count(16)->create([
+            'assigned_to' => $worker->id, 'office_id' => $worker->office_id, 'status' => 'routed',
+            'description' => 'Scoped pagination sample.',
+        ]);
+        $resolved = Report::factory()->create([
+            'assigned_to' => $worker->id, 'office_id' => $worker->office_id,
+            'status' => 'resolved', 'description' => 'Scoped pagination sample.',
+        ]);
+        $this->get(route('assignments.index', ['status' => 'routed', 'q' => 'pagination']))
+            ->assertOk()->assertSee('data-table-queue', false)
+            ->assertSee('status=routed&amp;q=pagination&amp;page=2', false)
+            ->assertDontSee($otherReport->tracking_code)->assertDontSee($resolved->tracking_code);
+        config(['reports.assignee_committee_visibility' => false]);
         $this->get(route('assignments.show', $report))->assertOk()->assertSee('Inspect the culvert.')
+            ->assertSeeInOrder(['id="tab-evidence"', 'Assigned Category', 'Urgency Level', 'Original description', 'Reviewed description', 'Photo &amp; Location', 'id="tab-timeline"', 'Committee / Kagawad Action Workspace'], false)
+            ->assertSee('id="report-location-map"', false)
+            ->assertSee(route('assignments.photo', $report))
+            ->assertDontSee(route('admin.reports.photo', $report))
             ->assertDontSee('Private desk note.')->assertDontSee('09179999999');
         $this->get(route('assignments.show', $otherReport))->assertNotFound();
         $this->get(route('assignments.photo', $otherReport))->assertNotFound();
@@ -89,7 +168,8 @@ class AssignedReportWorkspaceTest extends TestCase
             'update_type' => 'work_started', 'message' => 'Inspection is underway.', 'internal_note' => 'Need another shovel.',
         ])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('status_logs', ['report_id' => $report->id, 'user_id' => $worker->id, 'note' => 'Inspection is underway.', 'internal_note' => 'Need another shovel.', 'on_behalf_of_id' => null]);
-        $this->post(route('assignments.resolve', $report), ['note' => 'Drain cleared.'])
+        $this->post(route('assignments.resolve', $report), ['note' => 'Drain cleared.'])->assertSessionHasErrors('no_photo_reason');
+        $this->post(route('assignments.resolve', $report), ['note' => 'Drain cleared.', 'no_photo_reason' => 'Camera was unavailable.'])
             ->assertSessionHasNoErrors();
         $this->assertSame('awaiting_confirmation', $report->fresh()->status);
         $this->assertDatabaseMissing('report_assignment_history', ['active_report_id' => $report->id, 'in_progress_at' => null]);
@@ -102,6 +182,9 @@ class AssignedReportWorkspaceTest extends TestCase
         $this->assertDatabaseHas('report_assignment_history', [
             'report_id' => $otherAssignment->id, 'active_report_id' => null, 'end_reason' => 'Wrong destination.',
         ]);
+        $this->get(route('admin.reports.assignment-monitor', $otherAssignment))->assertForbidden();
+        $this->actingAsAdmin()->get(route('admin.reports.assignment-monitor', $otherAssignment))->assertOk()
+            ->assertSee('Returned to staff')->assertSee('Wrong destination.');
     }
 
     public function test_demo_tanod_routes_to_health_chair_and_infrastructure_chair_cannot_see_it(): void
@@ -125,23 +208,43 @@ class AssignedReportWorkspaceTest extends TestCase
         ])->assertSessionHasNoErrors()->assertSessionHas('success');
         $this->assertSame('routed', $report->fresh()->status);
         $this->post(route('logout'));
-        $this->post('/login', ['email' => $health->email, 'password' => 'password123'])->assertRedirect(route('assignments.index'));
+        $this->post('/login', ['email' => $health->email, 'password' => 'password123'])->assertRedirect(route('assignments.dashboard'));
         $this->get(route('assignments.index'))->assertOk()->assertSee($report->tracking_code);
         $this->get(route('assignments.show', $report))->assertOk()->assertSee('Inspect the collection site.');
         $this->post(route('logout'));
-        $this->post('/login', ['email' => $infrastructure->email, 'password' => 'password123'])->assertRedirect(route('assignments.index'));
+        $this->post('/login', ['email' => $infrastructure->email, 'password' => 'password123'])->assertRedirect(route('assignments.dashboard'));
         $this->get(route('assignments.index'))->assertOk()->assertDontSee($report->tracking_code);
         $this->get(route('assignments.show', $report))->assertNotFound();
 
         app(SettingsService::class)->set('closure_mode', 'staff_verification');
         config(['reports.staff_resolution_requires_proof' => false]);
-        $this->actingAs($health)->post(route('assignments.resolve', $report), ['note' => 'Collection completed.'])
+        $monitor = route('admin.reports.assignment-monitor', $report);
+        $this->actingAs($tanod)->get(route('admin.reports.show', $report))->assertOk()
+            ->assertSee('Assignment Delivery & Resolution Pipeline')->assertSee('aria-current="step"', false)
+            ->assertDontSee('Log Progress Update')->assertDontSee('Reason for returning to staff');
+        $this->actingAs($health)->post(route('assignments.updates.store', $report), ['update_type' => 'work_started'])->assertUnprocessable();
+        $this->actingAs($health)->post(route('assignments.acknowledge', $report))->assertRedirect();
+        $this->actingAs($tanod)->get($monitor)->assertOk()->assertSee('Assignment acknowledged.')->assertSee($health->name);
+        $this->actingAs($health)->post(route('assignments.updates.store', $report), [
+            'update_type' => 'work_started', 'message' => 'Collection has started.',
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($tanod)->get($monitor)->assertOk()->assertSee('Collection has started.')->assertSee('Visible to resident');
+        $this->actingAs($health)->post(route('assignments.resolve', $report), [
+            'note' => 'Collection completed.', 'no_photo_reason' => 'Camera was unavailable.',
+        ])
             ->assertSessionHasNoErrors();
+        $this->actingAs($tanod)->get($monitor)->assertOk()->assertSee('Verify & close')->assertSee('Camera was unavailable.');
         $this->actingAs($tanod)->post(route('admin.reports.close', $report), [
             'verification_action' => 'rework', 'reason' => 'Inspect the remaining waste.',
         ])->assertSessionHasNoErrors();
         $this->assertSame('in_progress', $report->fresh()->status);
         $this->actingAs($health)->get(route('assignments.show', $report))->assertOk()->assertSee('Inspect the remaining waste.');
+        $this->post(route('assignments.resolve', $report), [
+            'note' => 'Remaining waste removed.', 'no_photo_reason' => 'Camera was unavailable.',
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($tanod)->post(route('admin.reports.close', $report), ['verification_action' => 'close'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('resolved', $report->fresh()->status);
 
         $this->actingAs($peace)->get(route('admin.reports.index'))->assertOk();
         $this->post(route('admin.reports.thread.store', $report), ['body' => 'Oversight message.'])->assertForbidden();
@@ -163,6 +266,7 @@ class AssignedReportWorkspaceTest extends TestCase
         $this->post(route('assignments.return', $otherReport), ['reason' => 'Wrong destination.'])->assertForbidden();
         $this->post(route('assignments.resolve', $report), [
             'note' => 'Work completed.',
+            'no_photo_reason' => 'Camera was unavailable.',
         ])->assertSessionHasNoErrors();
         $this->assertSame('awaiting_confirmation', $report->fresh()->status);
         $this->get(route('assignments.show', $report))->assertOk()->assertSee('For Verification')->assertDontSee('Verify and close');

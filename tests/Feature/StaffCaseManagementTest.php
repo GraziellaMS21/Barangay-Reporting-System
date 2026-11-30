@@ -314,10 +314,14 @@ class StaffCaseManagementTest extends TestCase
             ->get(route('admin.reports.show', $report))
             ->assertOk()
             ->assertSee('Review AI suggestions')
+            ->assertSee('Mark as duplicate')
+            ->assertSee('Take no action');
+
+        $report->update(['reviewed_at' => now()]);
+        $this->get(route('admin.reports.show', $report))
+            ->assertOk()
             ->assertSee('Route and assign')
             ->assertSee('data-routing-map', false)
-            ->assertSee('Mark as duplicate')
-            ->assertSee('Take no action')
             ->assertSee('data-mode-banner', false);
     }
 
@@ -404,10 +408,9 @@ class StaffCaseManagementTest extends TestCase
         $this->actingAs($this->staff)
             ->get(route('admin.reports.show', $report))
             ->assertOk()
-            ->assertSee('data-gate-hint="category"', false)
-            ->assertSee('data-gate-hint="urgency"', false)
-            ->assertSee('data-gate-reason-card2', false)
-            ->assertSee('Required to route');
+            ->assertSee('name="category_id" data-final-control data-required-field required', false)
+            ->assertSee('name="urgency"', false)
+            ->assertSee('data-gate-reason aria-live="polite"', false);
     }
 
     public function test_queue_renders_next_action_column_and_lifecycle_tabs(): void
@@ -494,17 +497,18 @@ class StaffCaseManagementTest extends TestCase
             'type' => 'internal',
         ]);
 
-        $this->staff->update(['office_id' => $office->id]);
+        $worker = User::factory()->staff()->create(['office_id' => $office->id]);
+        $worker->permissions()->sync(Permission::where('slug', 'reports.view')->pluck('id'));
 
         $report = Report::factory()->create([
             'status' => ReportStatus::IN_PROGRESS,
             'office_id' => $office->id,
-            'assigned_to' => $this->staff->id,
+            'assigned_to' => $worker->id,
         ]);
 
         // Post public progress update (keeps status at in_progress)
-        $this->actingAs($this->staff)
-            ->post(route('admin.reports.updates.store', $report), [
+        $this->actingAs($worker)
+            ->post(route('assignments.updates.store', $report), [
                 'update_type' => 'work_started',
                 'message' => 'Crews arrived on site and started clearing operations.',
                 'visible_to_resident' => '1',
@@ -520,11 +524,10 @@ class StaffCaseManagementTest extends TestCase
         ]);
 
         // Post internal note (hidden from resident)
-        $this->actingAs($this->staff)
-            ->post(route('admin.reports.updates.store', $report), [
+        $this->actingAs($worker)
+            ->post(route('assignments.updates.store', $report), [
                 'update_type' => 'work_started',
-                'message' => 'Internal note: CENRO requested an additional dump truck.',
-                'visible_to_resident' => '0',
+                'internal_note' => 'CENRO requested an additional dump truck.',
             ])
             ->assertSessionHasNoErrors()
             ->assertRedirect();

@@ -1149,6 +1149,8 @@ Eligible assignees use Assigned to me for their own concern updates, resolution 
 
 The internal assignment lifecycle records acknowledgement as a private timeline event while the report retains its existing status. Progress and resolution proposals update the current assignment. Return and reassignment close the previous assignment record and retain the reason.
 
+Work & Resolve uses the same pipeline and feed components as agency referrals. The staff view polls for internal assignment changes and offers reassignment, private coordination, and verification under the configured closure mode. The current assignee acknowledges newly dispatched work before posting progress or proposing resolution and supplies proof photos or a reason they are unavailable.
+
 ### TR4.7 — Concern Management Lifecycle Testing
 
 **Purpose:** verify the complete ordinary concern lifecycle and its integration with TR3, referrals, resident tracking, and notification behavior.

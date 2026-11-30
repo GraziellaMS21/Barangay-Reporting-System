@@ -5,17 +5,15 @@
 
 @section('content')
 {{-- ── Page Header ───────────────────────────────────────────── --}}
-<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-  <div>
-    <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Referrals &amp; Routing Directory</h1>
-    <p class="text-sm text-slate-500 mt-0.5">Track reports routed to internal offices and external agencies.</p>
-  </div>
+<x-ui.queue-header title="Referrals & Routing Directory" subtitle="Track reports routed to internal offices and external agencies.">
+  <x-slot:actions>
   @if(auth()->user()->isAdmin())
-    <button type="button" class="btn btn-gold btn-small self-start sm:self-auto" onclick="openAddOfficeModal()">
+    <button type="button" class="btn btn-navy btn-small" onclick="openAddOfficeModal()">
       <i class="fa-solid fa-plus" aria-hidden="true"></i> Add office or agency
     </button>
   @endif
-</div>
+  </x-slot:actions>
+</x-ui.queue-header>
 
 {{-- Flash messages --}}
 @if($errors->has('office'))
@@ -94,16 +92,16 @@
      TAB 1 — REFERRALS (single card: filter bar + compact table)
      ══════════════════════════════════════════════════════════════ --}}
 <div id="tab-referrals" class="ref-tab-panel {{ ($tab ?? 'referrals') !== 'referrals' ? 'hidden' : '' }}">
-  <section class="card rounded-2xl overflow-hidden">
+  <x-ui.queue-card>
 
     {{-- Filter bar (inside the card) --}}
-    <form method="GET" action="{{ route('admin.referrals.index') }}" class="directory-referral-toolbar border-b border-slate-100">
+    <x-ui.queue-toolbar :action="route('admin.referrals.index')">
       @if(($tab ?? 'referrals') === 'offices')
         <input type="hidden" name="tab" value="offices">
       @endif
 
       {{-- Office chips (horizontal, scrollable on mobile) --}}
-      <div class="flex items-center gap-2 overflow-x-auto pb-2 mb-2 scrollbar-thin" style="scrollbar-width:thin;">
+      <div class="flex w-full items-center gap-2 overflow-x-auto pb-2 scrollbar-thin" style="scrollbar-width:thin;">
         <a href="{{ route('admin.referrals.index', array_filter(['status' => $statusFilter !== 'all' ? $statusFilter : null, 'search' => $search])) }}"
            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors {{ !$officeFilter ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300' }}">
           All
@@ -120,7 +118,7 @@
       </div>
 
       {{-- Status + search + apply --}}
-      <div class="flex items-end gap-3 flex-wrap">
+      <div class="flex w-full items-end gap-2 flex-wrap">
         <div class="w-44">
           <label for="status" class="block text-xs font-bold text-slate-600 mb-1">Status</label>
           <select id="status" name="status" class="w-full text-xs rounded-lg border-slate-300 py-1.5">
@@ -134,23 +132,19 @@
             @endforeach
           </select>
         </div>
-        <div class="flex-1 min-w-[180px]">
-          <label for="search" class="block text-xs font-bold text-slate-600 mb-1">Search</label>
-          <input type="text" id="search" name="search" value="{{ $search }}" placeholder="Tracking code or keyword…" class="w-full text-xs rounded-lg border-slate-300 py-1.5">
-        </div>
+        <x-ui.queue-search id="search" name="search" :value="$search" placeholder="Tracking code or keyword..." />
         @if($officeFilter)
           <input type="hidden" name="office_id" value="{{ $officeFilter }}">
         @endif
         <div class="flex items-center gap-2">
-          <button type="submit" class="btn btn-navy btn-small text-xs py-1.5 px-3"><i class="fa-solid fa-filter" aria-hidden="true"></i> Apply</button>
+          <button type="submit" class="btn btn-navy btn-small"><i class="fa-solid fa-filter" aria-hidden="true"></i> Apply</button>
           <a href="{{ route('admin.referrals.index') }}" class="btn btn-ghost btn-small text-xs py-1.5 px-2.5">Clear</a>
         </div>
       </div>
-    </form>
+    </x-ui.queue-toolbar>
 
     {{-- Referrals table (5 columns, table-fixed, never scrolls horizontally) --}}
-    <div class="overflow-hidden">
-      <table class="data-table data-table-cards ref-table w-full" style="table-layout:fixed;">
+    <x-ui.queue-table class="table-fixed">
         <colgroup>
           <col style="width:22%;">{{-- Ref --}}
           <col style="width:22%;">{{-- Report --}}
@@ -248,32 +242,25 @@
               </td>
             </tr>
           @empty
-            <tr>
-              <td colspan="5" class="p-10 text-center">
-                <i class="fa-solid fa-inbox text-4xl text-slate-200 block mb-3" aria-hidden="true"></i>
-                <p class="text-sm text-slate-500 font-medium">No referrals match the current filters.</p>
-                <a href="{{ route('admin.referrals.index') }}" class="text-xs text-blue-600 hover:underline mt-1 inline-block">Clear filters</a>
-              </td>
-            </tr>
-          @endforelse
+            <x-ui.queue-empty :columns="5" message="No referrals match your filters." />
+        @endforelse
         </tbody>
-      </table>
-    </div>
+      </x-ui.queue-table>
 
     @if($referrals->hasPages())
-      <div class="p-4 border-t border-slate-100">{{ $referrals->links() }}</div>
+      <x-ui.queue-pagination :records="$referrals" />
     @endif
-  </section>
+  </x-ui.queue-card>
 </div>
 
 {{-- ══════════════════════════════════════════════════════════════
      TAB 2 — OFFICES & AGENCIES (management table)
      ══════════════════════════════════════════════════════════════ --}}
 <div id="tab-offices" class="ref-tab-panel {{ ($tab ?? 'referrals') !== 'offices' ? 'hidden' : '' }}">
-  <section class="card rounded-2xl overflow-hidden">
+  <x-ui.queue-card>
 
     {{-- Offices filter bar --}}
-    <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center gap-3">
+    <x-ui.queue-toolbar>
       {{-- Segmented filter --}}
       <div class="flex items-center gap-1 p-1 bg-slate-100 rounded-lg text-xs" role="tablist">
         <button type="button" class="off-seg px-3 py-1.5 rounded-md font-bold bg-white text-slate-800 shadow-sm" data-seg="all">All ({{ $offices->count() }})</button>
@@ -288,11 +275,10 @@
         <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-slate-400 text-xs" aria-hidden="true"></i>
         <input type="text" id="off-search" class="w-full text-xs rounded-lg border-slate-300 py-1.5 pl-7" placeholder="Search offices…" autocomplete="off">
       </div>
-    </div>
+    </x-ui.queue-toolbar>
 
     {{-- Offices table --}}
-    <div class="overflow-hidden">
-      <table class="data-table data-table-cards w-full" style="table-layout:fixed;">
+    <x-ui.queue-table class="table-fixed">
         <colgroup>
           <col style="width:28%;">
           <col style="width:14%;">
@@ -465,14 +451,11 @@
               </td>
             </tr>
           @empty
-            <tr>
-              <td colspan="8" class="p-8 text-center text-sm text-slate-500">No offices or agencies registered.</td>
-            </tr>
-          @endforelse
+            <x-ui.queue-empty :columns="8" message="No offices or agencies match your filters." />
+        @endforelse
         </tbody>
-      </table>
-    </div>
-  </section>
+      </x-ui.queue-table>
+  </x-ui.queue-card>
 </div>
 
 {{-- ── Detail Drawer (right-side, shared for all rows) ───────── --}}

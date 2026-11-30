@@ -37,6 +37,7 @@
           @endphp
           @if($report->status === 'returned_to_staff')
             <p class="text-sm font-semibold text-amber-900">Returned to staff - needs rerouting. No active assignee.</p>
+            <p class="text-sm text-amber-900">{{ $report->statusLogs()->where('to_status', 'returned_to_staff')->reorder('id', 'desc')->value('internal_note') }}</p>
           @endif
 
           @if($conflictHint)

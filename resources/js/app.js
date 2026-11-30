@@ -203,7 +203,7 @@ const initializeDashboardCharts = () => {
       data: {
         labels: chartData.labels,
         datasets: [{
-          label: 'Concern records',
+          label: chartData.label ?? 'Concern records',
           data: chartData.counts,
           backgroundColor: isLine ? 'rgb(36 86 214 / 16%)' : datasetColors,
           borderColor: isLine ? '#2456d6' : (isDoughnut ? '#fff' : datasetColors),
@@ -212,7 +212,13 @@ const initializeDashboardCharts = () => {
           fill: false,
           pointRadius: isLine ? 3 : 0,
           pointBackgroundColor: '#2456d6',
-        }],
+        }, ...(chartData.comparison ? [{
+          label: 'Finished',
+          data: chartData.comparison,
+          borderColor: '#25855a',
+          backgroundColor: '#25855a',
+          tension: 0.3,
+        }] : [])],
       },
       options: {
         responsive: true,
@@ -242,23 +248,23 @@ const initializeDashboardCharts = () => {
         },
         plugins: {
           legend: {
-            display: isDoughnut,
+            display: isDoughnut || Boolean(chartData.comparison),
             position: 'bottom',
             labels: {
               padding: 14,
-              generateLabels: (chart) => chart.data.labels.map((label, index) => ({
+              ...(isDoughnut ? { generateLabels: (chart) => chart.data.labels.map((label, index) => ({
                 text: `${label} (${chart.data.datasets[0].data[index]})`,
                 fillStyle: chart.data.datasets[0].backgroundColor[index],
                 strokeStyle: chart.data.datasets[0].backgroundColor[index],
                 lineWidth: 0,
                 hidden: false,
                 index,
-              })),
+              })) } : {}),
             },
           },
           tooltip: {
             callbacks: {
-              label: (context) => `${context.label ?? context.dataset.label}: ${context.raw}`,
+              label: (context) => `${chartData.comparison ? context.dataset.label : (context.label ?? context.dataset.label)}: ${context.raw}`,
             },
           },
         },

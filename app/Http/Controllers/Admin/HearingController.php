@@ -31,7 +31,14 @@ class HearingController extends Controller
                 }
             });
 
-        $filter = $request->query('filter', 'upcoming');
+        $filters = $request->validate(['filter' => ['nullable', Rule::in(['upcoming', 'today', 'past', 'all'])], 'q' => ['nullable', 'string', 'max:120']]);
+        $filter = $filters['filter'] ?? 'upcoming';
+        $search = trim($filters['q'] ?? '');
+        if ($search !== '') {
+            $term = '%'.$search.'%';
+            $query->where(fn ($match) => $match->where('venue', 'like', $term)
+                ->orWhereHas('case', fn ($case) => $case->where('case_number', 'like', $term)->orWhere('title', 'like', $term)));
+        }
 
         if ($filter === 'today') {
             $query->whereDate('scheduled_at', today());
@@ -62,6 +69,7 @@ class HearingController extends Controller
         return view('admin.case-actions.hearings.index', [
             'hearings' => $hearings,
             'filter' => $filter,
+            'search' => $search,
             'todayCount' => $todayCount,
             'upcomingCount' => $upcomingCount,
         ]);

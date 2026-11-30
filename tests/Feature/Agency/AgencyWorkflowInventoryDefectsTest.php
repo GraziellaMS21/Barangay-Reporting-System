@@ -18,8 +18,11 @@ class AgencyWorkflowInventoryDefectsTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private User $agencyUser;
+
     private Office $externalOffice;
+
     private ReferralService $referralService;
 
     protected function setUp(): void
@@ -62,6 +65,9 @@ class AgencyWorkflowInventoryDefectsTest extends TestCase
 
         $this->assertEquals('closed', $closedReferral->status);
         $this->assertEquals('resolved', $closedReferral->outcome);
+        $this->actingAsAgency($this->externalOffice)->get(route('agency.referrals.show', $closedReferral))
+            ->assertOk()->assertSee($case->case_number)->assertSee('Referral Delivery & Resolution Pipeline')
+            ->assertDontSee('aria-controls="referral-mark_resolved"', false);
         $this->assertDatabaseHas('referrals', [
             'id' => $referral->id,
             'status' => 'closed',

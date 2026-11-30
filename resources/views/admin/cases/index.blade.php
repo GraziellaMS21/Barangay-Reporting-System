@@ -28,8 +28,8 @@
     </x-ui.page-header>
 
     <!-- Filters Card -->
-    <x-ui.card class="p-4 bg-white border border-slate-200">
-        <form method="GET" action="{{ route('admin.cases.index') }}" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 text-sm">
+    <div class="directory-table-card">
+        <form method="GET" action="{{ route('admin.cases.index') }}" class="directory-filter-toolbar grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 text-sm">
             <!-- Search -->
             <div class="sm:col-span-2 xl:col-span-2">
                 <label for="search" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Search Docket</label>
@@ -104,7 +104,7 @@
                 @endif
             </div>
         </form>
-    </x-ui.card>
+
 
     <!-- Docket Table -->
     <x-ui.table>
@@ -242,5 +242,6 @@
             </x-slot:footer>
         @endif
     </x-ui.table>
+    </div>
 </div>
 @endsection

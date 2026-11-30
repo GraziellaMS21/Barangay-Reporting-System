@@ -30,7 +30,7 @@
 
     <label for="office-name">Name
       <input id="office-name" name="name" type="text" maxlength="255" required
-        value="{{ old('name', $office->name) }}" placeholder="e.g. Barangay Sanitation Office or City Engineering Office">
+        value="{{ old('name', $office->name) }}" placeholder="e.g. Committee on Health and Sanitation or City Engineering Office">
       @error('name') <span class="field-error">{{ $message }}</span> @enderror
     </label>
 

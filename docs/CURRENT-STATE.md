@@ -1,5 +1,21 @@
 # Current Implementation State & Code Gap Analysis
 
+Concern submission no longer starts Gemini screening automatically. Staff can select Start AI Analysis in the review workspace for pending reports, or review manually; duplicate detection still runs after submission. Previously completed AI results remain available. Automatic AI emergency and photo mismatch screening now occurs only after staff initiate analysis, while resident-declared emergency handling remains in place. This change supersedes earlier descriptions of automatic AI processing and needs master-specification reconciliation.
+
+The concern review Route & Assign interface uses committee wording for internal destinations. Its assignee selector filters active staff by the selected internal committee and suggests its active default assignee; the review service checks membership and retains reassignment reason and history controls. External referral follow-up owners remain separate. The behavior has not yet been verified in a browser.
+
+At the user's request, the concern review form no longer asks for an AI classification override reason or a staff jurisdiction assessment. Classification overrides can be saved without a reason; existing review audit logging and previously recorded jurisdiction assessments are retained. The jurisdiction assessment is no longer editable from this form. This changes the earlier FC2.1 safeguards and leaves a discrepancy with the master specification's jurisdiction and reason requirements pending reconciliation.
+
+The blotter, complaint, case, party, personnel, and referral directories use compact filter toolbars; the Partner Agencies KPI cards were removed while its status tabs remain. Browser layout verification is pending.
+
+Concern Intake uses a shared card for stage navigation, a compact search and quick-filter toolbar, bulk controls, and the queue table. Search submits after a short pause; detailed filters remain available in the popover. The phone report and full review workspace still open as pages; the requested phone modal and review drawer remain outstanding.
+
+Fresh demo seeding creates at most ten concerns: four intake examples, up to four referral examples, and two concerns linked to complaint/blotter demonstrations. Existing records are not removed when seeders are rerun; the additional staff and resident lifecycle demo scenarios are no longer seeded.
+
+The admin dashboard no longer displays the report filter form. Existing dashboard query parameters can still filter concern figures when supplied in the URL; formal case figures remain all-time visible cases.
+
+The admin dashboard now groups filtered concern counts and all-time visible formal case counts into four executive cards, with explicit record-type and filter-scope labels. The attention count combines the existing deduplicated concern count with overdue cases; case priority is not classified. A compact status list and action queue replace the previous KPI cards. These totals count records, including linked concerns and cases separately; the settlement average remains the formal-case average. Dashboard feature verification currently has three failing assertions after the layout change; browser verification remains outstanding.
+
 Concern Intake no longer displays the Active Workload summary above the report queue.
 
 The shared barangay dashboard route resolves staff content before running admin analytics. Permission priority is Intake Desk, Lupon Case Desk, Oversight, Office Staff, then a minimal dashboard. Office dashboard queries use the signed-in user's office, and Oversight presents totals and status charts without write actions.
@@ -33,6 +49,23 @@ Historical snapshots and implementation evidence below are retained as dated rec
 The audited public tracking-code exposure was reproduced and corrected. Public map and nearby responses no longer include a tracking code or resident access credential. The public `BRG-XXXXXX` identifier is now a staff reference only. New web submissions receive a random 256-bit private key; its SHA-256 hash is used for lookup and the encrypted value is available to secure notification links. A valid key authorizes that report in the resident session; tracking details, proof photos, clarification, feedback, confirmation, and reopening require that session. The submission receipt is session-protected and provides the key to guest and anonymous residents. Tracking pages send `Referrer-Policy: no-referrer`.
 
 Historical report rows and status history are preserved, but existing public codes are revoked as credentials and no private keys are backfilled without a safe delivery channel. These residents require verified staff-assisted reissue; a controlled self-service recovery flow remains unimplemented. Staff-entered phone reports are also staff-managed and do not currently issue a resident key. Focused regression results: tracking authorization 5/5 tests (47 assertions), resident lifecycle 14/14 (113), staff pages 9/9 (111), report privacy 27/27 (165), and notification workflow 17/17 (77). Targeted Pint passed; full Pint still reports 14 unrelated files. Full TR9 browser/UAT verification remains open.
+
+## FC1.2 – FC1.4 Resident Portal Completion (2026-11-30; branch `feature/fc1-resident-portal`)
+
+- **FC1.2 AI Assistance & Voice Reporting**:
+  - Reordered Step 1 layout: Voice Reporting Assistant strip → Description with character count → Optional Category chips → AI Assistance ("Here's what we understood") → Predefined Category Questions → Emergency Indicator → Navigation controls.
+  - Redesigned Voice Reporting Assistant modal as a simulated calling session: multi-stage visual prompter, Web Speech API speech synthesis toggle ("Voice guide: ON/OFF"), audio start chime, Web Speech API spoken consent recognition ("Yes"/"No" in EN, Tagalog, Bisaya, Spanish) with prominent manual consent fallback buttons. Safeguards ensure recording only begins after explicit affirmative consent.
+  - Implemented deterministic prefill of supported category questions from explicit transcription/description keywords without inventing answers.
+  - Integrated Shared AI Assistance: voice analysis outputs populate the resident AI assistance card directly without triggering redundant Gemini API calls. Outdated AI suggestions are automatically invalidated if the description is modified.
+  - Hidden numerical confidence percentages on resident UI. Manual reporting remains completely unblocked if AI services are down.
+- **FC1.3 Location Detection & Three-Step Form Alignment**:
+  - Verified Leaflet map, GPS locator, Point-in-Polygon boundary detection, and provisional Calarian GeoJSON.
+  - Aligned wizard panels: Step 1 (Issue Details), Step 2 (Location), Step 3 (Photo, Contact & Submit).
+- **FC1.4 Concern & Complaint Submission Verification**:
+  - Verified secure online submission generating 256-bit private resident access key, delivered securely via session to the confirmation receipt.
+  - Verified duplicate submission prevention within 20 seconds.
+  - Verified dispute complaint workflow routing to separate Complaint Intake without auto-generating barangay cases.
+  - Comprehensive automated test verification: 44 voice tests passed (230 assertions), 10 focused resident tests passed (62 assertions), 29 location tests passed (378 assertions). Pint code styling passed.
 
 This document records a code-verified implementation snapshot against the authoritative master specification [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md). Its original baseline was `dev` at `29b038d` (`2026-11-28`); the branch subsequently advanced to `ae365cd` on `2026-11-29`. A limited Member 4 read-only verification of the latter is recorded in § 7 and is not a full system re-audit.
 

@@ -3,10 +3,7 @@
 @section('page-heading', $isMyCases ? 'My assigned cases' : 'Concern Intake')
 
 @section('content')
-<div class="page-heading">
-  <h2>{{ $isMyCases ? 'My assigned cases' : 'Concern Intake' }}</h2>
-  <p>{{ $isMyCases ? 'Reports currently assigned to you for inspection, response, and resolution.' : 'Review incoming concerns, narrow the queue, and open a report to manage its status.' }}</p>
-</div>
+
 
 @php
   $preservedFilters = request()->only([
@@ -131,6 +128,14 @@
   };
 @endphp
 
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div class="page-heading"><h2>{{ $isMyCases ? 'My assigned cases' : 'Concern Intake' }}</h2><p>{{ $isMyCases ? 'Reports currently assigned to you for inspection, response, and resolution.' : 'Review incoming concerns, narrow the queue, and open a report to manage its status.' }}</p></div>
+  <div class="flex flex-wrap items-center gap-2">
+    @can('reports_center.export')<a class="btn btn-outline btn-small" href="{{ route('admin.reports.export', $exportParams) }}" data-turbo="false"><i class="fa-solid fa-file-csv" aria-hidden="true"></i> Export CSV</a>@endcan
+    @can('reports.log_phone')<a class="btn btn-navy btn-small" href="{{ route('admin.reports.phone.create') }}"><i class="fa-solid fa-phone-volume" aria-hidden="true"></i> Record phone report</a>@endcan
+  </div>
+</div>
+<div class="queue-unified-card rounded-xl border border-slate-200 bg-white">
 <x-ui.queue-filters
   :current-stage="$currentStage"
   :stage-counts="$stageCounts"
@@ -152,32 +157,12 @@
   :fiscal-years="$fiscalYears"
   :ai-status-filter="$aiStatusFilter"
   :queue-route="$queueRoute"
+  :total-reports="$reports->total()"
 />
 
 @php
   $canAssignReports = auth()->user()?->can('reports.assign') ?? false;
 @endphp
-
-<div class="queue-toolbar">
-  <span class="queue-count">{{ $reports->total() }} report{{ $reports->total() === 1 ? '' : 's' }}</span>
-  <span class="queue-spacer"></span>
-  <label class="queue-pin-toggle">
-    <input type="checkbox" class="table-checkbox"
-      onchange="window.location='{{ route($queueRoute, array_merge($baseParams, ['pin' => request('pin') === '1' ? '0' : '1'])) }}'"
-      @checked(request('pin') === '1')>
-    Pin emergencies to top
-  </label>
-  @if(auth()->user()->can('reports.log_phone'))
-    <a class="btn btn-navy btn-small" href="{{ route('admin.reports.phone.create') }}" style="background:#2563eb;color:#fff;display:inline-flex;align-items:center;gap:0.35rem;">
-      <i class="fa-solid fa-phone-volume" aria-hidden="true"></i> Record phone report
-    </a>
-  @endif
-  @can('reports_center.export')
-  <a class="btn btn-navy btn-small" href="{{ route('admin.reports.export', $exportParams) }}" data-turbo="false">
-    <i class="fa-solid fa-file-csv" aria-hidden="true"></i> Export CSV
-  </a>
-  @endcan
-</div>
 
 {{-- Bulk bar: checkboxes reference this form so it lives outside the table. --}}
 <form id="queue-bulk-form" method="POST" action="{{ route('admin.reports.bulk-action') }}" class="bulk-bar" style="display:none;">
@@ -214,7 +199,7 @@
           <input type="checkbox" class="table-checkbox" id="select-all-checkbox" aria-label="Select all reports">
         </th>
         <th scope="col" class="queue-th-report" style="width:20rem;">
-          <span>Report</span>
+          <a href="{{ $submittedSort['url'] }}">Report <span aria-hidden="true">?</span></a>
         </th>
         <th scope="col" class="sortable queue-th-priority hidden md:table-cell" style="width:6.5rem;">
           <a href="{{ $urgencySort['url'] }}" class="inline-flex items-center gap-1 text-xs font-normal text-slate-500 hover:text-blue-700" title="Sort by priority">
@@ -442,6 +427,7 @@
 </div>
 
 <div class="pagination-wrap">{{ $reports->links() }}</div>
+</div>
 
 {{-- Status icon legend: opened from the "?" button beside the Status header. --}}
 <dialog id="status-legend-modal" class="legend-modal" role="dialog" aria-modal="true" aria-labelledby="status-legend-title">
@@ -473,6 +459,13 @@
 <script nonce>
 (function () {
   'use strict';
+
+  const search = document.getElementById('queue-search');
+  let searchTimer;
+  search?.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => search.form?.requestSubmit(), 500);
+  });
 
   const bulkForm = document.getElementById('queue-bulk-form');
   const bulkCount = document.getElementById('bulk-count');

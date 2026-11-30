@@ -14,12 +14,12 @@ class OfficeSeeder extends Seeder
     {
         $offices = [
             [
-                'name' => 'Barangay Sanitation Office',
+                'name' => 'Committee on Health and Sanitation',
                 'type' => 'internal',
-                'description' => 'Handles solid waste collection, clogged canals, and sanitation concerns within Barangay Calarian.',
+                'description' => 'Barangay committee that handles solid waste collection, clogged canals, and sanitation concerns, led by a kagawad with BHWs and utility workers.',
                 'is_internal' => true,
                 'is_external' => false,
-                'contact' => 'Barangay Hall · Sanitation Committee',
+                'contact' => 'Barangay Hall · Committee on Health and Sanitation',
                 'contact_person' => null,
                 'contact_phone' => null,
                 'address' => 'Barangay Calarian Hall',
@@ -27,12 +27,12 @@ class OfficeSeeder extends Seeder
                 'is_active' => true,
             ],
             [
-                'name' => 'Barangay Infrastructure Office',
+                'name' => 'Committee on Infrastructure',
                 'type' => 'internal',
-                'description' => 'Handles barangay footpaths, local drainage clearing, and minor community facility repairs.',
+                'description' => 'Barangay committee that handles footpaths, local drainage clearing, and minor community facility repairs, led by a kagawad with tanods and maintenance workers.',
                 'is_internal' => true,
                 'is_external' => false,
-                'contact' => 'Barangay Hall · Infrastructure Committee',
+                'contact' => 'Barangay Hall · Committee on Infrastructure',
                 'contact_person' => null,
                 'contact_phone' => null,
                 'address' => 'Barangay Calarian Hall',
@@ -92,6 +92,16 @@ class OfficeSeeder extends Seeder
                 'is_active' => true,
             ],
         ];
+
+        // Existing databases: rename the old "Office" rows in place so ids, staff and routing rules stay linked.
+        foreach ([
+            'Barangay Sanitation Office' => 'Committee on Health and Sanitation',
+            'Barangay Infrastructure Office' => 'Committee on Infrastructure',
+        ] as $oldName => $newName) {
+            if (Office::where('name', $oldName)->exists() && ! Office::where('name', $newName)->exists()) {
+                Office::where('name', $oldName)->update(['name' => $newName]);
+            }
+        }
 
         foreach ($offices as $office) {
             Office::firstOrCreate(['name' => $office['name']], $office);

@@ -34,7 +34,7 @@ class StaffCaseIntakeDocketingTest extends TestCase
         ]);
 
         // Give permissions
-        foreach (['cases.view', 'cases.create', 'cases.edit'] as $slug) {
+        foreach (['cases.view', 'cases.create', 'cases.edit', 'reports.view'] as $slug) {
             $perm = Permission::firstOrCreate(['slug' => $slug], [
                 'label' => $slug,
                 'group' => 'cases',

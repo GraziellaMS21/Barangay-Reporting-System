@@ -33,7 +33,11 @@ The FC1–FC7 groupings in the Master Specification provide near-term functional
 
 **FC1 scope:** resident concern and complaint entry; pre-submission advisory AI; existing record-and-transcribe voice prototype; GPS, pin, Purok detection, and manual location; photo/contact/anonymity/consent; submission and receipt; secure tracking, clarification, confirmation, and reopening; public map/nearby payload privacy; 375 px browser checks and failure cases where available. Official GIS data and human/policy acceptance remain external. No formal record may be auto-created from a concern.
 
-**FC1.1 status:** implemented, with public map/nearby privacy, anonymous receipt access, private-key lookup, authorized resident actions, and denial of code-only mutations covered by passing focused tests. Wider browser/UAT coverage, historical key reissue, and whether staff-entered phone reports need a resident key remain open.
+**FC1 status:** Fully implemented and verified across FC1.1 (resident tracking security), FC1.2 (AI assistance & simulated voice session with spoken consent recognition), FC1.3 (location detection & 3-step wizard alignment), and FC1.4 (submission verification, private access key generation, duplicate prevention). Focused suites passed: 44 voice tests (230 assertions), 10 resident voice/ai/submission tests (62 assertions), and 29 location tests (378 assertions). Pint code styling clean. Wider browser/UAT coverage, historical key reissue, and whether staff-entered phone reports need a resident key remain open.
+
+**FC5 scope:** Administrators can manage personnel, accounts, roles, permissions, categories, offices, routing rules, numbering schemes, Purok records, and GIS boundary datasets. Provides setup wizard background alignment and a collapsible floating setup guide widget for walking administrators through unconfirmed baseline items while retaining the full confirmation register.
+
+**FC5 status:** Fully implemented and verified across FC5.1 (personnel, accounts, roles/permissions), FC5.2 (categories, offices, routing, numbering), FC5.3 (Purok and GIS administration), FC5.4-UI (setup wizard layout and hall background alignment), and FC5.4 (floating setup guide widget with persistent state and register integration). Test suites passed: 4 Floating Setup Guide tests (17 assertions), 11 Setup wizard & middleware tests (41 assertions), and 67 Admin feature tests (314 assertions). Pint code styling clean.
 
 ---
 

@@ -14,6 +14,8 @@
               <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-0.5 text-xs font-bold" data-ai-state-badge>
                 <span class="review-spinner" aria-hidden="true"></span> AI analyzing...
               </span>
+            @elseif($aiNotStarted)
+              <span class="inline-flex items-center rounded-full bg-slate-100 text-slate-600 px-2.5 py-0.5 text-xs font-bold" data-ai-state-badge>Not started</span>
             @elseif($aiFailed && $aiConfigured)
               <span class="inline-flex items-center gap-1.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-0.5 text-xs font-bold" data-ai-state-badge>
                 <i class="fa-solid fa-triangle-exclamation text-[10px]" aria-hidden="true"></i> AI failed
@@ -34,6 +36,11 @@
             </span>
 
             @if(! $emergencyActionOnly)
+              @if($aiNotStarted)
+                <button type="submit" form="review-retry-ai-form" class="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5">
+                  <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Start AI Analysis
+                </button>
+              @endif
               <span class="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full" data-reviewed-count>
                 {{ $reviewedInitialCount }} of {{ $requiredFieldsCount }} reviewed
               </span>
@@ -68,6 +75,8 @@
             @if($lowConfidence) Check carefully because confidence is low. @endif
           @elseif($aiPending)
             AI is analyzing this report. Your final values will not be changed when suggestions arrive.
+          @elseif($aiNotStarted)
+            Start AI analysis to request suggestions, or review the report manually.
           @elseif($aiFailed && $aiConfigured)
             AI suggestions are not available. Enter or confirm Category and Urgency manually. Click <strong>Try again</strong> if needed.
           @else
@@ -193,6 +202,11 @@
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <span class="text-xs font-extrabold text-slate-900">Incident Description</span>
             <div class="flex items-center gap-1.5 flex-wrap">
+              @if(!empty($voiceProvenance['description']['filled']))
+                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ !empty($voiceProvenance['description']['edited']) ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-blue-50 text-blue-700 border border-blue-200' }}">
+                  {{ !empty($voiceProvenance['description']['edited']) ? 'Edited after recording' : 'From recording' }}
+                </span>
+              @endif
               <span class="review-badge {{ $descriptionFinalState === 'Accepted' ? 'review-badge-green' : ($descriptionFinalState === 'Edited' ? 'review-badge-amber' : ($descriptionFinalState === 'AI suggested' ? 'review-badge-blue' : 'review-badge-gray')) }}"
                     data-final-state hidden>{{ $descriptionFinalState }}</span>
             </div>
@@ -244,18 +258,6 @@
                       class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 resize-none"
                       data-final-control @disabled($emergencyActionOnly)>{{ $finalDescription }}</textarea>
           </div>
-        </div>
-
-        {{-- Classification override reason: required when staff depart from a concrete AI suggestion. --}}
-        <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 space-y-1.5" data-override-reason-wrap @if($emergencyActionOnly || !(($aiCategoryId && filled($finalCategoryId) && (string) $aiCategoryId !== (string) $finalCategoryId) || ($aiUrgencyPresent && filled($finalUrgency) && $aiUrgency !== $finalUrgency))) hidden @endif>
-          <label for="override-reason" class="block text-xs font-extrabold text-amber-900">
-            Reason for changing the AI recommendation
-            <span class="font-normal text-amber-800">(required when you change the AI-suggested category or urgency)</span>
-          </label>
-          @error('override_reason')<p class="text-xs text-rose-700">{{ $message }}</p>@enderror
-          <textarea id="override-reason" name="override_reason" rows="2" maxlength="500" @disabled($emergencyActionOnly)
-                    class="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/40 resize-none"
-                    placeholder="e.g. Resident described a blocked drainage canal, not the road damage the AI suggested.">{{ old('override_reason') }}</textarea>
         </div>
 
         <section class="border-t border-slate-200 pt-4 space-y-3" aria-labelledby="location-jurisdiction-heading">
@@ -329,20 +331,7 @@
             <strong>GIS assessment:</strong>
             <span id="review-gis-assessment" role="status">{{ $report->lat !== null && $report->lng !== null ? 'Checking the resident map pin?' : 'No resident map pin.' }}</span>
           </p>
-          <label for="jurisdiction-status" class="block text-xs font-extrabold text-slate-800">
-            Staff jurisdiction assessment
-          </label>
-          <select id="jurisdiction-status" name="jurisdiction_status" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900">
-            <option value="">Not assessed</option>
-            <option value="within" @selected(old('jurisdiction_status', $report->jurisdiction_status) === 'within')>Within Barangay Calarian</option>
-            <option value="outside" @selected(old('jurisdiction_status', $report->jurisdiction_status) === 'outside')>Outside Barangay Calarian</option>
-            <option value="uncertain" @selected(old('jurisdiction_status', $report->jurisdiction_status) === 'uncertain')>Needs verification</option>
-          </select>
-          <div data-jurisdiction-note-wrap @if(!in_array(old('jurisdiction_status', $report->jurisdiction_status), ['outside', 'uncertain'], true)) hidden @endif>
-            <label for="jurisdiction-note" class="block text-xs font-semibold">Jurisdiction justification</label>
-            <textarea id="jurisdiction-note" name="jurisdiction_note" @required(in_array(old('jurisdiction_status', $report->jurisdiction_status), ['outside', 'uncertain'], true)) rows="2" maxlength="1000" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900" placeholder="Explanation / justification (required for outside or uncertain).">{{ old('jurisdiction_note', $report->jurisdiction_note) }}</textarea>
-            @error('jurisdiction_note')<p class="text-xs text-rose-700">{{ $message }}</p>@enderror
-          </div>
+
         </div>
 
         </section>

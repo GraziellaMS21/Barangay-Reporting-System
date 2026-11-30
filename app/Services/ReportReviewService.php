@@ -47,20 +47,7 @@ class ReportReviewService
             $oldAssigneeName = $oldAssignedTo ? User::query()->whereKey($oldAssignedTo)->value('name') : null;
             $oldOfficeName = $oldOfficeId ? Office::query()->whereKey($oldOfficeId)->value('name') : null;
 
-            $aiCategoryId = $this->aiCategoryId($aiResult);
-            $aiUrgency = $aiResult?->suggested_urgency;
             $overrideReason = trim((string) ($data['override_reason'] ?? ''));
-            $overridesAiClassification = $aiResult !== null
-                && (($aiCategoryId !== null && $category->id !== $aiCategoryId)
-                    || (filled($aiUrgency) && $data['urgency'] !== $aiUrgency));
-            $classificationChanged = $lockedReport->reviewed_at === null
-                || $lockedReport->category_id !== $category->id
-                || $lockedReport->urgency !== $data['urgency'];
-
-            // Overriding a concrete AI classification requires a written reason.
-            if ($overridesAiClassification && $classificationChanged && $overrideReason === '') {
-                throw new \InvalidArgumentException('Explain why you changed the AI-recommended category or urgency before saving the review.');
-            }
 
             // Jurisdiction mode: the routing rule decides, staff may override.
             $ruleMode = $routingDecision['within_authority'] ? 'within' : 'beyond';
@@ -106,6 +93,12 @@ class ReportReviewService
                     ? $data['assigned_to']
                     : $lockedReport->assigned_to;
                 $assigneeChanged = $newAssignedTo !== $lockedReport->assigned_to;
+
+                if ($newAssignedTo !== null && $selectedOffice?->is_internal && ! User::query()
+                    ->whereKey($newAssignedTo)->where('office_id', $selectedOffice->id)
+                    ->where('is_active', true)->whereIn('role', ['admin', 'staff'])->exists()) {
+                    throw new \InvalidArgumentException('Choose an active member of the selected committee.');
+                }
 
                 if ($assigneeChanged) {
                     $reason = trim((string) ($data['assign_reason'] ?? ''));

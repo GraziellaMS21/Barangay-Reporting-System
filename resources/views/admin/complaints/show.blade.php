@@ -9,7 +9,7 @@
     $aiReady = $aiStatus === 'done' && !empty($aiSuggestions);
     $detectedLang = $intake->detected_language ?? $aiSuggestions['detected_language'] ?? 'English';
     $aiConfidence = $intake->ai_confidence ?? $aiSuggestions['confidence'] ?? null;
-    $referenceCode = $intake->complaint_number ?: ($intake->tracking_code ?: ('CMP-' . str_pad($intake->id, 5, '0', STR_PAD_LEFT)));
+    $referenceCode = $intake->complaint_number ?: ($intake->tracking_code ?: 'No official number yet');
 
     // Initial matched category
     $suggestedCatName = $aiSuggestions['suggested_category'] ?? $intake->case_type_suggestion ?? '';

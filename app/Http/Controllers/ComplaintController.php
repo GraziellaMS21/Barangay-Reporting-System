@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CaseType;
 use App\Models\ComplaintIntake;
 use App\Services\GeminiService;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -87,40 +88,54 @@ class ComplaintController extends Controller
         $narrative = $validated['incident_narrative'] ?? $validated['what_happened'] ?? '';
         $rightsRelief = $validated['rights_and_relief'] ?? trim(($validated['rights_violated'] ?? '').' '.($validated['relief_requested'] ?? ''));
 
-        // Generate non-predictable, random tracking reference (FC3.3.1)
-        do {
-            $trackingCode = 'TRK-'.strtoupper(Str::random(8));
-        } while (ComplaintIntake::where('tracking_code', $trackingCode)->exists());
+        // Generate non-predictable, random tracking reference with retry on collision (FC3.3.1)
+        $maxAttempts = 5;
+        $attempt = 0;
+        $intake = null;
+        $trackingCode = null;
 
-        $intake = ComplaintIntake::create([
-            'tracking_code' => $trackingCode,
-            'source' => 'online_portal',
-            'complainant_name' => $validated['complainant_name'],
-            'complainant_alias' => $validated['complainant_alias'] ?? null,
-            'complainant_age' => $validated['complainant_age'] ?? null,
-            'complainant_contact' => $validated['complainant_contact'],
-            'complainant_address' => $validated['complainant_address'],
-            'complainant_residency_claim' => $validated['complainant_residency_claim'] ?? 'resident',
-            'respondent_name' => $validated['respondent_name'],
-            'respondent_alias' => $validated['respondent_alias'] ?? null,
-            'respondent_address' => $validated['respondent_address'],
-            'respondent_contact' => $validated['respondent_contact'] ?? null,
-            'incident_narrative' => $narrative,
-            'rights_and_relief' => $rightsRelief,
-            'what_happened' => $validated['what_happened'] ?? $narrative,
-            'who_involved' => $validated['who_involved'] ?? null,
-            'when_happened' => $validated['when_happened'] ?? null,
-            'where_happened' => $validated['where_happened'] ?? null,
-            'why_how_happened' => $validated['why_how_happened'] ?? null,
-            'rights_violated' => $validated['rights_violated'] ?? $rightsRelief,
-            'relief_requested' => $validated['relief_requested'] ?? null,
-            'case_type_suggestion' => $validated['case_type_suggestion'] ?? null,
-            'confidentiality_screen_passed' => true,
-            'consent_at' => now(),
-            'status' => 'pending',
-            'ai_status' => 'pending',
-            'submitted_at' => now(),
-        ]);
+        while ($attempt < $maxAttempts && ! $intake) {
+            $attempt++;
+            do {
+                $trackingCode = 'TRK-'.strtoupper(Str::random(8));
+            } while (ComplaintIntake::where('tracking_code', $trackingCode)->exists());
+
+            try {
+                $intake = ComplaintIntake::create([
+                    'tracking_code' => $trackingCode,
+                    'source' => 'online_portal',
+                    'complainant_name' => $validated['complainant_name'],
+                    'complainant_alias' => $validated['complainant_alias'] ?? null,
+                    'complainant_age' => $validated['complainant_age'] ?? null,
+                    'complainant_contact' => $validated['complainant_contact'],
+                    'complainant_address' => $validated['complainant_address'],
+                    'complainant_residency_claim' => $validated['complainant_residency_claim'] ?? 'resident',
+                    'respondent_name' => $validated['respondent_name'],
+                    'respondent_alias' => $validated['respondent_alias'] ?? null,
+                    'respondent_address' => $validated['respondent_address'],
+                    'respondent_contact' => $validated['respondent_contact'] ?? null,
+                    'incident_narrative' => $narrative,
+                    'rights_and_relief' => $rightsRelief,
+                    'what_happened' => $validated['what_happened'] ?? $narrative,
+                    'who_involved' => $validated['who_involved'] ?? null,
+                    'when_happened' => $validated['when_happened'] ?? null,
+                    'where_happened' => $validated['where_happened'] ?? null,
+                    'why_how_happened' => $validated['why_how_happened'] ?? null,
+                    'rights_violated' => $validated['rights_violated'] ?? $rightsRelief,
+                    'relief_requested' => $validated['relief_requested'] ?? null,
+                    'case_type_suggestion' => $validated['case_type_suggestion'] ?? null,
+                    'confidentiality_screen_passed' => true,
+                    'consent_at' => now(),
+                    'status' => 'pending',
+                    'ai_status' => 'pending',
+                    'submitted_at' => now(),
+                ]);
+            } catch (QueryException $e) {
+                if ($attempt >= $maxAttempts) {
+                    throw $e;
+                }
+            }
+        }
 
         try {
             app(GeminiService::class)->analyzeComplaint($intake);
@@ -128,9 +143,16 @@ class ComplaintController extends Controller
             Log::warning('Complaint AI analysis exception in controller: '.$e->getMessage());
         }
 
-        // Persist tracking code in resident session so it survives page reloads
-        session(['recent_complaint_tracking_code' => $trackingCode]);
-        session(['recent_complaint_id' => $intake->id]);
+        // Persist tracking code in resident session with timestamp (15-min validity)
+        session([
+            'recent_complaint_submission' => [
+                'tracking_code' => $trackingCode,
+                'submitted_at' => now()->timestamp,
+                'id' => $intake->id,
+            ],
+            'recent_complaint_tracking_code' => $trackingCode,
+            'recent_complaint_id' => $intake->id,
+        ]);
 
         return redirect()->route('complaint.received')->with('tracking_code', $trackingCode);
     }
@@ -140,7 +162,22 @@ class ComplaintController extends Controller
      */
     public function received(Request $request): View
     {
-        $trackingCode = session('tracking_code') ?: session('recent_complaint_tracking_code');
+        $submission = session('recent_complaint_submission');
+        $isExpired = false;
+
+        if ($submission && is_array($submission)) {
+            $submittedAt = $submission['submitted_at'] ?? 0;
+            if (now()->timestamp - $submittedAt > 900) { // 15 minutes
+                $isExpired = true;
+                session()->forget(['recent_complaint_submission', 'recent_complaint_tracking_code', 'recent_complaint_id']);
+            }
+        }
+
+        $trackingCode = null;
+        if (! $isExpired) {
+            $trackingCode = session('tracking_code')
+                ?: ($submission['tracking_code'] ?? session('recent_complaint_tracking_code'));
+        }
 
         return view('resident.complaint.received', [
             'trackingCode' => $trackingCode,

@@ -326,7 +326,7 @@
                                     <span>Originating Complaint Intake</span>
                                 </dt>
                                 <dd class="mt-1 text-indigo-800 flex items-center justify-between flex-wrap gap-2 text-xs">
-                                    <span>Complaint Number: <strong class="font-mono">{{ $sourceIntake->complaint_number ?? 'CMP-'.$sourceIntake->id }}</strong></span>
+                                    <span>Complaint Number: <strong class="font-mono">{{ $sourceIntake->complaint_number ?: ($sourceIntake->tracking_code ?: 'No official number yet') }}</strong></span>
                                     <a href="{{ route('admin.complaints.show', $sourceIntake) }}" class="underline font-bold text-indigo-700 hover:text-indigo-900">View Intake Record →</a>
                                 </dd>
                             </div>
@@ -881,7 +881,7 @@
                         <div class="p-2.5 rounded-lg bg-indigo-50/70 border border-indigo-200 space-y-1">
                             <span class="block text-[10px] font-bold uppercase text-indigo-900">Formal Complaint</span>
                             <div class="flex items-center justify-between">
-                                <span class="font-mono font-bold text-indigo-800">{{ $sourceIntake->complaint_number ?? 'CMP-'.$sourceIntake->id }}</span>
+                                <span class="font-mono font-bold text-indigo-800">{{ $sourceIntake->complaint_number ?: ($sourceIntake->tracking_code ?: 'No official number yet') }}</span>
                                 <a href="{{ route('admin.complaints.show', $sourceIntake) }}" class="text-[11px] font-bold text-indigo-700 hover:underline">View Intake →</a>
                             </div>
                         </div>

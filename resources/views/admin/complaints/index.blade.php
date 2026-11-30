@@ -161,7 +161,7 @@
                     'rejected' => 'red',
                 ];
                 $currentColor = $statusColors[$complaint->status] ?? 'slate';
-                $code = $complaint->complaint_number ?: ($complaint->tracking_code ?: 'CMP-' . str_pad($complaint->id, 5, '0', STR_PAD_LEFT));
+                $code = $complaint->complaint_number ?: ($complaint->tracking_code ?: 'No official number yet');
             @endphp
             <tr class="hover:bg-slate-50/80 transition-colors">
                 <!-- Received / Submitted -->

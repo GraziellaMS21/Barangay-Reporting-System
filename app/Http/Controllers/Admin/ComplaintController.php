@@ -3,19 +3,16 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\BarangayCase;
-use App\Models\CaseParty;
 use App\Models\CaseType;
 use App\Models\ComplaintIntake;
-use App\Models\Party;
 use App\Models\Purok;
 use App\Models\Report;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Cases\CaseDocketingService;
 use App\Services\FiscalYearService;
 use App\Services\GeminiService;
 use App\Services\NumberingService;
-use App\Support\CaseStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +24,8 @@ class ComplaintController extends Controller
         protected AuditLogger $audit,
         protected FiscalYearService $fiscalYearService,
         protected NumberingService $numberingService,
-        protected GeminiService $gemini
+        protected GeminiService $gemini,
+        protected CaseDocketingService $docketingService
     ) {}
 
     /**
@@ -50,6 +48,7 @@ class ComplaintController extends Controller
                         ->orWhere('what_happened', 'like', "%{$term}%")
                         ->orWhere('where_happened', 'like', "%{$term}%")
                         ->orWhere('incident_narrative', 'like', "%{$term}%")
+                        ->orWhere('tracking_code', 'like', "%{$term}%")
                         ->orWhere('complaint_number', 'like', "%{$term}%");
                 });
             })
@@ -199,6 +198,50 @@ class ComplaintController extends Controller
         $blotterPreview = $this->numberingService->preview('blotter', $fy);
         $caseNumberPreview = $this->numberingService->preview('case', $fy);
 
+        // FC3.3.2: 30-Day Repeat Activity Analysis (Advisory flags only - never auto-reject)
+        $sinceDate = now()->subDays(30);
+
+        // Normalize complainant contact (handles 09xx, +639xx, spaces, dashes)
+        $rawContact = (string) $complaint->complainant_contact;
+        $normContact = (string) preg_replace('/\D+/', '', $rawContact);
+        if (str_starts_with($normContact, '63') && strlen($normContact) === 12) {
+            $normContact = '0'.substr($normContact, 2);
+        }
+
+        // Normalize respondent name for exact matching (lowercase, stripped punctuation, normalized whitespace)
+        $cleanRespName = strtolower(trim((string) $complaint->respondent_name));
+        $cleanRespName = (string) preg_replace('/[.,\-\/]/', ' ', $cleanRespName);
+        $cleanRespName = (string) preg_replace('/\s+/', ' ', $cleanRespName);
+
+        // Query all intakes in 30 days excluding current complaint across all sources (online, walk_in, concern_handoff)
+        $recentIntakes = ComplaintIntake::query()
+            ->where('id', '!=', $complaint->id)
+            ->where('created_at', '>=', $sinceDate)
+            ->get(['id', 'complainant_contact', 'respondent_name']);
+
+        $contactRepeatCount = 0;
+        if ($normContact !== '') {
+            $contactRepeatCount = $recentIntakes->filter(function ($item) use ($normContact) {
+                $itemDigits = (string) preg_replace('/\D+/', '', (string) $item->complainant_contact);
+                if (str_starts_with($itemDigits, '63') && strlen($itemDigits) === 12) {
+                    $itemDigits = '0'.substr($itemDigits, 2);
+                }
+
+                return $itemDigits !== '' && $itemDigits === $normContact;
+            })->count();
+        }
+
+        $respondentRepeatCount = 0;
+        if ($cleanRespName !== '') {
+            $respondentRepeatCount = $recentIntakes->filter(function ($item) use ($cleanRespName) {
+                $itemResp = strtolower(trim((string) $item->respondent_name));
+                $itemResp = (string) preg_replace('/[.,\-\/]/', ' ', $itemResp);
+                $itemResp = (string) preg_replace('/\s+/', ' ', $itemResp);
+
+                return $itemResp !== '' && $itemResp === $cleanRespName;
+            })->count();
+        }
+
         return view('admin.complaints.show', [
             'intake' => $complaint,
             'caseTypes' => $caseTypes,
@@ -206,6 +249,8 @@ class ComplaintController extends Controller
             'staffUsers' => $staffUsers,
             'blotterPreview' => $blotterPreview,
             'caseNumberPreview' => $caseNumberPreview,
+            'contactRepeatCount' => $contactRepeatCount,
+            'respondentRepeatCount' => $respondentRepeatCount,
         ]);
     }
 
@@ -218,6 +263,11 @@ class ComplaintController extends Controller
         if ($complaint->status === 'docketed' && $complaint->case) {
             return redirect()->route('admin.cases.show', $complaint->case)
                 ->with('status', "This complaint has already been docketed as Case {$complaint->case->case_number}.");
+        }
+
+        if (! in_array($complaint->status, ['pending', 'needs_clarification'])) {
+            return redirect()->back()
+                ->with('error', "Cannot docket an intake with status '{$complaint->status}'. Only pending or clarified complaints can be docketed.");
         }
 
         $validated = $request->validate([
@@ -246,119 +296,10 @@ class ComplaintController extends Controller
             'kp_eligibility.residency_verified.required' => 'Please confirm complainant residency verification before docketing.',
         ]);
 
-        $case = DB::transaction(function () use ($validated, $request, $complaint) {
-            $locked = ComplaintIntake::where('id', $complaint->id)->lockForUpdate()->first();
-            if ($locked && $locked->status === 'docketed' && $locked->case_id) {
-                return BarangayCase::find($locked->case_id);
-            }
+        $case = $this->docketingService->docketComplaint($complaint, $validated, $request->user());
 
-            $fy = $this->fiscalYearService->forNewRecord();
-            $caseNumber = $this->numberingService->next('case', $fy);
-            $caseType = CaseType::find($validated['case_type_id']);
-
-            $title = "{$caseType->name}: {$complaint->complainant_name} vs. {$complaint->respondent_name}";
-
-            $narrativeSections = [];
-            $narrativeSections[] = $validated['what_happened'];
-            if (! empty($validated['why_how_happened'])) {
-                $narrativeSections[] = "Circumstances:\n".$validated['why_how_happened'];
-            }
-            if (! empty($validated['rights_violated'])) {
-                $narrativeSections[] = "Rights Violated:\n".$validated['rights_violated'];
-            }
-            if (! empty($validated['relief_requested'])) {
-                $narrativeSections[] = "Relief Requested:\n".$validated['relief_requested'];
-            }
-            $fullNarrative = implode("\n\n", $narrativeSections);
-
-            $incidentDate = null;
-            $parsedWhenHappened = null;
-            if (! empty($validated['when_happened']) && $validated['when_happened'] !== 'Not specified in narrative') {
-                $ts = strtotime($validated['when_happened']);
-                if ($ts !== false && $ts > 0) {
-                    $incidentDate = date('Y-m-d', $ts);
-                    $parsedWhenHappened = date('Y-m-d H:i:s', $ts);
-                }
-            }
-
-            $case = BarangayCase::create([
-                'case_number' => $caseNumber,
-                'fiscal_year_id' => $fy->id,
-                'case_type_id' => $caseType->id,
-                'source' => 'complaint_intake',
-                'title' => substr($title, 0, 150),
-                'narrative' => $fullNarrative,
-                'filed_on' => now()->toDateString(),
-                'incident_date' => $incidentDate,
-                'incident_location' => $validated['where_happened'] ?? 'Barangay Calarian',
-                'purok_id' => $validated['purok_id'] ?? null,
-                'status' => CaseStatus::FILED,
-                'encoded_by' => $request->user()->id,
-                'assigned_to' => $validated['assigned_to'] ?? null,
-                'is_confidential' => (bool) ($validated['is_confidential'] ?? false),
-                'eligibility_checklist' => $validated['kp_eligibility'],
-            ]);
-
-            // Complainant Party
-            $complainantParty = Party::create([
-                'full_name' => $complaint->complainant_name,
-                'alias' => $complaint->complainant_alias,
-                'contact_number' => $complaint->complainant_contact,
-                'address_line' => $complaint->complainant_address,
-                'residency_status' => $complaint->complainant_residency_claim ?? 'resident',
-                'purok_id' => $validated['purok_id'] ?? null,
-            ]);
-
-            CaseParty::create([
-                'case_id' => $case->id,
-                'party_id' => $complainantParty->id,
-                'role' => 'complainant',
-                'residency_at_filing' => $complainantParty->residency_status,
-            ]);
-
-            // Respondent Party
-            $respondentParty = Party::create([
-                'full_name' => $complaint->respondent_name,
-                'alias' => $complaint->respondent_alias,
-                'contact_number' => $complaint->respondent_contact,
-                'address_line' => $complaint->respondent_address,
-                'residency_status' => 'resident',
-                'purok_id' => $validated['purok_id'] ?? null,
-            ]);
-
-            CaseParty::create([
-                'case_id' => $case->id,
-                'party_id' => $respondentParty->id,
-                'role' => 'respondent',
-                'residency_at_filing' => $respondentParty->residency_status,
-            ]);
-
-            // Mark complaint as docketed
-            $complaint->update([
-                'status' => 'docketed',
-                'case_id' => $case->id,
-                'reviewed_by' => $request->user()->id,
-                'reviewed_at' => now(),
-                'what_happened' => $validated['what_happened'],
-                'who_involved' => $validated['who_involved'] ?? $complaint->who_involved,
-                'when_happened' => $parsedWhenHappened ?? $complaint->when_happened,
-                'where_happened' => $validated['where_happened'] ?? $complaint->where_happened,
-                'why_how_happened' => $validated['why_how_happened'] ?? $complaint->why_how_happened,
-                'rights_violated' => $validated['rights_violated'] ?? $complaint->rights_violated,
-                'relief_requested' => $validated['relief_requested'] ?? $complaint->relief_requested,
-                'field_provenance' => $validated['field_provenance'] ?? $complaint->field_provenance,
-            ]);
-
-            $this->audit->log(
-                by: $request->user(),
-                action: 'complaint_intake.docketed',
-                subject: $complaint,
-                old: ['status' => 'pending'],
-                new: ['status' => 'docketed', 'case_id' => $case->id, 'case_number' => $case->case_number]
-            );
-
-            return $case;
-        });
+        return redirect()->route('admin.cases.show', $case)
+            ->with('success', "Barangay Case {$case->case_number} docketed successfully from Complaint.");
 
         return redirect()->route('admin.cases.show', $case)
             ->with('success', "Barangay Case {$case->case_number} docketed successfully from Complaint.");
@@ -369,8 +310,13 @@ class ComplaintController extends Controller
      */
     public function reject(Request $request, ComplaintIntake $complaint): RedirectResponse
     {
+        if (in_array($complaint->status, ['docketed', 'referred', 'rejected'])) {
+            return redirect()->back()
+                ->with('error', "Cannot reject an intake that is already '{$complaint->status}'.");
+        }
+
         $validated = $request->validate([
-            'outcome_reason' => ['required', 'string', 'max:50'],
+            'outcome_reason' => ['required', 'string', 'max:100'],
             'explanation_note' => ['required', 'string', 'min:5', 'max:1000'],
         ]);
 
@@ -401,6 +347,11 @@ class ComplaintController extends Controller
      */
     public function requestClarification(Request $request, ComplaintIntake $complaint): RedirectResponse
     {
+        if (! in_array($complaint->status, ['pending', 'needs_clarification'])) {
+            return redirect()->back()
+                ->with('error', "Cannot request clarification on an intake with status '{$complaint->status}'.");
+        }
+
         $validated = $request->validate([
             'clarification_notes' => ['required', 'string', 'min:5', 'max:1000'],
         ]);
@@ -430,6 +381,11 @@ class ComplaintController extends Controller
      */
     public function refer(Request $request, ComplaintIntake $complaint): RedirectResponse
     {
+        if (in_array($complaint->status, ['docketed', 'rejected', 'referred'])) {
+            return redirect()->back()
+                ->with('error', "Cannot refer an intake that is already '{$complaint->status}'.");
+        }
+
         $validated = $request->validate([
             'referral_target' => ['required', 'string', 'max:100'],
             'referral_reason' => ['required', 'string', 'min:5', 'max:1000'],
@@ -462,6 +418,11 @@ class ComplaintController extends Controller
      */
     public function retryAi(ComplaintIntake $complaint): RedirectResponse
     {
+        if ($complaint->status === 'docketed') {
+            return redirect()->back()
+                ->with('error', 'Cannot re-run AI extraction on an intake that has already been docketed into an official Barangay Case.');
+        }
+
         $this->gemini->analyzeComplaint($complaint);
 
         return back()->with('status', 'AI analysis was re-triggered for this complaint intake.');

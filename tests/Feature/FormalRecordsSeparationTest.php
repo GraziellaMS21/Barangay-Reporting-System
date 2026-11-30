@@ -11,6 +11,7 @@ use App\Models\Permission;
 use App\Models\Purok;
 use App\Models\Report;
 use App\Models\User;
+use App\Services\NumberingService;
 use App\Support\CaseStatus;
 use Database\Seeders\RequiredDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -304,6 +305,10 @@ class FormalRecordsSeparationTest extends TestCase
         $response->assertSee('CASE-2026-LEGACY');
         $response->assertSee('Legacy: No complaint record');
         $response->assertSee('Docket from Complaint');
+
+        $showResponse = $this->get(route('admin.cases.show', $legacyCase));
+        $showResponse->assertOk();
+        $showResponse->assertSee('No formal complaint linked (Legacy case record)');
     }
 
     public function test_unauthorized_user_cannot_access_or_modify_blotter(): void
@@ -336,6 +341,115 @@ class FormalRecordsSeparationTest extends TestCase
 
         $this->get(route('admin.blotter.show', $blotter))->assertForbidden();
         $this->post(route('admin.blotter.amend', $blotter), ['statement' => 'Unauthorized edit'])->assertForbidden();
+    }
+
+    public function test_unauthorized_user_cannot_access_or_modify_complaints(): void
+    {
+        $unauthorized = User::factory()->create(['role' => 'staff']);
+        // No cases permissions assigned
+
+        $this->actingAs($unauthorized);
+
+        $this->get(route('admin.complaints.index'))->assertForbidden();
+        $this->get(route('admin.complaints.create'))->assertForbidden();
+
+        $this->post(route('admin.complaints.store'), [
+            'complainant_name' => 'Unauthorized Citizen',
+            'complainant_contact' => '09123456789',
+            'complainant_address' => 'Calarian',
+            'complainant_residency_claim' => 'resident',
+            'respondent_name' => 'Target Person',
+            'respondent_address' => 'Calarian',
+            'what_happened' => 'Unauthorized submission attempt.',
+        ])->assertForbidden();
+
+        $complaint = ComplaintIntake::create([
+            'complaint_number' => 'CMP-2026-9999',
+            'complainant_name' => 'Legit Citizen',
+            'complainant_contact' => '09123456789',
+            'complainant_address' => 'Calarian',
+            'respondent_name' => 'Target Person',
+            'respondent_address' => 'Calarian',
+            'what_happened' => 'Legit complaint narrative.',
+            'status' => 'pending',
+            'submitted_at' => now(),
+        ]);
+
+        $this->get(route('admin.complaints.show', $complaint))->assertForbidden();
+        $this->post(route('admin.complaints.docket', $complaint), [])->assertForbidden();
+        $this->post(route('admin.complaints.reject', $complaint), [
+            'outcome_reason' => 'other',
+            'explanation_note' => 'Unauthorized rejection attempt.',
+        ])->assertForbidden();
+        $this->post(route('admin.complaints.clarify', $complaint), [
+            'clarification_notes' => 'Unauthorized clarify attempt.',
+        ])->assertForbidden();
+        $this->post(route('admin.complaints.refer', $complaint), [
+            'referral_target' => 'Court',
+            'referral_reason' => 'Unauthorized refer attempt.',
+        ])->assertForbidden();
+    }
+
+    public function test_unauthorized_user_cannot_access_or_modify_cases_and_parties(): void
+    {
+        $unauthorized = User::factory()->create(['role' => 'staff']);
+        // No cases permissions assigned
+
+        $this->actingAs($unauthorized);
+
+        $this->get(route('admin.cases.index'))->assertForbidden();
+
+        $case = BarangayCase::create([
+            'case_number' => 'CASE-2026-GUARD',
+            'fiscal_year_id' => $this->fy->id,
+            'case_type_id' => $this->caseType->id,
+            'title' => 'Protected Case',
+            'narrative' => 'Protected case narrative.',
+            'filed_on' => now()->toDateString(),
+            'encoded_by' => $this->staff->id,
+            'status' => CaseStatus::FILED,
+        ]);
+
+        $this->get(route('admin.cases.show', $case))->assertForbidden();
+        $this->get(route('admin.cases.edit', $case))->assertForbidden();
+        $this->get(route('admin.parties.index'))->assertForbidden();
+    }
+
+    public function test_independent_number_sequences_for_blotter_complaints_and_cases(): void
+    {
+        $numbering = app(NumberingService::class);
+
+        $blotterNum1 = $numbering->next('blotter', $this->fy);
+        $blotterNum2 = $numbering->next('blotter', $this->fy);
+
+        $complaintNum1 = $numbering->next('complaint', $this->fy);
+
+        $caseNum1 = $numbering->next('case', $this->fy);
+
+        $this->assertNotEmpty($blotterNum1);
+        $this->assertNotEmpty($blotterNum2);
+        $this->assertNotSame($blotterNum1, $blotterNum2);
+
+        $this->assertStringStartsWith('CMP-', $complaintNum1);
+        $this->assertNotEmpty($caseNum1);
+
+        $this->assertDatabaseHas('number_sequences', [
+            'type' => 'blotter',
+            'fiscal_year_id' => $this->fy->id,
+            'last_number' => 2,
+        ]);
+
+        $this->assertDatabaseHas('number_sequences', [
+            'type' => 'complaint',
+            'fiscal_year_id' => $this->fy->id,
+            'last_number' => 1,
+        ]);
+
+        $this->assertDatabaseHas('number_sequences', [
+            'type' => 'case',
+            'fiscal_year_id' => $this->fy->id,
+            'last_number' => 1,
+        ]);
     }
 
     public function test_blotter_stores_and_downloads_supporting_attachments(): void

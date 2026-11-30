@@ -86,12 +86,12 @@ class StaffCaseIntakeDocketingTest extends TestCase
         $response = $this->actingAs($this->staff)
             ->get(route('admin.cases.index', ['tab' => 'pending_intake']));
 
-        $response->assertOk();
-        $response->assertSee('Pending Intakes');
-        $response->assertSee('Juan Dela Cruz');
-        $response->assertSee('Pedro Penduko');
-        $response->assertSee('Review & Docket');
-        $response->assertSee('Reject');
+        $response->assertRedirect(route('admin.complaints.index'));
+
+        $followed = $this->actingAs($this->staff)->get(route('admin.complaints.index'));
+        $followed->assertOk();
+        $followed->assertSee('Juan Dela Cruz');
+        $followed->assertSee('Pedro Penduko');
     }
 
     public function test_docket_this_prefills_case_creation_form_from_intake(): void
@@ -118,16 +118,13 @@ class StaffCaseIntakeDocketingTest extends TestCase
         $response = $this->actingAs($this->staff)
             ->get(route('admin.cases.create', ['intake_id' => $intake->id]));
 
-        $response->assertOk();
-        $response->assertSee('Docketing from Resident Complaint Intake #'.$intake->id);
-        $response->assertSee('Agricultural boundary encroachment along tree line.');
-        $response->assertSee('Sitio Forestry boundary');
-        $response->assertSee('Maria Makiling');
-        $response->assertSee('Bernardo Carpio');
+        $response->assertRedirect(route('admin.complaints.show', $intake));
     }
 
-    public function test_submitting_case_with_source_intake_id_marks_intake_docketed(): void
+    public function test_submitting_case_with_source_intake_id_redirects_to_complaints_module(): void
     {
+        // D-6: POST /admin/cases with source_intake_id must redirect to complaints.show.
+        // Case creation via this route is permanently closed; use admin.complaints.docket instead.
         $intake = ComplaintIntake::create([
             'complainant_name' => 'Maria Makiling',
             'complainant_contact' => '09170001111',
@@ -158,28 +155,19 @@ class StaffCaseIntakeDocketingTest extends TestCase
             'source' => 'complaint_intake',
             'source_intake_id' => $intake->id,
             'parties' => [
-                [
-                    'role' => 'complainant',
-                    'full_name' => 'Maria Makiling',
-                    'residency_status' => 'resident',
-                    'contact_number' => '09170001111',
-                ],
-                [
-                    'role' => 'respondent',
-                    'full_name' => 'Bernardo Carpio',
-                    'residency_status' => 'resident',
-                    'contact_number' => '09172223333',
-                ],
+                ['role' => 'complainant', 'full_name' => 'Maria Makiling', 'residency_status' => 'resident', 'contact_number' => '09170001111'],
+                ['role' => 'respondent', 'full_name' => 'Bernardo Carpio', 'residency_status' => 'resident', 'contact_number' => '09172223333'],
             ],
         ]);
 
-        $response->assertRedirect();
+        // D-6: must redirect to complaints show, not create a case
+        $response->assertRedirect(route('admin.complaints.show', $intake));
+        $response->assertSessionHas('warning');
 
+        // Intake status must NOT have changed — docketing happens only via admin.complaints.docket
         $intake->refresh();
-        $this->assertEquals('docketed', $intake->status);
-        $this->assertNotNull($intake->case_id);
-        $this->assertEquals($this->staff->id, $intake->reviewed_by);
-        $this->assertNotNull($intake->reviewed_at);
+        $this->assertNotEquals('docketed', $intake->status);
+        $this->assertNull($intake->case_id);
     }
 
     public function test_staff_can_reject_complaint_intake_with_mandatory_reason(): void

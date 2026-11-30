@@ -3,21 +3,17 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\BarangayCase;
-use App\Models\CaseParty;
 use App\Models\CaseType;
 use App\Models\ComplaintIntake;
-use App\Models\Party;
 use App\Models\Purok;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Cases\CaseDocketingService;
 use App\Services\FiscalYearService;
 use App\Services\GeminiService;
 use App\Services\NumberingService;
-use App\Support\CaseStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class CaseIntakeController extends Controller
@@ -26,7 +22,8 @@ class CaseIntakeController extends Controller
         protected AuditLogger $audit,
         protected FiscalYearService $fiscalYearService,
         protected NumberingService $numberingService,
-        protected GeminiService $gemini
+        protected GeminiService $gemini,
+        protected CaseDocketingService $docketingService
     ) {}
 
     /**
@@ -93,114 +90,10 @@ class CaseIntakeController extends Controller
             'kp_eligibility.residency_verified.required' => 'Please confirm complainant residency verification before docketing.',
         ]);
 
-        $case = DB::transaction(function () use ($validated, $request, $intake) {
-            $fy = $this->fiscalYearService->forNewRecord();
-            $caseNumber = $this->numberingService->next('case', $fy);
-            $caseType = CaseType::find($validated['case_type_id']);
+        $case = $this->docketingService->docketComplaint($intake, $validated, $request->user());
 
-            $title = "{$caseType->name}: {$intake->complainant_name} vs. {$intake->respondent_name}";
-
-            $narrativeSections = [];
-            $narrativeSections[] = $validated['what_happened'];
-            if (! empty($validated['why_how_happened'])) {
-                $narrativeSections[] = "Circumstances:\n".$validated['why_how_happened'];
-            }
-            if (! empty($validated['rights_violated'])) {
-                $narrativeSections[] = "Rights Violated:\n".$validated['rights_violated'];
-            }
-            if (! empty($validated['relief_requested'])) {
-                $narrativeSections[] = "Relief Requested:\n".$validated['relief_requested'];
-            }
-            $fullNarrative = implode("\n\n", $narrativeSections);
-
-            $incidentDate = null;
-            $parsedWhenHappened = null;
-            if (! empty($validated['when_happened']) && $validated['when_happened'] !== 'Not specified in narrative') {
-                $ts = strtotime($validated['when_happened']);
-                if ($ts !== false && $ts > 0) {
-                    $incidentDate = date('Y-m-d', $ts);
-                    $parsedWhenHappened = date('Y-m-d H:i:s', $ts);
-                }
-            }
-
-            $case = BarangayCase::create([
-                'case_number' => $caseNumber,
-                'fiscal_year_id' => $fy->id,
-                'case_type_id' => $caseType->id,
-                'source' => 'complaint_intake',
-                'title' => substr($title, 0, 150),
-                'narrative' => $fullNarrative,
-                'filed_on' => now()->toDateString(),
-                'incident_date' => $incidentDate,
-                'incident_location' => $validated['where_happened'] ?? 'Barangay Calarian',
-                'purok_id' => $validated['purok_id'] ?? null,
-                'status' => CaseStatus::FILED,
-                'encoded_by' => $request->user()->id,
-                'assigned_to' => $validated['assigned_to'] ?? null,
-                'is_confidential' => (bool) ($validated['is_confidential'] ?? false),
-                'eligibility_checklist' => $validated['kp_eligibility'],
-            ]);
-
-            // Create or match complainant party
-            $complainantParty = Party::create([
-                'full_name' => $intake->complainant_name,
-                'alias' => $intake->complainant_alias,
-                'contact_number' => $intake->complainant_contact,
-                'address_line' => $intake->complainant_address,
-                'residency_status' => $intake->complainant_residency_claim ?? 'resident',
-                'purok_id' => $validated['purok_id'] ?? null,
-            ]);
-
-            CaseParty::create([
-                'case_id' => $case->id,
-                'party_id' => $complainantParty->id,
-                'role' => 'complainant',
-                'residency_at_filing' => $complainantParty->residency_status,
-            ]);
-
-            // Create or match respondent party
-            $respondentParty = Party::create([
-                'full_name' => $intake->respondent_name,
-                'alias' => $intake->respondent_alias,
-                'contact_number' => $intake->respondent_contact,
-                'address_line' => $intake->respondent_address,
-                'residency_status' => 'resident',
-                'purok_id' => $validated['purok_id'] ?? null,
-            ]);
-
-            CaseParty::create([
-                'case_id' => $case->id,
-                'party_id' => $respondentParty->id,
-                'role' => 'respondent',
-                'residency_at_filing' => $respondentParty->residency_status,
-            ]);
-
-            // Mark intake as docketed with final reviewed values
-            $intake->update([
-                'status' => 'docketed',
-                'case_id' => $case->id,
-                'reviewed_by' => $request->user()->id,
-                'reviewed_at' => now(),
-                'what_happened' => $validated['what_happened'],
-                'who_involved' => $validated['who_involved'] ?? $intake->who_involved,
-                'when_happened' => $parsedWhenHappened ?? $intake->when_happened,
-                'where_happened' => $validated['where_happened'] ?? $intake->where_happened,
-                'why_how_happened' => $validated['why_how_happened'] ?? $intake->why_how_happened,
-                'rights_violated' => $validated['rights_violated'] ?? $intake->rights_violated,
-                'relief_requested' => $validated['relief_requested'] ?? $intake->relief_requested,
-                'field_provenance' => $validated['field_provenance'] ?? $intake->field_provenance,
-            ]);
-
-            $this->audit->log(
-                by: $request->user(),
-                action: 'complaint_intake.docketed',
-                subject: $intake,
-                old: ['status' => 'pending'],
-                new: ['status' => 'docketed', 'case_id' => $case->id, 'case_number' => $case->case_number]
-            );
-
-            return $case;
-        });
+        return redirect()->route('admin.cases.show', $case)
+            ->with('success', "Case {$case->case_number} docketed. Next: print the complaint for signing.");
 
         return redirect()->route('admin.cases.show', $case)
             ->with('success', "Case {$case->case_number} docketed. Next: print the complaint for signing.");

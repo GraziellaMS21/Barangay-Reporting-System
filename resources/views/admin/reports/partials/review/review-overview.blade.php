@@ -124,7 +124,7 @@
                 <div class="p-2 bg-indigo-50/70 border border-indigo-200 rounded-lg flex items-center justify-between text-xs">
                   <div>
                     <span class="block text-[10px] uppercase font-bold text-indigo-900">Complaint Intake ({{ ucfirst($rc->status) }})</span>
-                    <span class="font-mono font-bold text-indigo-700">{{ $rc->complaint_number ?? 'CMP-'.$rc->id }}</span>
+                    <span class="font-mono font-bold text-indigo-700">{{ $rc->complaint_number ?: ($rc->tracking_code ?: 'No official number yet') }}</span>
                   </div>
                   @can('cases.view')
                     <a href="{{ route('admin.complaints.show', $rc) }}" class="text-[11px] font-bold text-indigo-700 hover:underline">View Intake →</a>

@@ -319,7 +319,7 @@
                                 <div class="p-2 bg-slate-50 rounded border border-slate-200">
                                     <span class="block text-[10px] text-slate-400 uppercase font-bold">Linked Complaint</span>
                                     <a href="{{ route('admin.complaints.show', $rc) }}" class="font-mono font-bold text-blue-600 hover:underline">
-                                        {{ $rc->complaint_number ?: 'CMP-'.$rc->id }}
+                                        {{ $rc->complaint_number ?: ($rc->tracking_code ?: 'No official number yet') }}
                                     </a>
                                     <span class="text-slate-600 block text-[11px]">{{ ucfirst($rc->status) }}</span>
                                 </div>

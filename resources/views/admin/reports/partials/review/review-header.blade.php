@@ -103,7 +103,7 @@
               @if($linkedComplaint)
                 <a href="{{ route('admin.complaints.show', $linkedComplaint) }}" class="w-full px-3.5 py-2 text-left text-indigo-700 hover:bg-indigo-50 flex items-center gap-2.5 font-medium">
                   <i class="fa-solid fa-file-shield text-indigo-600 w-4 text-center" aria-hidden="true"></i>
-                  <span>View Complaint: {{ $linkedComplaint->complaint_number }}</span>
+                  <span>View Complaint: {{ $linkedComplaint->complaint_number ?: ($linkedComplaint->tracking_code ?: 'No official number yet') }}</span>
                 </a>
               @else
                 <a href="{{ route('admin.complaints.create', ['source_report_id' => $report->id]) }}" class="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 font-medium">

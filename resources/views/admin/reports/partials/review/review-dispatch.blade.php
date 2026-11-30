@@ -20,8 +20,8 @@
             $isSuggestedMatch = $routingDecision && (string) $officeDefault === (string) ($routingDecision['office_id'] ?? '');
             $residentMessageChips = [
               'within' => [
-                'The assigned office will inspect within 3 working days.',
-                'Your report has been routed to the department in charge.',
+                'The assigned committee will inspect within 3 working days.',
+                'Your report has been routed to the committee in charge.',
                 'Staff will assess the site and schedule necessary action.',
                 'Work is being scheduled for this report.',
               ],
@@ -53,7 +53,7 @@
               </div>
               <p class="text-xs text-slate-600 mt-1 mb-0" data-mode-note>
                 @if($isInitiallyWithin)
-                  Matched rule: <span data-matched-rule-text>{{ $matchedRuleName }}</span>. Assign it to an office and staff member.
+                  Matched rule: <span data-matched-rule-text>{{ $matchedRuleName }}</span>. Assign it to a committee and a member.
                 @else
                   External referral required. A referral letter is prepared and 3-day follow-up is tracked.
                 @endif
@@ -76,18 +76,18 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label for="office_id" class="text-xs font-bold text-slate-700 flex items-center gap-2 mb-1">
-                  <span>Office</span>
+                  <span>Committee / Office</span>
                   <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200" data-suggested-badge @if(!$isSuggestedMatch) style="display:none;" @endif>
                     <i class="fa-solid fa-check text-[9px]" aria-hidden="true"></i> Suggested
                   </span>
                 </label>
                 <select id="office_id" name="office_id" class="w-full h-11 text-xs rounded-lg border border-slate-300 bg-white px-2.5" data-office-select @disabled(!$isInitiallyWithin)>
-                  <option value="">Select an office</option>
+                  <option value="">Select a committee</option>
                   @foreach($offices as $office)
                     <option value="{{ $office->id }}" data-default-assignee="{{ $office->default_assignee_id ?? '' }}" @selected((string) $officeDefault === (string) $office->id)>{{ $office->name }}</option>
                   @endforeach
                 </select>
-                <p class="text-[11px] text-slate-500 mt-1 mb-0">The department that handles this report</p>
+                <p class="text-[11px] text-slate-500 mt-1 mb-0">The committee or office that handles this report</p>
                 <div class="text-[11px] text-blue-700 font-medium mt-1.5" data-routing-reason>
                   @if($routingDecision)
                     Rule: {{ $categories->firstWhere('id', $selectedCategoryId)?->name }} → {{ $routingDecision['office_name'] ?? 'No office' }}
@@ -102,10 +102,10 @@
                 <select id="assigned_to" name="assigned_to" class="w-full h-11 text-xs rounded-lg border border-slate-300 bg-white px-2.5" data-assigned-select>
                   <option value="">Unassigned</option>
                   @foreach($staffUsers as $staffUser)
-                    <option value="{{ $staffUser->id }}" @selected((string) $assignedDefault === (string) $staffUser->id)>{{ $staffUser->name }}</option>
+                    <option value="{{ $staffUser->id }}" data-office-id="{{ $staffUser->office_id }}" @selected((string) $assignedDefault === (string) $staffUser->id)>{{-- committee membership --}}{{ $staffUser->name }}</option>
                   @endforeach
                 </select>
-                <p class="text-[11px] text-slate-500 mt-1 mb-0">The staff member responsible for follow-through</p>
+                <p class="text-[11px] text-slate-500 mt-1 mb-0">The committee member responsible for follow-through</p>
                 <div class="flex items-center gap-1.5 text-[11px] text-amber-700 font-medium mt-1.5" data-unassigned-note @if($assignedDefault) style="display:none;" @endif>
                   <i class="fa-solid fa-circle-exclamation text-amber-600" aria-hidden="true"></i>
                   <span>Optional — leaving Unassigned will not block routing.</span>
@@ -124,7 +124,7 @@
                   </button>
                 @endforeach
               </div>
-              <textarea id="review_note" name="review_note" rows="2" maxlength="1000" class="w-full text-xs rounded-lg border border-slate-300 p-2.5" placeholder="e.g. The assigned office will inspect within 3 working days.">{{ $defaultMessage }}</textarea>
+              <textarea id="review_note" name="review_note" rows="2" maxlength="1000" class="w-full text-xs rounded-lg border border-slate-300 p-2.5" placeholder="e.g. The assigned committee will inspect within 3 working days.">{{ $defaultMessage }}</textarea>
             </div>
           </div>
 

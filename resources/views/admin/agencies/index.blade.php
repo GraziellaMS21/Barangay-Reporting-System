@@ -13,35 +13,10 @@
   </div>
 </div>
 
-{{-- KPI Summary Cards --}}
-<section class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6" aria-label="Agency request metrics">
-  @php
-    $cards = [
-      ['label' => 'Pending Review', 'count' => $counts['pending'] ?? 0, 'bg' => 'bg-amber-50', 'text' => 'text-amber-700', 'border' => 'border-amber-200', 'icon' => 'fa-solid fa-clock', 'key' => 'pending'],
-      ['label' => 'Approved Partners', 'count' => $counts['approved'] ?? 0, 'bg' => 'bg-emerald-50', 'text' => 'text-emerald-700', 'border' => 'border-emerald-200', 'icon' => 'fa-solid fa-circle-check', 'key' => 'approved'],
-      ['label' => 'Rejected', 'count' => $counts['rejected'] ?? 0, 'bg' => 'bg-red-50', 'text' => 'text-red-700', 'border' => 'border-red-200', 'icon' => 'fa-solid fa-circle-xmark', 'key' => 'rejected'],
-      ['label' => 'Suspended', 'count' => $counts['suspended'] ?? 0, 'bg' => 'bg-slate-50', 'text' => 'text-slate-700', 'border' => 'border-slate-200', 'icon' => 'fa-solid fa-ban', 'key' => 'suspended'],
-    ];
-  @endphp
-
-  @foreach($cards as $c)
-    <a href="{{ route('admin.agencies.index', ['status' => $c['key']]) }}"
-       class="card rounded-2xl bg-white p-5 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group text-decoration-none">
-      <div class="flex flex-col justify-center min-w-0 pr-2">
-        <span class="text-[11px] font-medium text-slate-500 uppercase tracking-wider">{{ $c['label'] }}</span>
-        <div class="text-2xl font-bold tracking-tight {{ $c['text'] }} mt-1">{{ $c['count'] }}</div>
-      </div>
-      <div class="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 {{ $c['bg'] }} {{ $c['text'] }} group-hover:scale-105 transition-transform" aria-hidden="true">
-        <i class="{{ $c['icon'] }} text-base"></i>
-      </div>
-    </a>
-  @endforeach
-</section>
-
 {{-- Status Tabs + List Table --}}
 <section class="card rounded-2xl bg-white shadow-sm border border-slate-100">
   <div class="px-6 pt-5 pb-0">
-    <nav class="-mb-px flex space-x-6 border-b border-slate-100" aria-label="Status Tabs">
+    <nav class="-mb-px flex gap-6 overflow-x-auto border-b border-slate-100" aria-label="Status Tabs">
       @php $currentStatus = request('status', 'pending'); @endphp
       @foreach(['pending' => 'Pending Verification', 'approved' => 'Approved Partners', 'rejected' => 'Rejected', 'suspended' => 'Suspended', 'all' => 'All Requests'] as $statusKey => $label)
         <a href="{{ route('admin.agencies.index', ['status' => $statusKey]) }}"

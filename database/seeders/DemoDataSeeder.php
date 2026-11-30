@@ -66,15 +66,28 @@ class DemoDataSeeder extends Seeder
         $defaultPassword = Hash::make('password123');
         $permissionService = app(PermissionService::class);
 
+        // Existing databases: move old demo logins to the position-based emails (keeps ids and history).
+        foreach ([
+            'admin@calarian.gov.ph' => 'punong.barangay@calarian.gov.ph',
+            'staff@calarian.gov.ph' => 'tanod.desk@calarian.gov.ph',
+            'reviewer@calarian.gov.ph' => 'kagawad.peace@calarian.gov.ph',
+            'infrastructure@calarian.gov.ph' => 'maintenance@calarian.gov.ph',
+            'sanitation@calarian.gov.ph' => 'bhw@calarian.gov.ph',
+        ] as $oldEmail => $newEmail) {
+            if (User::where('email', $oldEmail)->exists() && ! User::where('email', $newEmail)->exists()) {
+                User::where('email', $oldEmail)->update(['email' => $newEmail]);
+            }
+        }
+
         // Clean up any legacy or deprecated personnel role accounts
         User::where('email', 'personnel@calarian.gov.ph')->orWhere('role', 'personnel')->delete();
 
         // 4. Demo Accounts
         // 4.1 Admin: Punong Barangay (Captain)
         $admin = User::updateOrCreate(
-            ['email' => 'admin@calarian.gov.ph'],
+            ['email' => 'punong.barangay@calarian.gov.ph'],
             [
-                'name' => 'Hon. Eduardo V. Alvarez (Captain)',
+                'name' => 'Hon. Eduardo V. Alvarez (Punong Barangay)',
                 'password' => $defaultPassword,
                 'role' => UserRole::ADMIN,
                 'is_active' => true,
@@ -87,7 +100,7 @@ class DemoDataSeeder extends Seeder
         $secretary = User::updateOrCreate(
             ['email' => 'secretary@calarian.gov.ph'],
             [
-                'name' => 'Maria Clara Delos Santos (Secretary)',
+                'name' => 'Maria Clara Delos Santos (Barangay Secretary)',
                 'password' => $defaultPassword,
                 'role' => UserRole::ADMIN,
                 'is_active' => true,
@@ -98,9 +111,9 @@ class DemoDataSeeder extends Seeder
 
         // 4.3 Staff: Desk Officer / Tanod (staff_full preset)
         $staff = User::updateOrCreate(
-            ['email' => 'staff@calarian.gov.ph'],
+            ['email' => 'tanod.desk@calarian.gov.ph'],
             [
-                'name' => 'Rogelio B. Gutierrez (Desk Officer)',
+                'name' => 'Rogelio B. Gutierrez (Barangay Tanod, Desk Duty)',
                 'password' => $defaultPassword,
                 'role' => UserRole::STAFF,
                 'is_active' => true,
@@ -110,25 +123,11 @@ class DemoDataSeeder extends Seeder
         );
         $permissionService->applyPreset($staff, 'staff_full');
 
-        // 4.4 Encoder: Lupon Records Clerk (case_encoder preset)
-        $encoder = User::updateOrCreate(
-            ['email' => 'clerk@calarian.gov.ph'],
-            [
-                'name' => 'Juana Reyes (Records Clerk)',
-                'password' => $defaultPassword,
-                'role' => UserRole::STAFF,
-                'is_active' => true,
-                'email_verified_at' => now(),
-                'must_change_password' => false,
-            ]
-        );
-        $permissionService->applyPreset($encoder, 'case_encoder');
-
-        // 4.5 Reviewer: Kagawad Peace & Order (case_reviewer preset)
+        // 4.4 Kagawad, Committee on Peace and Order. Read-only oversight, including confidential cases (case_reviewer preset)
         $reviewer = User::updateOrCreate(
-            ['email' => 'reviewer@calarian.gov.ph'],
+            ['email' => 'kagawad.peace@calarian.gov.ph'],
             [
-                'name' => 'Hon. Antonio S. Luna (Kagawad Peace & Order)',
+                'name' => 'Hon. Antonio S. Luna (Kagawad, Committee on Peace and Order)',
                 'password' => $defaultPassword,
                 'role' => UserRole::STAFF,
                 'is_active' => true,
@@ -137,6 +136,22 @@ class DemoDataSeeder extends Seeder
             ]
         );
         $permissionService->applyPreset($reviewer, 'case_reviewer');
+
+        // 4.5 Lupon / Pangkat Chairman. Presides over conciliation hearings.
+        // TODO: 'case_reviewer' is a read-only placeholder. Define a Lupon preset (hearings and
+        // conciliation only) in config/permission_presets.php and apply it here.
+        $pangkat = User::updateOrCreate(
+            ['email' => 'pangkat@calarian.gov.ph'],
+            [
+                'name' => 'Hon. Alberto C. Mendoza (Pangkat Chairman)',
+                'password' => $defaultPassword,
+                'role' => UserRole::STAFF,
+                'is_active' => true,
+                'email_verified_at' => now(),
+                'must_change_password' => false,
+            ]
+        );
+        $permissionService->applyPreset($pangkat, 'case_reviewer');
 
         // 4.6 Agency Partner: CSWDO external office user
         $cswdoOffice = Office::where('name', 'City Social Welfare and Development Office (CSWDO)')->first();
@@ -185,8 +200,125 @@ class DemoDataSeeder extends Seeder
             ]
         );
 
-        // Set default assignee for internal offices to demo staff user
-        Office::where('is_internal', true)->update(['default_assignee_id' => $staff->id]);
+        // 4.6b Additional agency partners: City Engineering and City Health.
+        // These offices already exist (OfficeSeeder) but had no receiving account, so referrals
+        // to them were "Manual dispatch". Same pattern as CSWDO. Skipped if the office is missing.
+        $extraAgencies = [
+            [
+                'office' => 'City Engineering Office',
+                'email' => 'engineering@zamboanga.gov.ph',
+                'name' => 'Engr. Ricardo T. Salazar (City Engineering)',
+                'claimed' => 'City Engineering Office',
+                'position' => 'Engineer III',
+                'contact' => '0917-000-2233',
+                'id_doc' => 'demo/engineering_officer_id.pdf',
+            ],
+            [
+                'office' => 'City Health Office',
+                'email' => 'health@zamboanga.gov.ph',
+                'name' => 'Dr. Lourdes F. Bernardo (City Health)',
+                'claimed' => 'City Health Office',
+                'position' => 'Public Health Officer II',
+                'contact' => '0917-000-3344',
+                'id_doc' => 'demo/health_officer_id.pdf',
+            ],
+        ];
+
+        foreach ($extraAgencies as $entry) {
+            $agencyOffice = Office::where('name', $entry['office'])->first();
+            if (! $agencyOffice) {
+                continue;
+            }
+
+            $extraAgencyUser = User::updateOrCreate(
+                ['email' => $entry['email']],
+                [
+                    'name' => $entry['name'],
+                    'password' => $defaultPassword,
+                    'role' => UserRole::AGENCY,
+                    'office_id' => $agencyOffice->id,
+                    'is_active' => true,
+                    'email_verified_at' => now(),
+                    'must_change_password' => false,
+                ]
+            );
+
+            AgencyRegistration::updateOrCreate(
+                ['user_id' => $extraAgencyUser->id],
+                [
+                    'office_id' => $agencyOffice->id,
+                    'agency_name_claimed' => $entry['claimed'],
+                    'position_title' => $entry['position'],
+                    'contact_number' => $entry['contact'],
+                    'id_document_path' => $entry['id_doc'],
+                    'status' => 'approved',
+                    'is_office_admin' => true,
+                    'reviewed_by' => $admin->id,
+                    'reviewed_at' => now(),
+                    'decision_note' => 'Official agency account approved for Calarian referral coordination.',
+                ]
+            );
+        }
+
+        // 4.7 Office staff: the people who actually do follow-through for each internal office.
+        // The Route & Assign step lists staff by office membership (users.office_id), so each
+        // internal office needs at least one active staff member or its "Assigned to" list is empty.
+        $officeStaff = [
+            [
+                'office' => 'Committee on Infrastructure',
+                'email' => 'maintenance@calarian.gov.ph',
+                'name' => 'Ramon P. Villanueva (Maintenance Worker)',
+            ],
+            [
+                'office' => 'Committee on Health and Sanitation',
+                'email' => 'bhw@calarian.gov.ph',
+                'name' => 'Teresita M. Aquino (Barangay Health Worker)',
+            ],
+            // Committee chairs (kagawads) are the default assignees of their committees.
+            [
+                'office' => 'Committee on Infrastructure',
+                'email' => 'kagawad.infra@calarian.gov.ph',
+                'name' => 'Hon. Ernesto M. Cabrera (Kagawad, Committee on Infrastructure)',
+                'is_chair' => true,
+            ],
+            [
+                'office' => 'Committee on Health and Sanitation',
+                'email' => 'kagawad.health@calarian.gov.ph',
+                'name' => 'Hon. Lorna D. Fernandez (Kagawad, Committee on Health and Sanitation)',
+                'is_chair' => true,
+            ],
+        ];
+
+        foreach ($officeStaff as $entry) {
+            $office = Office::where('name', $entry['office'])->first();
+            if (! $office) {
+                continue;
+            }
+
+            $member = User::updateOrCreate(
+                ['email' => $entry['email']],
+                [
+                    'name' => $entry['name'],
+                    'password' => $defaultPassword,
+                    'role' => UserRole::STAFF,
+                    'office_id' => $office->id,
+                    'is_active' => true,
+                    'email_verified_at' => now(),
+                    'must_change_password' => false,
+                ]
+            );
+            $permissionService->applyPreset($member, 'office_staff');
+
+            // Default assignee: the committee chair, else the first worker, never the front desk.
+            if (($entry['is_chair'] ?? false) || ! $office->fresh()->default_assignee_id) {
+                $office->update(['default_assignee_id' => $member->id]);
+            }
+        }
+
+        // Any other internal office with no staff of its own falls back to the front desk officer.
+        Office::where('is_internal', true)
+            ->whereNull('default_assignee_id')
+            ->update(['default_assignee_id' => $staff->id]);
 
         // 5. Personnel Records linked to Position and User accounts
         $pbPosition = Position::where('code', 'punong_barangay')->first();
@@ -201,7 +333,7 @@ class DemoDataSeeder extends Seeder
                 'position_id' => $pbPosition?->id,
                 'user_id' => $admin->id,
                 'contact_number' => '0917-111-2233',
-                'email' => 'admin@calarian.gov.ph',
+                'email' => 'punong.barangay@calarian.gov.ph',
                 'term_start' => now()->subYears(2)->toDateString(),
                 'term_end' => now()->addYear()->toDateString(),
                 'is_signatory' => true,
@@ -229,21 +361,7 @@ class DemoDataSeeder extends Seeder
                 'position_id' => $tanodPosition?->id,
                 'user_id' => $staff->id,
                 'contact_number' => '0919-333-4455',
-                'email' => 'staff@calarian.gov.ph',
-                'term_start' => now()->subYear()->toDateString(),
-                'term_end' => now()->addYear()->toDateString(),
-                'is_signatory' => false,
-                'is_active' => true,
-            ]
-        );
-
-        $luponPersonnel = Personnel::updateOrCreate(
-            ['full_name' => 'Juana Reyes'],
-            [
-                'position_id' => $luponPosition?->id,
-                'user_id' => $encoder->id,
-                'contact_number' => '0919-444-5566',
-                'email' => 'clerk@calarian.gov.ph',
+                'email' => 'tanod.desk@calarian.gov.ph',
                 'term_start' => now()->subYear()->toDateString(),
                 'term_end' => now()->addYear()->toDateString(),
                 'is_signatory' => false,
@@ -255,6 +373,7 @@ class DemoDataSeeder extends Seeder
             ['full_name' => 'Hon. Alberto C. Mendoza (Pangkat Chairman)'],
             [
                 'position_id' => $luponPosition?->id,
+                'user_id' => $pangkat->id,
                 'contact_number' => '0919-777-8899',
                 'email' => 'pangkat.mendoza@calarian.gov.ph',
                 'term_start' => now()->subYear()->toDateString(),
@@ -271,7 +390,7 @@ class DemoDataSeeder extends Seeder
                     'position_id' => $kagawadPosition->id,
                     'user_id' => $reviewer->id,
                     'contact_number' => '0919-888-9900',
-                    'email' => 'reviewer@calarian.gov.ph',
+                    'email' => 'kagawad.peace@calarian.gov.ph',
                     'term_start' => now()->subYear()->toDateString(),
                     'term_end' => now()->addYear()->toDateString(),
                     'is_signatory' => false,
@@ -288,16 +407,13 @@ class DemoDataSeeder extends Seeder
         $case2Number = sprintf('CASE-%04d-00002', $currentYear);
         $case3Number = sprintf('CASE-%04d-00003', $currentYear);
         $case4Number = sprintf('CASE-%04d-00004', $currentYear);
-        $blotterNumber = sprintf('BLOT-%04d-00001', $currentYear);
+        // Legacy demo row: a blotter that used to be stored as a case (removed below).
+        $legacyBlotterCaseNumber = sprintf('BLOT-%04d-00001', $currentYear);
 
         // Advance sequence counters so subsequent created cases do not collide
         NumberSequence::updateOrCreate(
             ['type' => 'case', 'fiscal_year_id' => $fiscalYear->id],
             ['last_number' => 4]
-        );
-        NumberSequence::updateOrCreate(
-            ['type' => 'blotter', 'fiscal_year_id' => $fiscalYear->id],
-            ['last_number' => 1]
         );
         NumberSequence::updateOrCreate(
             ['type' => 'summons', 'fiscal_year_id' => $fiscalYear->id],
@@ -343,8 +459,8 @@ class DemoDataSeeder extends Seeder
                 'incident_location' => 'Sampaguita Street, Purok 1, Calarian',
                 'purok_id' => $purokId,
                 'status' => CaseStatus::FILED,
-                'encoded_by' => $encoder->id,
-                'assigned_to' => $staff->id,
+                'encoded_by' => $secretary->id,
+                'assigned_to' => $secretary->id,
                 'is_confidential' => false,
             ]
         );
@@ -359,7 +475,7 @@ class DemoDataSeeder extends Seeder
         );
         CaseStatusLog::firstOrCreate(
             ['case_id' => $case1->id, 'to_status' => CaseStatus::FILED],
-            ['from_status' => null, 'user_id' => $encoder->id, 'note' => 'Direct complaint filed and docketed.', 'created_at' => now()]
+            ['from_status' => null, 'user_id' => $secretary->id, 'note' => 'Complaint accepted and docketed as a case.', 'created_at' => now()]
         );
 
         // Case 2: In Mediation with Summons and Hearing (Noise Disturbance)
@@ -401,8 +517,8 @@ class DemoDataSeeder extends Seeder
                 'incident_location' => 'Jasmin Street, Purok 1, Calarian',
                 'purok_id' => $purokId,
                 'status' => CaseStatus::IN_MEDIATION,
-                'encoded_by' => $encoder->id,
-                'assigned_to' => $staff->id,
+                'encoded_by' => $secretary->id,
+                'assigned_to' => $secretary->id,
                 'is_confidential' => false,
             ]
         );
@@ -422,7 +538,7 @@ class DemoDataSeeder extends Seeder
                 'respondent_case_party_id' => $casePartyRespondent2->id,
                 'summons_number' => sprintf('SUM-%04d-0001', $currentYear),
                 'issued_on' => now()->subDays(10)->toDateString(),
-                'issued_by' => $staff->id,
+                'issued_by' => $secretary->id,
                 'hearing_at' => now()->addDays(2)->setTime(10, 0),
                 'venue' => 'Barangay Hall Session Hall, Calarian',
                 'served_by_personnel_id' => $tanodPersonnel->id,
@@ -485,8 +601,8 @@ class DemoDataSeeder extends Seeder
                 'settlement_amount' => 15000.00,
                 'settled_on' => now()->subDays(5)->toDateString(),
                 'outcome_note' => 'Amicable settlement reached. Respondent agreed to 3 monthly payments of PHP 5,000 beginning end of month.',
-                'encoded_by' => $encoder->id,
-                'assigned_to' => $staff->id,
+                'encoded_by' => $secretary->id,
+                'assigned_to' => $secretary->id,
                 'is_confidential' => false,
             ]
         );
@@ -501,7 +617,7 @@ class DemoDataSeeder extends Seeder
         );
         CaseStatusLog::firstOrCreate(
             ['case_id' => $case3->id, 'to_status' => CaseStatus::SETTLED],
-            ['from_status' => CaseStatus::IN_MEDIATION, 'user_id' => $staff->id, 'note' => 'Formal settlement agreement signed before Lupon Chairman.', 'created_at' => now()]
+            ['from_status' => CaseStatus::IN_MEDIATION, 'user_id' => $secretary->id, 'note' => 'Formal settlement agreement signed before Lupon Chairman.', 'created_at' => now()]
         );
 
         // Case 4: Escalated to Court (Physical Injury)
@@ -547,8 +663,8 @@ class DemoDataSeeder extends Seeder
                 'purok_id' => $purokId,
                 'status' => CaseStatus::ESCALATED,
                 'outcome_note' => 'Certification to File Action (CFA) issued following 3 failed conciliation sessions.',
-                'encoded_by' => $encoder->id,
-                'assigned_to' => $staff->id,
+                'encoded_by' => $secretary->id,
+                'assigned_to' => $secretary->id,
                 'is_confidential' => false,
             ]
         );
@@ -572,7 +688,7 @@ class DemoDataSeeder extends Seeder
                     'requested_on' => now()->subDays(2)->toDateString(),
                     'reason' => 'Failure of conciliation: respondent failed to appear across 3 scheduled sessions without valid excuse.',
                     'escalated_at' => now()->subDays(2),
-                    'escalated_by' => $staff->id,
+                    'escalated_by' => $secretary->id,
                     'decided_by_personnel_id' => $pbPersonnel->id,
                     'signed_by_personnel_id' => $pbPersonnel->id,
                     'cfa_number' => sprintf('CFA-%04d-0001', $currentYear),
@@ -580,46 +696,28 @@ class DemoDataSeeder extends Seeder
             );
         }
 
-        // Case 5: Blotter Entry (Lost IDs)
-        $partyBlotter = Party::firstOrCreate(
-            ['full_name' => 'Luzviminda O. Santos'],
-            [
-                'contact_number' => '0921-555-0501',
-                'address_line' => '55 Bougainvillea St., Purok 1',
-                'home_barangay' => 'Calarian',
-                'home_city' => 'Zamboanga City',
-                'residency_status' => 'resident',
-                'purok_id' => $purokId,
-            ]
-        );
+        // Blotters are no longer cases. Remove the old demo blotter-as-case row (exact demo number
+        // AND record_type 'blotter' only); DemoComplaintBlotterSeeder seeds real `blotters` rows.
+        $legacyBlotterCase = BarangayCase::where('case_number', $legacyBlotterCaseNumber)
+            ->where('record_type', 'blotter')
+            ->first();
+        if ($legacyBlotterCase) {
+            $legacyBlotterCase->caseParties()->delete();
+            $legacyBlotterCase->delete();
+        }
 
-        $case5 = BarangayCase::updateOrCreate(
-            ['case_number' => $blotterNumber],
-            [
-                'fiscal_year_id' => $fiscalYear->id,
-                'case_type_id' => $caseTypeNoise?->id,
-                'record_type' => 'blotter',
-                'source' => 'walk_in',
-                'title' => 'Blotter Report - Lost Government Identification Cards',
-                'narrative' => 'Resident reported loss of PhilHealth ID and UMID card while commuting along Normal Road. Logged for police/agency record purposes.',
-                'filed_on' => now()->subDays(2)->toDateString(),
-                'incident_date' => now()->subDays(2)->toDateString(),
-                'incident_location' => 'Normal Road, Calarian',
-                'purok_id' => $purokId,
-                'status' => CaseStatus::FILED,
-                'encoded_by' => $encoder->id,
-                'assigned_to' => $staff->id,
-                'outcome_note' => 'Blotter certification issued upon resident request.',
-                'is_confidential' => false,
-            ]
-        );
-
-        CaseParty::updateOrCreate(
-            ['case_id' => $case5->id, 'party_id' => $partyBlotter->id],
-            ['role' => 'complainant', 'residency_at_filing' => 'resident']
-        );
+        // The clerk persona was retired: the Secretary dockets cases and issues summons.
+        try {
+            Personnel::where('full_name', 'Juana Reyes')->delete();
+            User::where('email', 'clerk@calarian.gov.ph')->delete();
+        } catch (\Illuminate\Database\QueryException $e) {
+            $this->command?->warn('Old clerk account is still referenced; run migrate:fresh --seed to clear it.');
+        }
 
         // 7. Seed demo resident reports (via DemoReportSeeder)
         $this->call(DemoReportSeeder::class);
+
+        // 8. Blotters and complaints (every demo case links to its originating complaint)
+        $this->call(DemoComplaintBlotterSeeder::class);
     }
 }

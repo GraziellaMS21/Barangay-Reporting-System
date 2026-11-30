@@ -410,18 +410,6 @@
     const urgency = root.querySelector('[name="urgency"]');
     const missingCategory = !category?.value;
     const missingUrgency = !urgency?.value;
-
-    const categoryGateHint = root.querySelector('[data-gate-hint="category"]');
-    if (categoryGateHint) {
-      categoryGateHint.className = `review-gate-field-hint ${missingCategory ? 'is-missing' : 'is-ready'}`;
-      categoryGateHint.innerHTML = `<i class="fa-solid ${missingCategory ? 'fa-lock' : 'fa-check'}" aria-hidden="true"></i> <span>${missingCategory ? 'Required to route' : 'Ready to route'}</span>`;
-    }
-    const urgencyGateHint = root.querySelector('[data-gate-hint="urgency"]');
-    if (urgencyGateHint) {
-      urgencyGateHint.className = `review-gate-field-hint ${missingUrgency ? 'is-missing' : 'is-ready'}`;
-      urgencyGateHint.innerHTML = `<i class="fa-solid ${missingUrgency ? 'fa-lock' : 'fa-check'}" aria-hidden="true"></i> <span>${missingUrgency ? 'Required to route' : 'Ready to route'}</span>`;
-    }
-
     const hasUnverifiedAudio = root.dataset.hasUnverifiedAudio === 'true';
     const reasons = [];
     if (hasUnverifiedAudio) reasons.push('Audio verification required before routing.');
@@ -644,7 +632,7 @@
     if (modeBadge) modeBadge.textContent = within ? 'Within barangay authority' : 'Beyond barangay authority';
     if (modeNote) {
       modeNote.innerHTML = within
-        ? `Matched rule: <span data-matched-rule-text>${currentRuleText}</span>. Assign it to an office and staff member.`
+        ? `Matched rule: <span data-matched-rule-text>${currentRuleText}</span>. Assign it to a committee and a member.`
         : 'External referral required. A referral letter is prepared and 3-day follow-up is tracked.';
     }
     if (blockWithin) blockWithin.hidden = !within;
@@ -668,6 +656,23 @@
 
   const assignedSelect = root.querySelector('[data-assigned-select]');
   let assignedTouched = false;
+  const updateCommitteeMembers = (useDefault = false) => {
+    if (!assignedSelect || !officeSelect) return;
+    const officeId = officeSelect.value;
+    const defaultId = officeSelect.selectedOptions[0]?.dataset.defaultAssignee || '';
+    Array.from(assignedSelect.options).forEach((option) => {
+      if (!option.value) return;
+      const eligible = Boolean(officeId) && option.dataset.officeId === officeId;
+      option.hidden = !eligible;
+      option.disabled = !eligible;
+    });
+    const defaultOption = Array.from(assignedSelect.options).find((option) => option.value === defaultId && !option.disabled);
+    if (defaultOption) assignedSelect.insertBefore(defaultOption, assignedSelect.options[1]);
+    if (useDefault || assignedSelect.selectedOptions[0]?.disabled) assignedSelect.value = defaultOption?.value || '';
+    const note = root.querySelector('[data-unassigned-note]');
+    if (note) note.style.display = assignedSelect.value ? 'none' : 'flex';
+  };
+  updateCommitteeMembers(!assignedSelect?.value);
   assignedSelect?.addEventListener('change', () => {
     assignedTouched = true;
     const note = root.querySelector('[data-unassigned-note]');
@@ -686,6 +691,7 @@
   });
   officeSelect?.addEventListener('change', () => {
     officeTouched = true;
+    updateCommitteeMembers(true);
     updateStickySummary();
     updateGate();
   });
@@ -714,6 +720,7 @@
     if (routingReason) routingReason.textContent = `Rule: ${decision.office_name || 'No office'} — ${decision.reason}`;
     if (decision.within_authority && officeSelect && !officeTouched && decision.office_id) {
       officeSelect.value = String(decision.office_id);
+      updateCommitteeMembers(true);
     } else if (!decision.within_authority && agencySelect && agencySelect.dataset.touched !== 'true' && decision.office_id) {
       agencySelect.value = String(decision.office_id);
       if (agencyHiddenInput) agencyHiddenInput.value = agencySelect.value;
@@ -811,6 +818,7 @@
   });
 
   setWorkspaceStep(currentWorkspaceStep);
+
   syncUrgencyPills();
   setMode(currentMode);
   updateStickySummary();

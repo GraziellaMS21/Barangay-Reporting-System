@@ -103,13 +103,13 @@
   <section class="card rounded-2xl overflow-hidden">
 
     {{-- Filter bar (inside the card) --}}
-    <form method="GET" action="{{ route('admin.referrals.index') }}" class="p-4 sm:p-5 border-b border-slate-100">
+    <form method="GET" action="{{ route('admin.referrals.index') }}" class="directory-referral-toolbar border-b border-slate-100">
       @if(($tab ?? 'referrals') === 'offices')
         <input type="hidden" name="tab" value="offices">
       @endif
 
       {{-- Office chips (horizontal, scrollable on mobile) --}}
-      <div class="flex items-center gap-2 overflow-x-auto pb-3 mb-3 -mx-1 px-1 scrollbar-thin" style="scrollbar-width:thin;">
+      <div class="flex items-center gap-2 overflow-x-auto pb-2 mb-2 scrollbar-thin" style="scrollbar-width:thin;">
         <a href="{{ route('admin.referrals.index', array_filter(['status' => $statusFilter !== 'all' ? $statusFilter : null, 'search' => $search])) }}"
            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors {{ !$officeFilter ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300' }}">
           All

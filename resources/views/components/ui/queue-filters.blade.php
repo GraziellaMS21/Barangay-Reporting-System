@@ -17,6 +17,7 @@
     'fiscalYears' => collect(),
     'aiStatusFilter' => null,
     'queueRoute' => 'admin.reports.index',
+    'totalReports' => 0,
 ])
 
 @php
@@ -140,11 +141,11 @@
     $clearAllUrl = route($queueRoute, ['stage' => $currentStage]);
 @endphp
 
-<div class="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4 mb-4">
+<div class="queue-unified-filters">
     <!-- Row 1: Mutually exclusive statuses tab strip (desktop) / Select (mobile) -->
     <div class="w-full">
         <!-- Desktop Tabs -->
-        <nav class="hidden lg:flex items-center gap-6 border-b border-slate-200" role="tablist" aria-label="Report lifecycle stage">
+        <nav class="hidden lg:flex items-center gap-6 border-b border-slate-200 px-4" role="tablist" aria-label="Report lifecycle stage">
             @foreach($tabs as $stageKey => $tabLabel)
                 @php
                     $count = $stageCounts->get($stageKey, 0);
@@ -168,10 +169,11 @@
                     ])>{{ $count }}</span>
                 </a>
             @endforeach
+            <span class="ml-auto whitespace-nowrap text-xs text-slate-500">Showing {{ $totalReports }} reports</span>
         </nav>
 
         <!-- Mobile Select (< 1024px) -->
-        <div class="lg:hidden">
+        <div class="lg:hidden p-2">
             <label for="mobile-stage" class="sr-only">Report lifecycle stage</label>
             <select id="mobile-stage"
                     name="stage"
@@ -191,7 +193,7 @@
     </div>
 
     <!-- Row 2: Search input + Filters popover + Dark Apply button -->
-    <form method="GET" action="{{ route($queueRoute) }}" class="flex items-center gap-2.5 flex-wrap sm:flex-nowrap w-full">
+    <form method="GET" action="{{ route($queueRoute) }}" class="queue-compact-toolbar">
         <input type="hidden" name="stage" value="{{ $currentStage }}">
         @if($isMyCases)
             <input type="hidden" name="my_cases" value="1">
@@ -213,7 +215,7 @@
         @endif
 
         <!-- Search Bar -->
-        <div class="relative flex-1 min-w-[200px]">
+        <div class="relative w-full sm:w-64 shrink-0">
             <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                 <i class="fa-solid fa-magnifying-glass text-xs" aria-hidden="true"></i>
             </div>
@@ -221,10 +223,72 @@
                    name="q"
                    id="queue-search"
                    value="{{ request('q') }}"
-                   placeholder="Tracking code or description..."
+                   placeholder="Tracking code or keyword..."
                    class="block w-full pl-8 pr-3 py-2 text-xs border border-slate-300 rounded-lg bg-slate-50/50 focus:bg-white focus:ring-1 focus:ring-slate-900 focus:border-slate-900 text-slate-900 placeholder:text-slate-400 transition-colors"
-                   aria-label="Search reports">
+                   aria-label="Search reports" autocomplete="off">
         </div>
+
+        <!-- My Cases Chip -->
+        <a href="{{ $myCasesToggleUrl }}"
+           role="button"
+           aria-pressed="{{ $isMyCases ? 'true' : 'false' }}"
+           @class([
+               'rounded-full px-3 py-1 text-xs inline-flex items-center gap-1.5 transition-colors border select-none',
+               'bg-blue-50 text-blue-700 border-blue-300 font-semibold shadow-xs' => $isMyCases,
+               'bg-slate-100 text-slate-600 border-transparent hover:border-slate-300 font-medium' => !$isMyCases,
+           ])>
+            <i class="fa-solid fa-user-check text-[11px]" aria-hidden="true"></i>
+            <span>My cases</span>
+            <span @class([
+                'rounded-full px-1.5 py-0.2 text-[10px] font-bold',
+                'bg-blue-600 text-white' => $isMyCases,
+                'bg-slate-200 text-slate-700' => !$isMyCases,
+            ])>{{ $myCasesCount }}</span>
+        </a>
+
+        <!-- Overdue Chip -->
+        <a href="{{ $overdueToggleUrl }}"
+           role="button"
+           aria-pressed="{{ $overdueOnly ? 'true' : 'false' }}"
+           @class([
+               'rounded-full px-3 py-1 text-xs inline-flex items-center gap-1.5 transition-colors border select-none',
+               'bg-amber-50 text-amber-800 border-amber-300 font-semibold shadow-xs' => $overdueOnly,
+               'bg-slate-100 text-slate-600 border-transparent hover:border-slate-300 font-medium' => !$overdueOnly,
+           ])>
+            <i class="fa-solid fa-clock-rotate-left text-[11px]" aria-hidden="true"></i>
+            <span>Overdue</span>
+            <span @class([
+                'rounded-full px-1.5 py-0.2 text-[10px] font-bold',
+                'bg-amber-600 text-white' => $overdueOnly,
+                'bg-slate-200 text-slate-700' => !$overdueOnly,
+            ])>{{ $overdueCount }}</span>
+        </a>
+
+        <!-- Emergency Chip (Neutral if 0 and inactive, Red if active or count > 0) -->
+        @php
+            $emergencyIsRed = $emergencyOnly || $emergencyCount > 0;
+        @endphp
+        <a href="{{ $emergencyToggleUrl }}"
+           role="button"
+           aria-pressed="{{ $emergencyOnly ? 'true' : 'false' }}"
+           @class([
+               'rounded-full px-3 py-1 text-xs inline-flex items-center gap-1.5 transition-colors border select-none',
+               'bg-red-50 text-red-700 border-red-300 font-semibold shadow-xs' => $emergencyOnly,
+               'bg-red-50/70 text-red-700 border-red-200 hover:border-red-300 font-medium' => !$emergencyOnly && $emergencyCount > 0,
+               'bg-slate-100 text-slate-600 border-transparent hover:border-slate-300 font-medium' => !$emergencyOnly && $emergencyCount === 0,
+           ])>
+            <i class="fa-solid fa-triangle-exclamation text-[11px]" aria-hidden="true"></i>
+            <span>Emergency</span>
+            <span @class([
+                'rounded-full px-1.5 py-0.2 text-[10px] font-bold',
+                'bg-red-600 text-white' => $emergencyIsRed,
+                'bg-slate-200 text-slate-700' => !$emergencyIsRed,
+            ])>{{ $emergencyCount }}</span>
+        </a>
+
+
+        <span class="queue-toolbar-spacer"></span>
+        <label class="queue-pin-toggle"><input type="checkbox" class="table-checkbox" @checked(request('pin') === '1') onchange="window.location='{{ $buildFilterUrl(['pin' => request('pin') === '1' ? '0' : '1']) }}'"> Pin emergencies</label>
 
         <!-- Filters Popover Trigger -->
         <details class="relative queue-filters-drawer">
@@ -324,79 +388,16 @@
                 <div class="flex items-center justify-between pt-2 border-t border-slate-100">
                     <a href="{{ $clearSecondaryUrl }}" class="text-xs text-slate-500 hover:text-slate-700 font-medium">Clear</a>
                     <button type="submit" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded font-semibold text-xs transition-colors shadow-xs">
-                        Apply
+                        Apply Filters
                     </button>
                 </div>
             </div>
         </details>
 
-        <!-- Dark Primary Action Button -->
-        <button type="submit" class="px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg inline-flex items-center gap-1.5 shadow-sm transition-colors shrink-0">
-            <i class="fa-solid fa-filter text-[11px]" aria-hidden="true"></i>
-            <span>Apply</span>
-        </button>
     </form>
 
-    <!-- Row 3: Quick-filter chips + Active secondary filter chips + Clear all -->
-    <div class="flex items-center gap-2 flex-wrap text-xs pt-1">
-        <!-- My Cases Chip -->
-        <a href="{{ $myCasesToggleUrl }}"
-           role="button"
-           aria-pressed="{{ $isMyCases ? 'true' : 'false' }}"
-           @class([
-               'rounded-full px-3 py-1 text-xs inline-flex items-center gap-1.5 transition-colors border select-none',
-               'bg-blue-50 text-blue-700 border-blue-300 font-semibold shadow-xs' => $isMyCases,
-               'bg-slate-100 text-slate-600 border-transparent hover:border-slate-300 font-medium' => !$isMyCases,
-           ])>
-            <i class="fa-solid fa-user-check text-[11px]" aria-hidden="true"></i>
-            <span>My cases</span>
-            <span @class([
-                'rounded-full px-1.5 py-0.2 text-[10px] font-bold',
-                'bg-blue-600 text-white' => $isMyCases,
-                'bg-slate-200 text-slate-700' => !$isMyCases,
-            ])>{{ $myCasesCount }}</span>
-        </a>
-
-        <!-- Overdue Chip -->
-        <a href="{{ $overdueToggleUrl }}"
-           role="button"
-           aria-pressed="{{ $overdueOnly ? 'true' : 'false' }}"
-           @class([
-               'rounded-full px-3 py-1 text-xs inline-flex items-center gap-1.5 transition-colors border select-none',
-               'bg-amber-50 text-amber-800 border-amber-300 font-semibold shadow-xs' => $overdueOnly,
-               'bg-slate-100 text-slate-600 border-transparent hover:border-slate-300 font-medium' => !$overdueOnly,
-           ])>
-            <i class="fa-solid fa-clock-rotate-left text-[11px]" aria-hidden="true"></i>
-            <span>Overdue</span>
-            <span @class([
-                'rounded-full px-1.5 py-0.2 text-[10px] font-bold',
-                'bg-amber-600 text-white' => $overdueOnly,
-                'bg-slate-200 text-slate-700' => !$overdueOnly,
-            ])>{{ $overdueCount }}</span>
-        </a>
-
-        <!-- Emergency Chip (Neutral if 0 and inactive, Red if active or count > 0) -->
-        @php
-            $emergencyIsRed = $emergencyOnly || $emergencyCount > 0;
-        @endphp
-        <a href="{{ $emergencyToggleUrl }}"
-           role="button"
-           aria-pressed="{{ $emergencyOnly ? 'true' : 'false' }}"
-           @class([
-               'rounded-full px-3 py-1 text-xs inline-flex items-center gap-1.5 transition-colors border select-none',
-               'bg-red-50 text-red-700 border-red-300 font-semibold shadow-xs' => $emergencyOnly,
-               'bg-red-50/70 text-red-700 border-red-200 hover:border-red-300 font-medium' => !$emergencyOnly && $emergencyCount > 0,
-               'bg-slate-100 text-slate-600 border-transparent hover:border-slate-300 font-medium' => !$emergencyOnly && $emergencyCount === 0,
-           ])>
-            <i class="fa-solid fa-triangle-exclamation text-[11px]" aria-hidden="true"></i>
-            <span>Emergency</span>
-            <span @class([
-                'rounded-full px-1.5 py-0.2 text-[10px] font-bold',
-                'bg-red-600 text-white' => $emergencyIsRed,
-                'bg-slate-200 text-slate-700' => !$emergencyIsRed,
-            ])>{{ $emergencyCount }}</span>
-        </a>
-
+    @if(count($removableChips) > 0)
+    <div class="flex items-center gap-2 flex-wrap px-4 py-2 text-xs">
         <!-- Removable Secondary Filter Chips -->
         @foreach($removableChips as $chip)
             <a href="{{ $chip['url'] }}"
@@ -415,4 +416,5 @@
             </a>
         @endif
     </div>
+    @endif
 </div>

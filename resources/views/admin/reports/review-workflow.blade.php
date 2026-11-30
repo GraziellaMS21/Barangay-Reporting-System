@@ -1,7 +1,8 @@
 @php
   $aiResult = $report->aiResult;
   $aiReady = $report->ai_status === 'done' && $aiResult !== null && $aiResult->error === null;
-  $aiPending = in_array($report->ai_status, ['pending', 'processing'], true);
+  $aiNotStarted = $report->ai_status === 'pending';
+  $aiPending = $report->ai_status === 'processing';
   $aiUnavailable = ! $aiReady && ! $aiPending;
   $confidence = $aiReady && $aiResult->confidence !== null ? (float) $aiResult->confidence : null;
   $highConfidenceThreshold = max(0.6, min(1, $aiConfidenceThreshold));
@@ -242,7 +243,7 @@
             <span class="rw-step-dot w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all duration-200">2</span>
             <span class="text-left leading-tight">
               <span class="block text-xs sm:text-sm font-bold text-slate-600">Route &amp; Assign</span>
-              <span class="hidden sm:block text-[10px] text-slate-500">Choose office or external agency</span>
+              <span class="hidden sm:block text-[10px] text-slate-500">Choose committee or external agency</span>
             </span>
           </button>
 

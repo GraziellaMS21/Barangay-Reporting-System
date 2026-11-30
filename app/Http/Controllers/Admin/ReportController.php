@@ -435,7 +435,7 @@ class ReportController extends Controller
             ->whereIn('role', ['admin', 'staff'])
             ->where('is_active', true)
             ->orderBy('name')
-            ->get(['id', 'name', 'role']);
+            ->get(['id', 'name', 'role', 'office_id']);
 
         $responseTemplates = ResponseTemplate::query()
             ->where('is_active', true)
@@ -1041,7 +1041,7 @@ class ReportController extends Controller
         Report $report,
         GeminiService $geminiService
     ): RedirectResponse {
-        abort_unless($report->ai_status === 'failed', 409);
+        abort_unless(in_array($report->ai_status, ['pending', 'failed'], true) && $report->reviewed_at === null, 409);
 
         try {
             $geminiService->analyze($report);

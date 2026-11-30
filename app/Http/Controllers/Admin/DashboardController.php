@@ -21,14 +21,30 @@ class DashboardController extends Controller
         DashboardInsightsService $dashboardInsightsService
     ): View {
         $counts = [
-            'needs_review' => Report::query()->whereIn('status', ['submitted', 'under_review'])->count(),
-            'awaiting_review' => Report::query()->whereIn('status', ['submitted', 'under_review'])->count(),
-            'high_or_critical' => Report::query()->whereIn('status', ['under_review', 'in_progress', 'routed'])->whereIn('urgency', ['High', 'Critical'])->count(),
-            'in_progress' => Report::query()->where('status', 'in_progress')->count(),
-            'overdue' => Report::query()->whereNotNull('due_at')->where('due_at', '<', now())->whereNotIn('status', Report::CLOSED_STATUSES)->count(),
-            'awaiting_resident' => Report::query()->whereIn('status', ['needs_info', 'awaiting_confirmation'])->count(),
-            'resolved' => Report::query()->where('status', 'resolved')->count(),
-            'emergency' => Report::query()
+            'open' => $reportQuery()->whereNotIn('status', Report::CLOSED_STATUSES)->count(),
+            'submitted' => $dashboardAnalyticsService->reportQuery($submissionFilters)->count(),
+            'needs_review' => $reportQuery()->whereIn('status', ['submitted', 'under_review'])->count(),
+            'awaiting_review' => $reportQuery()->whereIn('status', ['submitted', 'under_review'])->count(),
+            'high_or_critical' => $reportQuery()->whereIn('status', ['under_review', 'in_progress', 'routed'])->whereIn('urgency', ['High', 'Critical'])->count(),
+            'in_progress' => $reportQuery()->where('status', 'in_progress')->count(),
+            'overdue' => $reportQuery()->whereNotNull('due_at')->where('due_at', '<', $asOf)->whereNotIn('status', Report::CLOSED_STATUSES)->count(),
+            'needs_attention' => $reportQuery()
+                ->where(function ($query) use ($asOf): void {
+                    $query->where(function ($overdueQuery) use ($asOf): void {
+                        $overdueQuery->whereNotNull('due_at')
+                            ->where('due_at', '<', $asOf)
+                            ->whereNotIn('status', Report::CLOSED_STATUSES);
+                    })->orWhere(function ($priorityQuery): void {
+                        $priorityQuery->whereIn('status', ['under_review', 'in_progress', 'routed'])
+                            ->whereIn('urgency', ['High', 'Critical']);
+                    });
+                })
+                ->count(),
+            'awaiting_resident' => $reportQuery()->whereIn('status', ['needs_info', 'awaiting_confirmation'])->count(),
+            'resolved' => $reportQuery()->where('status', 'resolved')->count(),
+            'reopened' => $reportQuery()->where('status', 'reopened')->count(),
+            'referred' => $reportQuery()->where('status', 'referred')->count(),
+            'emergency' => $reportQuery()
                 ->where(fn ($query) => $query
                     ->where('is_emergency', true)
                     ->orWhere('status', 'emergency_flagged'))
@@ -94,12 +110,14 @@ class DashboardController extends Controller
 
         $casesEnabled = (bool) setting('cases.enabled', true);
         $caseMetrics = null;
+        $overdueCases = collect();
 
-        if ($casesEnabled) {
-            $openCasesCount = BarangayCase::whereIn('status', [CaseStatus::FILED, CaseStatus::IN_MEDIATION, CaseStatus::IN_CONCILIATION])->count();
-            $filedCount = BarangayCase::where('status', CaseStatus::FILED)->count();
-            $settledCount = BarangayCase::where('status', CaseStatus::SETTLED)->count();
-            $escalatedCount = BarangayCase::where('status', CaseStatus::ESCALATED)->count();
+        if ($casesEnabled && $canViewCases) {
+            $visibleCases = BarangayCase::query()->visibleTo($user);
+            $openCasesCount = (clone $visibleCases)->whereIn('status', [CaseStatus::FILED, CaseStatus::IN_MEDIATION, CaseStatus::IN_CONCILIATION])->count();
+            $filedCount = (clone $visibleCases)->where('status', CaseStatus::FILED)->count();
+            $settledCount = (clone $visibleCases)->where('status', CaseStatus::SETTLED)->count();
+            $escalatedCount = (clone $visibleCases)->where('status', CaseStatus::ESCALATED)->count();
 
             $settledCases = BarangayCase::where('status', CaseStatus::SETTLED)
                 ->whereNotNull('filed_on')
@@ -115,6 +133,7 @@ class DashboardController extends Controller
             foreach (BarangayCase::whereIn('status', [CaseStatus::IN_MEDIATION, CaseStatus::IN_CONCILIATION])->get() as $c) {
                 if ($overdueService->forCase($c)['is_overdue']) {
                     $overdueCount++;
+                    $overdueCases->push($c);
                 }
             }
 
@@ -138,7 +157,9 @@ class DashboardController extends Controller
             'pendingReferrals',
             'dashboardInsights',
             'casesEnabled',
-            'caseMetrics'
+            'caseMetrics',
+            'overdueCases',
+            'asOf'
         ));
     }
 }

@@ -26,9 +26,8 @@
         </div>
     @endif
 
-    <!-- Filters Card -->
-    <x-ui.card class="p-4 bg-white border border-slate-200">
-        <form method="GET" action="{{ route('admin.parties.index') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-sm">
+    <div class="directory-table-card">
+        <form method="GET" action="{{ route('admin.parties.index') }}" class="directory-filter-toolbar">
             <!-- Search -->
             <div class="lg:col-span-2">
                 <label for="search" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Search Directory</label>
@@ -81,7 +80,7 @@
                 @endif
             </div>
         </form>
-    </x-ui.card>
+
 
     <!-- Master Directory Table -->
     <x-ui.card class="overflow-hidden border border-slate-200">
@@ -182,6 +181,7 @@
             </div>
         @endif
     </x-ui.card>
+    </div>
 
 </div>
 @endsection

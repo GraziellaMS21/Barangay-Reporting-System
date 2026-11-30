@@ -6753,9 +6753,57 @@ body.chat-modal-open {
         border-top: 1px dashed var(--line) !important;
         justify-content: flex-end !important;
     }
+
+    .table-wrap {
+        overflow-x: auto;
+        overflow-y: visible;
+    }
 }
 
-/* Full-screen Loading Overlay (replaces Turbo top header progress bar) */
+.users-directory-table .ui-table-scroll > table {
+    min-width: 980px;
+}
+
+.user-actions-menu > summary::-webkit-details-marker {
+    display: none;
+}
+
+.user-actions-menu > div {
+    width: min(12rem, calc(100vw - 2rem));
+    min-width: min(12rem, calc(100vw - 2rem));
+}
+
+/* Admin navigation and content loading indicators */
+.queue-unified-card { min-width: 0; }
+.directory-table-card { min-width: 0; border: 1px solid #e2e8f0; border-radius: .75rem; background: #fff; }
+.directory-filter-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; padding: .75rem 1rem; background: rgb(248 250 252 / 70%); border-bottom: 1px solid #e2e8f0; border-radius: .75rem .75rem 0 0; }
+.directory-filter-toolbar > div { flex: 1 1 9rem; min-width: 0; }
+.directory-filter-toolbar > div:first-child { flex: 2 1 16rem; }
+.directory-filter-toolbar label { margin-bottom: .25rem; }
+.directory-table-card > .w-full.rounded-xl, .directory-table-card > .bg-white.rounded-xl { border: 0; box-shadow: none; }
+.directory-referral-toolbar { padding: .75rem 1rem; background: rgb(248 250 252 / 70%); }
+.queue-compact-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .6rem 1rem; background: rgb(248 250 252 / 70%); border-bottom: 1px solid #e2e8f0; }
+.queue-toolbar-spacer { flex: 1 1 auto; }
+.queue-unified-card .table-wrap { border-radius: 0; box-shadow: none; }
+.queue-unified-card .pagination-wrap { padding: .75rem 1rem; }
+.queue-unified-card .queue-filters-drawer > div { left: auto; right: 0; width: min(20rem, calc(100vw - 2rem)); }
+.queue-unified-card .bulk-bar { margin: .5rem 1rem; }
+
+dialog[open] {
+    position: fixed;
+    inset: 0;
+    width: min(calc(100vw - 2rem), 32rem);
+    max-width: calc(100vw - 2rem);
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    overflow: auto;
+}
+
+dialog[open] > * {
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+}
+
 .turbo-progress-bar {
     display: none !important;
     visibility: hidden !important;

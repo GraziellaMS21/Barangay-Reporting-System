@@ -34,8 +34,8 @@
     </div>
 @endif
 
-<x-ui.card class="mb-6">
-    <form method="GET" action="{{ route('admin.personnel.index') }}" class="grid grid-cols-1 sm:grid-cols-4 gap-4 items-end">
+<div class="directory-table-card">
+    <form method="GET" action="{{ route('admin.personnel.index') }}" class="directory-filter-toolbar">
         <x-ui.form-field label="Search Name / Email" name="q">
             <input type="text" name="q" value="{{ request('q') }}" placeholder="Search official..."
                    class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
@@ -63,7 +63,7 @@
             <x-ui.button variant="ghost" :href="route('admin.personnel.index')">Clear</x-ui.button>
         </div>
     </form>
-</x-ui.card>
+
 
 @if($personnelList->isEmpty())
     <x-ui.empty-state title="No officials or personnel found" description="Add barangay officials, Lupon members, and tanods to populate the roster." icon="fa-solid fa-user-tie">
@@ -165,4 +165,5 @@
         {{ $personnelList->links() }}
     </div>
 @endif
+</div>
 @endsection

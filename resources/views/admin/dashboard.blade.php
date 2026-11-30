@@ -32,6 +32,8 @@
   </div>
 </div>
 
+
+
 {{-- Emergency Alert Banner --}}
 @if($counts['emergency'] > 0)
   <div class="emergency-dashboard-alert mb-6 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-red-50 border border-red-200" role="alert">
@@ -50,259 +52,48 @@
   </div>
 @endif
 
-@if(!empty($casesEnabled) && !empty($caseMetrics))
-{{-- Case Docket KPIs (Katarungang Pambarangay) --}}
-<section class="mb-6" aria-label="Katarungang Pambarangay Case Metrics">
-  <div class="flex items-center justify-between mb-3">
-    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
-      <i class="fa-solid fa-scale-balanced text-blue-600"></i>
-      <span>Katarungang Pambarangay & Blotter Docket</span>
-    </h3>
-    <span class="text-xs text-slate-400">Statutory 15 working days tracking</span>
-  </div>
-  <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
-    <x-ui.kpi-card title="Open Cases" :value="$caseMetrics['open_cases']" color="blue" icon="fa-solid fa-folder-open" />
-    <x-ui.kpi-card title="Newly Filed" :value="$caseMetrics['cases_filed']" color="slate" icon="fa-solid fa-file-circle-plus" />
-    <x-ui.kpi-card title="Settled" :value="$caseMetrics['cases_settled']" color="green" icon="fa-solid fa-handshake" />
-    <x-ui.kpi-card title="Escalated / CFA" :value="$caseMetrics['ready_for_next']" color="amber" icon="fa-solid fa-gavel" />
-    <x-ui.kpi-card title="Avg Days to Settle" :value="$caseMetrics['avg_days_to_settle']" color="blue" icon="fa-solid fa-clock" unit="days" />
-    <x-ui.kpi-card title="Overdue Cases" :value="$caseMetrics['overdue_cases']" :color="$caseMetrics['overdue_cases'] > 0 ? 'red' : 'green'" icon="fa-solid fa-calendar-xmark" />
-  </div>
+@php
+  $openCases = $caseMetrics['open_cases'] ?? 0;
+  $settledCases = $caseMetrics['cases_settled'] ?? 0;
+  $overdueCasesCount = $caseMetrics['overdue_cases'] ?? 0;
+  $pipeline = [
+    'Awaiting review' => $counts['awaiting_review'],
+    'In progress' => $counts['in_progress'],
+    'Awaiting resident' => $counts['awaiting_resident'],
+    'Reopened' => $counts['reopened'],
+    'Escalated / CFA (cases)' => $caseMetrics['ready_for_next'] ?? 0,
+  ];
+  $pipelineMax = max(1, ...array_values($pipeline));
+  $queue = $needsAttentionReports->map(fn ($report) => ['type' => 'concern', 'record' => $report])
+    ->concat($overdueCases->map(fn ($case) => ['type' => 'case', 'record' => $case]))->take(5);
+@endphp
+<section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Executive summary">
+  <article class="rounded-xl border border-slate-200 bg-white p-5"><h2 class="text-sm font-semibold text-slate-600">Active workload</h2><p class="mt-2 text-3xl font-bold text-slate-900">{{ $counts['open'] + $openCases }}</p><p class="mt-2 text-xs text-slate-500">{{ $counts['open'] }} open concerns ? {{ $openCases }} open cases</p></article>
+  <article class="rounded-xl border border-amber-200 bg-white p-5"><h2 class="text-sm font-semibold text-slate-600">Needs attention</h2><p class="mt-2 text-3xl font-bold text-amber-700">{{ $counts['needs_attention'] + $overdueCasesCount }}</p><p class="mt-2 text-xs text-slate-500">{{ $counts['overdue'] + $overdueCasesCount }} overdue ? {{ $counts['high_or_critical'] }} high-priority concerns</p></article>
+  <article class="rounded-xl border border-slate-200 bg-white p-5"><h2 class="text-sm font-semibold text-slate-600">Settled / Resolved</h2><p class="mt-2 text-3xl font-bold text-emerald-700">{{ $counts['resolved'] + $settledCases }}</p><p class="mt-2 text-xs text-slate-500">{{ $counts['resolved'] }} resolved concerns ? {{ $settledCases }} settled cases</p><p class="text-xs text-slate-500">{{ $averageResolutionHours !== null ? $averageResolutionHours.' h average concern resolution' : 'Concern resolution average unavailable' }}</p></article>
+  <article class="rounded-xl border border-slate-200 bg-white p-5"><h2 class="text-sm font-semibold text-slate-600">Avg. days to settle</h2><p class="mt-2 text-3xl font-bold text-slate-900">{{ $caseMetrics ? $caseMetrics['avg_days_to_settle'] : '?' }}</p><p class="mt-2 text-xs text-slate-500">Formal cases, filing to settlement</p></article>
 </section>
-@endif
-
-{{-- 1. KPI Row (4 Cards, DASH Style, Responsive Grid) --}}
-<section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 mb-6" aria-label="Operational metrics">
-  
-  {{-- Card 1: Needs attention (Merged Overdue + High/Critical) --}}
-  <a href="{{ route('admin.reports.index', ($counts['overdue'] > 0 ? ['overdue' => '1'] : ['urgency' => 'High'])) }}"
-     class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
-    <div class="flex flex-col justify-center min-w-0 pr-3">
-      <span class="text-xs font-medium text-slate-500 whitespace-nowrap">Needs attention</span>
-      <div class="text-3xl font-bold tracking-tight text-red-600 mt-1">
-        {{ $needsAttentionCount ?: 'All clear' }}
-      </div>
-      <span class="text-xs text-slate-400 mt-1 truncate block">
-        {{ $counts['overdue'] }} overdue · {{ $counts['high_or_critical'] }} high priority
-      </span>
-    </div>
-    <div class="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 bg-red-50 text-red-600 group-hover:scale-105 transition-transform" aria-hidden="true">
-      <i class="fa-solid fa-triangle-exclamation text-lg"></i>
-    </div>
-  </a>
-
-  {{-- Card 2: In progress --}}
-  <a href="{{ route('admin.reports.index', ['status' => 'in_progress']) }}"
-     class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
-    <div class="flex flex-col justify-center min-w-0 pr-3">
-      <span class="text-xs font-medium text-slate-500 whitespace-nowrap">In progress</span>
-      <div class="text-3xl font-bold tracking-tight text-blue-600 mt-1">
-        {{ $counts['in_progress'] }}
-      </div>
-    </div>
-    <div class="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 bg-blue-50 text-blue-600 group-hover:scale-105 transition-transform" aria-hidden="true">
-      <i class="fa-solid fa-screwdriver-wrench text-lg"></i>
-    </div>
-  </a>
-
-  {{-- Card 3: Awaiting resident --}}
-  <a href="{{ route('admin.reports.index', ['status' => 'needs_info']) }}"
-     class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
-    <div class="flex flex-col justify-center min-w-0 pr-3">
-      <span class="text-xs font-medium text-slate-500 whitespace-nowrap">Awaiting resident</span>
-      <div class="text-3xl font-bold tracking-tight text-slate-700 mt-1">
-        {{ $counts['awaiting_resident'] }}
-      </div>
-    </div>
-    <div class="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 bg-slate-100 text-slate-600 group-hover:scale-105 transition-transform" aria-hidden="true">
-      <i class="fa-solid fa-user-clock text-lg"></i>
-    </div>
-  </a>
-
-  {{-- Card 4: Resolved --}}
-  <a href="{{ route('admin.reports.index', ['status' => 'resolved']) }}"
-     class="card rounded-2xl bg-white p-6 shadow-sm hover:shadow-md transition-all duration-200 border border-slate-100 flex items-center justify-between group min-h-[110px] text-decoration-none">
-    <div class="flex flex-col justify-center min-w-0 pr-3">
-      <span class="text-xs font-medium text-slate-500 whitespace-nowrap">Resolved</span>
-      <div class="text-3xl font-bold tracking-tight text-emerald-600 mt-1">
-        {{ $counts['resolved'] }}
-      </div>
-      @if($averageResolutionHours !== null)
-        <span class="text-xs text-slate-400 mt-1 truncate block">
-          {{ $averageResolutionHours }} h avg resolution
-        </span>
-      @endif
-    </div>
-    <div class="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 bg-emerald-50 text-emerald-600 group-hover:scale-105 transition-transform" aria-hidden="true">
-      <i class="fa-solid fa-circle-check text-lg"></i>
-    </div>
-  </a>
-
-</section>
-
-{{-- 2. Main Operational Grid (xl:grid-cols-3) --}}
-<div class="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-6 items-start">
-
-  {{-- Left (2 columns): "Needs attention" Table Card --}}
-  <div class="xl:col-span-2">
-    <section class="card rounded-2xl bg-white p-6 shadow-sm border border-slate-100">
-      <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-100 flex-wrap gap-2">
-        <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center" aria-hidden="true">
-            <i class="fa-solid fa-bell text-sm"></i>
-          </div>
-          <div>
-            <h2 class="text-base font-bold text-slate-900 m-0">Needs attention</h2>
-            <p class="text-xs text-slate-500 m-0">Highest-priority open reports ordered by urgency and deadline.</p>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <a href="{{ route('admin.reports.index') }}" class="text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors inline-flex items-center gap-1">
-            View all <i class="fa-solid fa-arrow-right text-[10px]" aria-hidden="true"></i>
-          </a>
-          <button type="button" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-50 transition-colors" aria-label="Card options">
-            <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
-          </button>
-        </div>
-      </div>
-
-      <div class="table-wrap overflow-hidden">
-        <table class="data-table data-table-cards w-full text-left border-collapse" style="table-layout:fixed;">
-          <thead>
-            <tr class="bg-slate-50/80 text-slate-500 text-xs font-semibold uppercase tracking-wider">
-              <th class="py-3 px-3.5 rounded-l-lg w-[45%]">Report</th>
-              <th class="py-3 px-3.5 w-[25%]">Location</th>
-              <th class="py-3 px-3.5 w-[20%]">Status</th>
-              <th class="py-3 px-3.5 text-right rounded-r-lg w-[10%]"><span class="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            @forelse($needsAttentionReports as $report)
-              @php
-                $relativeAge = $report->created_at->diffForHumans(null, true);
-                if ($report->is_emergency) {
-                  $statusPillClass = 'bg-red-50 text-red-700 border-red-200';
-                  $statusPillText = 'Emergency';
-                } elseif ($report->due_at && $report->due_at->isPast()) {
-                  $statusPillClass = 'bg-red-50 text-red-700 border-red-200';
-                  $statusPillText = 'Overdue · ' . $relativeAge;
-                } elseif ($report->urgency === 'Critical') {
-                  $statusPillClass = 'bg-red-50 text-red-700 border-red-200';
-                  $statusPillText = 'Critical · ' . $relativeAge;
-                } elseif ($report->reopened_count > 0) {
-                  $statusPillClass = 'bg-amber-50 text-amber-800 border-amber-200';
-                  $statusPillText = 'Reopened · ' . $relativeAge;
-                } else {
-                  $statusPillClass = 'bg-blue-50 text-blue-700 border-blue-200';
-                  $statusPillText = 'New · ' . $relativeAge;
-                }
-              @endphp
-              <tr class="hover:bg-slate-50/80 transition-colors cursor-pointer group" tabindex="0" role="link"
-                  aria-label="Open report {{ $report->tracking_code }}"
-                  onclick="window.location='{{ route('admin.reports.show', $report) }}'"
-                  onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.location='{{ route('admin.reports.show', $report) }}';}">
-                <td data-label="Report" class="py-3 px-3.5">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="font-mono font-bold text-xs text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md">{{ $report->tracking_code }}</span>
-                    @if($report->category)
-                      <span class="text-[11px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">{{ $report->category->name }}</span>
-                    @endif
-                  </div>
-                  @if($report->description)
-                    <p class="text-xs text-slate-600 mt-1 line-clamp-2 m-0 max-w-md">{{ $report->description }}</p>
-                  @endif
-                </td>
-                <td data-label="Location" class="py-3 px-3.5 text-xs text-slate-600 whitespace-nowrap">
-                  @if($report->purok)
-                    <div class="inline-flex items-center gap-1.5 font-medium">
-                      <i class="fa-solid fa-location-dot text-slate-400 text-[11px]" aria-hidden="true"></i>
-                      <span>{{ $report->purok->name }}</span>
-                    </div>
-                  @else
-                    <span class="text-slate-400">Calarian</span>
-                  @endif
-                </td>
-                <td data-label="Status" class="py-3 px-3.5 whitespace-nowrap">
-                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border {{ $statusPillClass }}">
-                    {{ $statusPillText }}
-                  </span>
-                </td>
-                <td data-label="" class="py-3 px-3.5 text-right whitespace-nowrap">
-                  <span class="w-7 h-7 rounded-full inline-flex items-center justify-center text-slate-400 group-hover:text-blue-600 group-hover:bg-blue-50 transition-all">
-                    <i class="fa-solid fa-chevron-right text-xs" aria-hidden="true"></i>
-                  </span>
-                </td>
-              </tr>
-            @empty
-              <tr>
-                <td class="table-empty py-8 text-center" colspan="4">
-                  <div class="flex flex-col items-center justify-center gap-2 text-slate-400">
-                    <i class="fa-solid fa-circle-check text-2xl text-emerald-500" aria-hidden="true"></i>
-                    <span class="text-xs font-medium text-slate-600">No reports need attention right now.</span>
-                  </div>
-                </td>
-              </tr>
-            @endforelse
-          </tbody>
-        </table>
-      </div>
-    </section>
-  </div>
-
-  {{-- Right (1 column): Compact Gemini Insights Card --}}
-  <div class="xl:col-span-1">
-    <section class="card rounded-2xl bg-white p-6 shadow-sm border border-slate-100 flex flex-col justify-between" aria-labelledby="dashboard-insights-heading">
-      <div>
-        <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-100">
-          <div class="flex items-center gap-2">
-            <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center" aria-hidden="true">
-              <i class="fa-solid fa-wand-magic-sparkles text-sm"></i>
-            </div>
-            <div>
-              <h2 id="dashboard-insights-heading" class="text-base font-bold text-slate-900 m-0">Gemini dashboard insights</h2>
-              <p class="text-xs text-slate-500 m-0">Operational takeaways</p>
-            </div>
-          </div>
-          <button type="button" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-50 transition-colors" aria-label="Insights options">
-            <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
-          </button>
-        </div>
-
-        @php
-          $actionableInsights = array_slice($dashboardInsights, 0, 3);
-        @endphp
-        @if(!empty($actionableInsights))
-          <ul class="space-y-3 m-0 p-0 list-none">
-            @foreach($actionableInsights as $insight)
-              <li class="flex items-start gap-2.5 text-xs text-slate-700 leading-relaxed">
-                <i class="fa-solid fa-lightbulb text-amber-500 mt-0.5 flex-shrink-0" aria-hidden="true"></i>
-                <span>{{ $insight }}</span>
-              </li>
-            @endforeach
-          </ul>
-        @else
-          <div class="dashboard-insights-empty py-6 text-center">
-            <i class="fa-solid fa-chart-line text-slate-400 text-xl mb-2" aria-hidden="true"></i>
-            <p class="empty-state text-xs text-slate-500 leading-relaxed">Insights are temporarily unavailable. Review the dashboard totals and report trends above.</p>
-          </div>
-        @endif
-      </div>
-
-      {{-- Show Pending duplicates only if > 0 --}}
-      @if($pendingDuplicateCount > 0)
-        <div class="mt-4 pt-3 border-t border-slate-100">
-          <a href="{{ route('admin.reports.index') }}" class="flex items-center justify-between p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium hover:bg-amber-100 transition-colors">
-            <span class="flex items-center gap-2">
-              <i class="fa-solid fa-copy text-amber-600" aria-hidden="true"></i>
-              <span>Pending duplicates</span>
-            </span>
-            <strong class="px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 text-xs">{{ $pendingDuplicateCount }}</strong>
-          </a>
-        </div>
-      @endif
-    </section>
-  </div>
-
+<p class="text-xs text-slate-500">Concern figures reflect any filters supplied in the URL. Formal case figures are all-time visible cases. Totals count records; linked concerns and cases may both be counted. Formal cases have no high-priority classification.</p>
+<div class="grid grid-cols-1 gap-6 lg:grid-cols-2 items-start">
+  <section class="rounded-xl border border-slate-200 bg-white p-6" aria-labelledby="pipeline-heading">
+    <h2 id="pipeline-heading" class="text-base font-bold text-slate-900">Status breakdown</h2><p class="mt-1 text-xs text-slate-500">Filtered concerns and all-time formal cases; categories shown are separate status groups.</p>
+    <ul class="mt-5 space-y-4">
+      @foreach($pipeline as $label => $value)
+        <li><div class="flex justify-between gap-4 text-sm"><span>{{ $label }}</span><strong>{{ $value }}</strong></div><div class="mt-1 h-2 rounded-full bg-slate-100" aria-hidden="true"><div class="h-2 rounded-full bg-slate-400" style="width: {{ ($value / $pipelineMax) * 100 }}%"></div></div></li>
+      @endforeach
+    </ul>
+  </section>
+  <section class="rounded-xl border border-slate-200 bg-white p-6" aria-labelledby="priority-heading">
+    <h2 id="priority-heading" class="text-base font-bold text-slate-900">Priority &amp; Overdue Action Queue</h2><p class="mt-1 text-xs text-slate-500">Up to five filtered concerns and overdue visible formal cases.</p>
+    <div class="mt-4 overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b border-slate-200 text-xs text-slate-500"><th class="py-3">Record</th><th class="py-3">Attention</th><th class="py-3 text-right">Action</th></tr></thead><tbody>
+      @forelse($queue as $item)
+        @php $record = $item['record']; @endphp
+        <tr class="border-b border-slate-100"><td class="py-3 pr-3">{{ $item['type'] === 'case' ? $record->case_number : $record->tracking_code }}<span class="block text-xs text-slate-500">{{ $item['type'] === 'case' ? 'Formal case' : 'Concern' }}</span></td><td class="py-3 pr-3 text-amber-700">{{ $item['type'] === 'case' || ($record->due_at && $record->due_at->isPast()) ? 'Overdue' : 'High priority' }}</td><td class="py-3 text-right"><a class="font-semibold text-blue-700" href="{{ $item['type'] === 'case' ? route('admin.cases.show', $record) : route('admin.reports.show', $record) }}">View</a></td></tr>
+      @empty
+        <tr><td colspan="3" class="py-5 text-slate-500">No items currently need attention.</td></tr>
+      @endforelse
+    </tbody></table></div>
+  </section>
 </div>
 
 {{-- 3. Referrals Needing Attention Table (Full Width) --}}

@@ -1,6 +1,56 @@
 # Current Implementation State & Code Gap Analysis
 
-This document provides a code-verified audit of what is currently implemented, partially built, and pending in the repository against the authoritative master specification [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md) (`2026-11-28`).
+Concern submission no longer starts Gemini screening automatically. Staff can select Start AI Analysis in the review workspace for pending reports, or review manually; duplicate detection still runs after submission. Previously completed AI results remain available. Automatic AI emergency and photo mismatch screening now occurs only after staff initiate analysis, while resident-declared emergency handling remains in place. This change supersedes earlier descriptions of automatic AI processing and needs master-specification reconciliation.
+
+The concern review Route & Assign interface uses committee wording for internal destinations. Its assignee selector filters active staff by the selected internal committee and suggests its active default assignee; the review service checks membership and retains reassignment reason and history controls. External referral follow-up owners remain separate. The behavior has not yet been verified in a browser.
+
+At the user's request, the concern review form no longer asks for an AI classification override reason or a staff jurisdiction assessment. Classification overrides can be saved without a reason; existing review audit logging and previously recorded jurisdiction assessments are retained. The jurisdiction assessment is no longer editable from this form. This changes the earlier FC2.1 safeguards and leaves a discrepancy with the master specification's jurisdiction and reason requirements pending reconciliation.
+
+The blotter, complaint, case, party, personnel, and referral directories use compact filter toolbars; the Partner Agencies KPI cards were removed while its status tabs remain. Browser layout verification is pending.
+
+Concern Intake uses a shared card for stage navigation, a compact search and quick-filter toolbar, bulk controls, and the queue table. Search submits after a short pause; detailed filters remain available in the popover. The phone report and full review workspace still open as pages; the requested phone modal and review drawer remain outstanding.
+
+Fresh demo seeding creates at most ten concerns: four intake examples, up to four referral examples, and two concerns linked to complaint/blotter demonstrations. Existing records are not removed when seeders are rerun; the additional staff and resident lifecycle demo scenarios are no longer seeded.
+
+The admin dashboard no longer displays the report filter form. Existing dashboard query parameters can still filter concern figures when supplied in the URL; formal case figures remain all-time visible cases.
+
+The admin dashboard now groups filtered concern counts and all-time visible formal case counts into four executive cards, with explicit record-type and filter-scope labels. The attention count combines the existing deduplicated concern count with overdue cases; case priority is not classified. A compact status list and action queue replace the previous KPI cards. These totals count records, including linked concerns and cases separately; the settlement average remains the formal-case average. Dashboard feature verification currently has three failing assertions after the layout change; browser verification remains outstanding.
+
+Concern Intake no longer displays the Active Workload summary above the report queue.
+
+The shared barangay dashboard route resolves staff content before running admin analytics. Permission priority is Intake Desk, Lupon Case Desk, Oversight, Office Staff, then a minimal dashboard. Office dashboard queries use the signed-in user's office, and Oversight presents totals and status charts without write actions.
+
+Barangay login and the sidebar brand use the permission-filtered navigation configuration to choose a landing page. Staff with dashboard access share the staff dashboard, and agency users land in the referral inbox. Intended module URLs are accepted only when they match an allowed navigation destination. Record-specific links fall back to the portal landing page. Standalone concern, Blotter, and case CSV exports require the existing export permission.
+
+The staff review map shows the original resident pin over the same provisional Calarian outline and Purok boundaries used on the resident form. Location & Jurisdiction displays the GIS result alongside the staff assessment. Outside or uncertain staff assessments require justification.
+
+FC2.1 simplifies the staff Review & Triage panel. The two-column Evidence and review layout remains, with one AI analysis summary and a Location & Jurisdiction section. The classification reason appears for changes to concrete AI recommendations, and the jurisdiction justification appears for outside or uncertain assessments. Server validation and audit behavior remain authoritative.
+
+Admin concern review checks for queued Gemini results with a bounded polling loop. If analysis is still pending when the polling budget expires, the spinner gives way to manual review guidance. Reloading checks for results again. Database queue deployments need a running Laravel queue worker to process report screening.
+
+Admin navigation uses a progress bar in the header during Turbo page visits. Turbo form submissions from the main admin content show a loading overlay confined to that content; the header and sidebar remain outside the overlay. This does not cover asynchronous button actions that do not submit a Turbo form.
+
+Admin layout containment work started on `dev` at `9f18d56` (2026-11-30): staff content now reserves space when the desktop sidebar expands, admin pages use a light canvas, content children can shrink within the shell, and shared tables scroll inside their card wrappers. Concern Intake has a minimum desktop table width with fixed action space; user actions use a consistent Edit plus More menu. Settings, numbering, fiscal-year and response-template pages use the available content width, and native dialogs are centered and viewport-bounded. The legacy response-template seeder populated `name` but not nullable `title`; the list and edit form fall back to `name` for existing rows, while new seeded rows receive a title.
+
+**Layout regression verification (2026-11-30):** Focused suites passed for Concern Intake (8 tests / 57 assertions), fiscal years (8 / 22), personnel, party directory and legacy imports combined (14 / 136), the response-template-specific test (1 / 11), and NumberingService/AdminSettings (12 / 120). The report queue suite also passed its load/index coverage. The user and settings management groups had 3 unrelated failures among 20 tests: one password-change redirect assertion expects `/admin` while current portal navigation redirects to `/`, and two numbering assertions disagree with current numbering values/validation. These were not changed as part of this layout task. Full Pint reported 16 existing style violations outside the changed seeder; the seeder-specific Pint check passed. `node --check resources/js/app.js` and `git diff --check` passed. No browser automation package or browser control tool is available, so none of the requested viewport screenshots or visual assertions were performed. See [TESTING.md](TESTING.md) for command-level detail.
+
+## Verified Dev Audit Snapshot (2026-11-30)
+
+The latest comprehensive implementation and integration audit was conducted on `dev` at `60ed46caa7a508bfcda2e4e3583847543db39da1`. At audit start the working tree was clean; after fetch, local `dev` matched `origin/dev` at 0 ahead / 0 behind. The detailed status matrix, confirmed defects, severity, remaining acceptance criteria, and proposed correction sequence are in the **Verified Dev Audit Register** in the Master Specification.
+
+Assessment at the audit baseline: TR1 verified; TR2 prototype with official GIS externally pending; TR3 remains accepted under D-4; TR4 core lifecycle present with critical tracking-authority follow-up; TR5 partial with D-6 enforcement incomplete; TR6 partial with authorization and boundary concerns; TR7 partial with referral lifecycle gaps; TR8 partial with provisional definitions; TR9 incomplete.
+
+Fresh verification produced 648 passed, 10 failed, and 4,373 assertions in an isolated full PHPUnit run. The standard Artisan runner reached PHP's 128 MB limit. Pint identified 14 files. Browser capture was limited to three public pages at a requested 375 px width, with home-page capture timing out. See [TESTING.md](TESTING.md) for detailed classification and caveats.
+
+Historical snapshots and implementation evidence below are retained as dated records and must not be read as current acceptance results.
+
+## FC1.1 Resident Tracking Security (2026-11-30; working tree based on `dev` at `b0ed10b`)
+
+The audited public tracking-code exposure was reproduced and corrected. Public map and nearby responses no longer include a tracking code or resident access credential. The public `BRG-XXXXXX` identifier is now a staff reference only. New web submissions receive a random 256-bit private key; its SHA-256 hash is used for lookup and the encrypted value is available to secure notification links. A valid key authorizes that report in the resident session; tracking details, proof photos, clarification, feedback, confirmation, and reopening require that session. The submission receipt is session-protected and provides the key to guest and anonymous residents. Tracking pages send `Referrer-Policy: no-referrer`.
+
+Historical report rows and status history are preserved, but existing public codes are revoked as credentials and no private keys are backfilled without a safe delivery channel. These residents require verified staff-assisted reissue; a controlled self-service recovery flow remains unimplemented. Staff-entered phone reports are also staff-managed and do not currently issue a resident key. Focused regression results: tracking authorization 5/5 tests (47 assertions), resident lifecycle 14/14 (113), staff pages 9/9 (111), report privacy 27/27 (165), and notification workflow 17/17 (77). Targeted Pint passed; full Pint still reports 14 unrelated files. Full TR9 browser/UAT verification remains open.
+
+This document records a code-verified implementation snapshot against the authoritative master specification [**`docs/BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md`**](BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md). Its original baseline was `dev` at `29b038d` (`2026-11-28`); the branch subsequently advanced to `ae365cd` on `2026-11-29`. A limited Member 4 read-only verification of the latter is recorded in § 7 and is not a full system re-audit.
 
 > [!IMPORTANT]
 > **Authority & Current Roadmap Position (`2026-11-28`)**:

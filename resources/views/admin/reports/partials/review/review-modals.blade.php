@@ -9,7 +9,7 @@
       <input type="hidden" name="confirm" value="1">
     </form>
   @endif
-  @if($aiUnavailable && $report->ai_status === 'failed' && ! $emergencyActionOnly)
+  @if(($aiNotStarted || $aiFailed) && ! $emergencyActionOnly)
     <form id="review-retry-ai-form" method="POST" action="{{ route('admin.reports.retry-ai', $report) }}" class="hidden">@csrf</form>
   @endif
   @if($aiPending && ! $emergencyActionOnly)

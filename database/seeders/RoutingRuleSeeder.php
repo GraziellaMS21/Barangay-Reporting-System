@@ -15,12 +15,12 @@ class RoutingRuleSeeder extends Seeder
     public function run(): void
     {
         $officeMap = [
-            'drainage' => 'Barangay Sanitation Office',
-            'garbage' => 'Barangay Sanitation Office',
+            'drainage' => 'Committee on Health and Sanitation',
+            'garbage' => 'Committee on Health and Sanitation',
             'road-damage' => 'City Engineering Office',
             'streetlight' => 'Public Utility Office',
-            'flooding' => 'Barangay Infrastructure Office',
-            'other' => 'Barangay Sanitation Office',
+            'flooding' => 'Committee on Infrastructure',
+            'other' => 'Committee on Health and Sanitation',
         ];
 
         foreach ($officeMap as $slug => $name) {
@@ -28,14 +28,18 @@ class RoutingRuleSeeder extends Seeder
             $office = Office::query()->where('name', $name)->first();
 
             if ($category && $office) {
+                // Authority follows the office: an external office (city, utility) means the barangay
+                // cannot resolve it itself and must refer it.
+                $withinAuthority = ! $office->is_external;
+
                 RoutingRule::firstOrCreate(
                     ['category_id' => $category->id],
                     [
                         'office_id' => $office->id,
-                        'within_authority' => $slug !== 'road-damage',
-                        'jurisdiction_note' => $slug === 'road-damage'
-                            ? 'Road damage beyond barangay scope must be referred to the city engineering office.'
-                            : 'Handled within barangay authority.',
+                        'within_authority' => $withinAuthority,
+                        'jurisdiction_note' => $withinAuthority
+                            ? 'Handled within barangay authority.'
+                            : "Beyond barangay scope; refer to the {$office->name}.",
                     ]
                 );
             }

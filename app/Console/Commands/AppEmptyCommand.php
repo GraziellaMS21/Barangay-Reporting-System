@@ -55,10 +55,23 @@ class AppEmptyCommand extends Command
         );
         Cache::forget('setting.system.setup_token');
 
+        Setting::updateOrCreate(
+            ['key' => 'system.setup_completed'],
+            [
+                'value' => 'false',
+                'type' => 'boolean',
+                'group' => 'system',
+                'label' => 'Setup Completed',
+                'description' => 'Whether the initial system setup wizard has been finished.',
+                'is_confirmed' => false,
+            ]
+        );
+        Cache::forget('setting.system.setup_completed');
+
         $this->newLine();
         $this->info('====================================================');
         $this->info(' Clean installation complete! Next step:');
-        $this->info(' Navigate to: '.url('/setup'));
+        $this->info(' Navigate to: '.url('/setup/step1'));
         $this->info(" Installation Token: {$token}");
         $this->info(' Complete the 5-step wizard to confirm placeholders.');
         $this->info('====================================================');

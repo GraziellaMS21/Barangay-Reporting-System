@@ -27,6 +27,16 @@ class SetupWizardTest extends TestCase
         $response = $this->get(route('setup.step', ['step' => 1]));
         $response->assertStatus(200);
         $response->assertSee('System Verification');
+        // Resident header is used in setup
+        $response->assertSee('Barangay Calarian Reports');
+        $response->assertSee('site-header');
+        $response->assertSee('Report a Concern');
+
+        // /setup/step1 alias renders identically
+        $step1Response = $this->get('/setup/step1');
+        $step1Response->assertStatus(200);
+        $step1Response->assertSee('System Verification');
+        $step1Response->assertSee('site-header');
 
         $postResponse = $this->post(route('setup.store', ['step' => 1]));
         $postResponse->assertRedirect(route('setup.step', ['step' => 2]));

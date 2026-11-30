@@ -23,7 +23,14 @@ class SetupMiddlewareTest extends TestCase
         $this->withoutSetup();
 
         $response = $this->get('/test-setup-target-check');
-        $response->assertRedirect('/setup');
+        $response->assertRedirect(route('setup.step', ['step' => 1]));
+
+        // Login page also redirects to setup step 1 when setup is incomplete
+        $this->get('/login')->assertRedirect(route('setup.step', ['step' => 1]));
+
+        // Step 1 via /setup/step1 and /setup/1 render successfully
+        $this->get('/setup/step1')->assertOk();
+        $this->get('/setup/1')->assertOk();
 
         // Excluded route /setup passes through
         $this->get('/setup')->assertOk();

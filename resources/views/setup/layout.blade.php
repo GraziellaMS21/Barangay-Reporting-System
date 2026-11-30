@@ -9,26 +9,10 @@
 </head>
 <x-hall-background class="public-site-background antialiased">
     <!-- Header -->
-    <header class="py-5 px-4 sm:px-6 bg-white/95 backdrop-blur-md border-b border-white/20 shadow-sm sticky top-0 z-20">
-        <div class="max-w-4xl mx-auto flex items-center justify-between">
-            <div class="flex items-center gap-3">
-                <x-brand-seal />
-                <div>
-                    <h1 class="text-lg font-bold text-slate-900 tracking-tight leading-tight">Barangay Calarian</h1>
-                    <p class="text-xs text-slate-500 font-medium">System Onboarding & Initial Configuration</p>
-                </div>
-            </div>
-            <div class="flex items-center gap-2">
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 shadow-sm">
-                    <i class="fa-solid fa-wand-magic-sparkles text-[10px]"></i>
-                    Setup Wizard
-                </span>
-            </div>
-        </div>
-    </header>
+    <x-site-header />
 
     <!-- Main Content -->
-    <main class="flex-1 py-10 px-4 sm:px-6 page-wrap">
+    <main class="flex-1 w-full px-4 sm:px-6 pt-10 pb-16 sm:pt-12 sm:pb-20">
         <div class="max-w-4xl mx-auto">
             @if(session('success'))
                 <div class="mb-6 p-4 rounded-xl bg-emerald-500/15 backdrop-blur-sm border border-emerald-400/40 text-emerald-100 text-sm flex items-center gap-3 shadow-lg">

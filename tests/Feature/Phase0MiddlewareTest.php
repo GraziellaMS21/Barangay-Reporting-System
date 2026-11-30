@@ -34,7 +34,7 @@ class Phase0MiddlewareTest extends TestCase
         $this->withoutSetup();
 
         $response = $this->get('/test-setup-target');
-        $response->assertRedirect('/setup');
+        $response->assertRedirect(route('setup.step', ['step' => 1]));
 
         // Excluded routes pass
         $this->get('/setup')->assertOk();

@@ -32,9 +32,14 @@ class SetupController extends Controller
             return redirect()->route('login');
         }
 
-        $step = (int) session('setup_step', 1);
+        $step = session('setup_step', 1);
 
         return redirect()->route('setup.step', ['step' => $step]);
+    }
+
+    public function step1(): View|RedirectResponse
+    {
+        return $this->step('1');
     }
 
     public function step(string $step): View|RedirectResponse
@@ -43,7 +48,12 @@ class SetupController extends Controller
             return redirect()->route('login');
         }
 
-        if ($step === '5b') {
+        $normalizedStep = strtolower(preg_replace('/^step/i', '', $step));
+        if ($normalizedStep === '') {
+            $normalizedStep = '1';
+        }
+
+        if ($normalizedStep === '5b') {
             return view('setup.step5b', [
                 'currentStep' => '5b',
                 'steps' => [
@@ -60,7 +70,7 @@ class SetupController extends Controller
             ]);
         }
 
-        $stepNum = (int) $step;
+        $stepNum = (int) $normalizedStep;
         if ($stepNum < 1 || $stepNum > 5) {
             return redirect()->route('setup.step', ['step' => 1]);
         }
@@ -120,7 +130,12 @@ class SetupController extends Controller
             return redirect()->route('login');
         }
 
-        $stepNum = (int) $step;
+        $normalizedStep = strtolower(preg_replace('/^step/i', '', $step));
+        if ($normalizedStep === '') {
+            $normalizedStep = '1';
+        }
+
+        $stepNum = (int) $normalizedStep;
 
         if ($stepNum === 1) {
             if ($this->requiresSetupToken()) {

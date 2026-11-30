@@ -27,16 +27,20 @@ class SetupCompleted
         }
 
         if (! $isSetupCompleted) {
-            // Exclude setup routes, health check, assets, and login/logout
-            if ($request->is('setup', 'setup/*', 'up', 'build/*', 'vendor/*', 'assets/*', 'favicon.ico', 'login', 'logout')) {
+            // Exclude setup routes, health check, and static assets
+            if ($request->is('setup', 'setup/*', 'up', 'build/*', 'vendor/*', 'assets/*', 'favicon.ico', 'storage/*', '@vite/*')) {
                 return $next($request);
+            }
+
+            if (Route::has('setup.step')) {
+                return redirect()->route('setup.step', ['step' => 1]);
             }
 
             if (Route::has('setup.show')) {
                 return redirect()->route('setup.show');
             }
 
-            return redirect('/setup');
+            return redirect('/setup/1');
         }
 
         // When setup is completed, requests to /setup redirect to login

@@ -6,7 +6,7 @@ use App\Models\Purok;
 use Illuminate\Database\Seeder;
 
 /**
- * Development-only seeder creating 7 clearly labelled MOCK PUROK boundaries
+ * Development-only seeder creating 7 clearly labelled PUROK boundaries
  * inside the provisional Barangay Calarian polygon for local testing.
  *
  * NEVER run in production; guarded by app()->environment('local', 'testing').
@@ -41,38 +41,38 @@ class MockPurokBoundarySeeder extends Seeder
     {
         return [
             [
-                'code' => 'mock-purok-1',
-                'name' => 'MOCK PUROK 1',
+                'code' => 'purok-1',
+                'name' => 'PUROK 1',
                 'boundary_geometry' => self::rect(122.0210, 6.9270, 122.0255, 6.9310),
             ],
             [
-                'code' => 'mock-purok-2',
-                'name' => 'MOCK PUROK 2',
+                'code' => 'purok-2',
+                'name' => 'PUROK 2',
                 'boundary_geometry' => self::rect(122.0260, 6.9235, 122.0290, 6.9260),
             ],
             [
-                'code' => 'mock-purok-3',
-                'name' => 'MOCK PUROK 3',
+                'code' => 'purok-3',
+                'name' => 'PUROK 3',
                 'boundary_geometry' => self::rect(122.0292, 6.9235, 122.0320, 6.9260),
             ],
             [
-                'code' => 'mock-purok-4',
-                'name' => 'MOCK PUROK 4',
+                'code' => 'purok-4',
+                'name' => 'PUROK 4',
                 'boundary_geometry' => self::rect(122.0322, 6.9235, 122.0355, 6.9265),
             ],
             [
-                'code' => 'mock-purok-5',
-                'name' => 'MOCK PUROK 5',
+                'code' => 'purok-5',
+                'name' => 'PUROK 5',
                 'boundary_geometry' => self::rect(122.0357, 6.9235, 122.0400, 6.9270),
             ],
             [
-                'code' => 'mock-purok-6',
-                'name' => 'MOCK PUROK 6',
+                'code' => 'purok-6',
+                'name' => 'PUROK 6',
                 'boundary_geometry' => self::rect(122.0322, 6.9200, 122.0365, 6.9230),
             ],
             [
-                'code' => 'mock-purok-7',
-                'name' => 'MOCK PUROK 7',
+                'code' => 'purok-7',
+                'name' => 'PUROK 7',
                 'boundary_geometry' => self::rect(122.0367, 6.9185, 122.0410, 6.9230),
             ],
         ];

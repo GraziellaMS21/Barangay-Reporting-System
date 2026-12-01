@@ -89,6 +89,7 @@ class BoundaryImportService
                 'crs_detected' => $validation['crs'],
                 'matched_purok_count' => $validation['matched_purok_count'],
                 'unmatched_purok_count' => $validation['unmatched_purok_count'],
+                'missing_puroks' => $validation['missing_puroks'] ?? [],
             ],
             'status' => $status,
             'is_active' => false,
@@ -265,6 +266,11 @@ class BoundaryImportService
             'features_summary' => $featuresSummary,
             'matched_purok_count' => $matchedPurokCount,
             'unmatched_purok_count' => $unmatchedPurokCount,
+            'missing_puroks' => $missingPuroks->map(fn (Purok $p): array => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'code' => $p->code,
+            ])->values()->all(),
         ];
     }
 
@@ -502,20 +508,27 @@ class BoundaryImportService
 
         if ($wktCol !== null) {
             foreach ($rows as $rowIndex => $row) {
+                $rowNum = $rowIndex + 2;
                 $name = trim((string) ($row[$nameCol] ?? ''));
                 $code = $codeCol !== null ? trim((string) ($row[$codeCol] ?? '')) : '';
                 $wkt = trim((string) ($row[$wktCol] ?? ''));
+                $label = $name !== '' ? $name : ($code !== '' ? $code : "Row {$rowNum}");
 
                 if ($name === '' && $code === '') {
-                    return ['geojson' => null, 'error' => 'CSV row '.($rowIndex + 2).' is missing purok_name.'];
+                    return ['geojson' => null, 'error' => "CSV row {$rowNum} is missing purok_name."];
                 }
                 if ($wkt === '') {
-                    return ['geojson' => null, 'error' => 'CSV row '.($rowIndex + 2)." ('{$name}') has an empty boundary_wkt geometry."];
+                    continue;
                 }
 
                 $geometry = $this->parseWktGeometry($wkt);
                 if ($geometry === null) {
-                    return ['geojson' => null, 'error' => 'CSV row '.($rowIndex + 2)." ('{$name}') has invalid WKT geometry. Expected POLYGON((lng lat, ...)) or MULTIPOLYGON(((...)))."];
+                    return ['geojson' => null, 'error' => "CSV row {$rowNum} ('{$label}') has invalid WKT geometry. Expected POLYGON((lng lat, ...)) or MULTIPOLYGON(((...)))."];
+                }
+
+                $ringError = $this->validateGeometryRings($geometry, $rowNum, $label);
+                if ($ringError !== null) {
+                    return ['geojson' => null, 'error' => $ringError];
                 }
 
                 $features[] = [
@@ -526,6 +539,10 @@ class BoundaryImportService
                     ], fn ($v) => $v !== null),
                     'geometry' => $geometry,
                 ];
+            }
+
+            if ($features === []) {
+                return ['geojson' => null, 'error' => 'CSV contains no boundary_wkt geometries. Fill in at least one boundary_wkt polygon before uploading.'];
             }
         } elseif ($latCol !== null && $lngCol !== null) {
             $grouped = [];
@@ -650,5 +667,157 @@ class BoundaryImportService
         }
 
         return $rings !== [] ? $rings : null;
+    }
+
+    /**
+     * Convert a GeoJSON Polygon or MultiPolygon geometry into WKT (lng lat order).
+     *
+     * @param  array<string, mixed>  $geometry
+     */
+    public function geometryToWkt(array $geometry): ?string
+    {
+        $type = $geometry['type'] ?? null;
+        $coords = $geometry['coordinates'] ?? null;
+        if (! is_array($coords) || $coords === []) {
+            return null;
+        }
+
+        $formatRing = static function (array $ring): ?string {
+            $pairs = [];
+            foreach ($ring as $pt) {
+                if (! is_array($pt) || count($pt) < 2 || ! is_numeric($pt[0]) || ! is_numeric($pt[1])) {
+                    continue;
+                }
+                $pairs[] = ((float) $pt[0]).' '.((float) $pt[1]);
+            }
+
+            return count($pairs) >= 4 ? '('.implode(', ', $pairs).')' : null;
+        };
+
+        if ($type === 'Polygon') {
+            $ringTexts = [];
+            foreach ($coords as $ring) {
+                if (! is_array($ring)) {
+                    continue;
+                }
+                $formatted = $formatRing($ring);
+                if ($formatted !== null) {
+                    $ringTexts[] = $formatted;
+                }
+            }
+
+            return $ringTexts !== [] ? 'POLYGON('.implode(', ', $ringTexts).')' : null;
+        }
+
+        if ($type === 'MultiPolygon') {
+            $polyTexts = [];
+            foreach ($coords as $polygon) {
+                if (! is_array($polygon)) {
+                    continue;
+                }
+                $ringTexts = [];
+                foreach ($polygon as $ring) {
+                    if (! is_array($ring)) {
+                        continue;
+                    }
+                    $formatted = $formatRing($ring);
+                    if ($formatted !== null) {
+                        $ringTexts[] = $formatted;
+                    }
+                }
+                if ($ringTexts !== []) {
+                    $polyTexts[] = '('.implode(', ', $ringTexts).')';
+                }
+            }
+
+            return $polyTexts !== [] ? 'MULTIPOLYGON('.implode(', ', $polyTexts).')' : null;
+        }
+
+        return null;
+    }
+
+    /**
+     * Validate WKT polygon rings for closure, minimum points, WGS84 bounds, and self-intersection.
+     *
+     * @param  array<string, mixed>  $geometry
+     */
+    protected function validateGeometryRings(array $geometry, int $rowNum, string $label): ?string
+    {
+        $polygons = $geometry['type'] === 'MultiPolygon'
+            ? $geometry['coordinates']
+            : [$geometry['coordinates']];
+
+        foreach ($polygons as $polygon) {
+            foreach ($polygon as $ring) {
+                if (count($ring) < 4) {
+                    return "CSV row {$rowNum} ('{$label}'): polygon ring must have at least 4 coordinates (3 distinct vertices plus closing point).";
+                }
+
+                $first = $ring[0];
+                $last = $ring[count($ring) - 1];
+                if (abs($first[0] - $last[0]) > 1e-9 || abs($first[1] - $last[1]) > 1e-9) {
+                    return "CSV row {$rowNum} ('{$label}'): polygon ring is not closed (first and last coordinates must match).";
+                }
+
+                foreach ($ring as $pt) {
+                    $lng = $pt[0];
+                    $lat = $pt[1];
+                    if ($lng < -180.0 || $lng > 180.0 || $lat < -90.0 || $lat > 90.0) {
+                        return "CSV row {$rowNum} ('{$label}'): coordinates ({$lng}, {$lat}) are outside valid WGS84 bounds.";
+                    }
+                }
+
+                if ($this->ringSelfIntersects($ring)) {
+                    return "CSV row {$rowNum} ('{$label}'): polygon boundary is self-intersecting.";
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  list<list<float>>  $ring
+     */
+    protected function ringSelfIntersects(array $ring): bool
+    {
+        $n = count($ring) - 1;
+        if ($n < 4) {
+            return false;
+        }
+
+        for ($i = 0; $i < $n; $i++) {
+            $a1 = $ring[$i];
+            $a2 = $ring[$i + 1];
+            for ($j = $i + 2; $j < $n; $j++) {
+                // Skip adjacent closing edge (first and last share vertex 0)
+                if ($i === 0 && $j === $n - 1) {
+                    continue;
+                }
+                if ($this->segmentsIntersect($a1, $a2, $ring[$j], $ring[$j + 1])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  list<float>  $p1
+     * @param  list<float>  $p2
+     * @param  list<float>  $q1
+     * @param  list<float>  $q2
+     */
+    private function segmentsIntersect(array $p1, array $p2, array $q1, array $q2): bool
+    {
+        $ccw = static fn (array $a, array $b, array $c): float => ($c[1] - $a[1]) * ($b[0] - $a[0]) - ($b[1] - $a[1]) * ($c[0] - $a[0]);
+        $d1 = $ccw($q1, $q2, $p1);
+        $d2 = $ccw($q1, $q2, $p2);
+        $d3 = $ccw($p1, $p2, $q1);
+        $d4 = $ccw($p1, $p2, $q2);
+
+        return (($d1 > 0 && $d2 < 0) || ($d1 < 0 && $d2 > 0))
+            && (($d3 > 0 && $d4 < 0) || ($d3 < 0 && $d4 > 0));
     }
 }

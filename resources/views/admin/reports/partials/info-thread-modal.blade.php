@@ -273,6 +273,14 @@
     }
   });
 
+  const cleanupOnNavigate = () => {
+    document.body.classList.remove('chat-modal-open');
+    window.clearTimeout(pollTimer);
+    if (modal.open) modal.close();
+  };
+  document.addEventListener('turbo:before-cache', cleanupOnNavigate);
+  document.addEventListener('turbo:before-visit', cleanupOnNavigate);
+
   // Focus trap while the modal is open.
   modal.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {

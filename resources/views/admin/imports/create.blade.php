@@ -16,7 +16,7 @@
         subtitle="Upload an Excel (.xlsx) or CSV (.csv) spreadsheet containing historical cases, blotter entries, and party records."
     >
         <x-slot:actions>
-            <x-ui.button variant="secondary" href="{{ route('admin.imports.template') }}">
+            <x-ui.button variant="secondary" href="{{ route('admin.imports.template') }}" data-turbo="false" data-no-loading>
                 <i class="fa-solid fa-download" aria-hidden="true"></i>
                 <span>Blank Excel Template (.xlsx)</span>
             </x-ui.button>

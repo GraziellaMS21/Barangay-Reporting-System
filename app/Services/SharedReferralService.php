@@ -161,9 +161,17 @@ class SharedReferralService
         return DB::transaction(function () use ($record, $validated, $user): Referral {
             $recordClass = get_class($record);
 
-            $activeFiscalYear = FiscalYear::query()->where('is_active', true)->first()
+            $currentYear = (int) date('Y');
+            $activeFiscalYear = FiscalYear::query()->where('status', 'active')->first()
                 ?? FiscalYear::query()->orderByDesc('year')->first()
-                ?? FiscalYear::create(['year' => (int) date('Y'), 'is_active' => true]);
+                ?? FiscalYear::create([
+                    'year' => $currentYear,
+                    'label' => "FY {$currentYear}",
+                    'starts_on' => "{$currentYear}-01-01",
+                    'ends_on' => "{$currentYear}-12-31",
+                    'status' => 'active',
+                    'is_locked' => false,
+                ]);
 
             $agencyName = trim($validated['agency_name']);
 

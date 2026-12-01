@@ -136,9 +136,9 @@ return new class extends Migration
                 ->where('status', 'referred')
                 ->get();
 
-            $activeFiscalYear = DB::table('fiscal_years')->where('is_active', true)->first()
+            $activeFiscalYear = DB::table('fiscal_years')->where('status', 'active')->first()
                 ?? DB::table('fiscal_years')->orderByDesc('year')->first();
-            $fyId = $activeFiscalYear?->id ?? 1;
+            $fyId = $activeFiscalYear?->id;
 
             foreach ($referredComplaints as $complaint) {
                 $alreadyExists = DB::table('referrals')

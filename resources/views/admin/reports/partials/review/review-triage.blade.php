@@ -361,6 +361,7 @@
               <button type="button" class="min-h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold px-3 py-1.5 transition"
                       data-chat-open data-report-id="{{ $report->id }}"
                       data-chat-tracking="{{ $report->tracking_code }}"
+                      data-chat-reporter="{{ $report->reporter_name ?? '' }}"
                       data-chat-category="{{ $report->category?->name ?? 'Category not assigned' }}"
                       data-chat-status="{{ \App\Models\Report::STATUSES[$report->status] ?? $report->status }}"
                       data-chat-summary="{{ $report->description }}{{ $report->purok ? ' — '.$report->purok->name : '' }}">

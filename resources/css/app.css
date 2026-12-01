@@ -5039,6 +5039,33 @@ body.chat-modal-open {
     padding: .75rem 1.25rem 1rem;
     border-top: 1px solid var(--line);
 }
+.chat-modal-templates {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+    margin-bottom: .45rem;
+}
+.chat-template-label {
+    font-size: .74rem;
+    font-weight: 700;
+    color: var(--mut);
+    margin-right: .15rem;
+}
+.chat-template-chip {
+    border-color: rgb(36 86 214 / 28%);
+    background: rgb(36 86 214 / 6%);
+    color: var(--blue);
+    font-weight: 600;
+}
+.chat-template-chip:hover {
+    border-color: var(--blue);
+    background: rgb(36 86 214 / 12%);
+}
+.chat-clear-btn {
+    margin-left: auto;
+    color: var(--mut);
+}
 .chat-modal-chips {
     display: flex;
     flex-wrap: wrap;

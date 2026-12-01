@@ -1576,6 +1576,7 @@ class ReportController extends Controller
             'report' => [
                 'id' => $report->id,
                 'tracking_code' => $report->tracking_code,
+                'reporter_name' => $report->reporter_name,
                 'category' => $report->category?->name,
                 'status' => $report->status,
                 'status_label' => Report::STATUSES[$report->status] ?? $report->status,

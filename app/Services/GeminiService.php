@@ -7,6 +7,7 @@ use App\Models\ComplaintIntake;
 use App\Models\Report;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +47,14 @@ class GeminiService
         return (string) (config('services.gemini.model') ?: 'gemini-3.1-flash-lite');
     }
 
+    public static function client(string $apiKey, int $connectTimeout = 3, int $timeout = 12): PendingRequest
+    {
+        return Http::withOptions(['force_ip_resolve' => 'v4'])
+            ->withHeaders(['x-goog-api-key' => $apiKey])
+            ->connectTimeout($connectTimeout)
+            ->timeout($timeout);
+    }
+
     /**
      * Request and persist AI suggestions without preventing report submission.
      */
@@ -83,9 +92,7 @@ class GeminiService
         $rawResponse = null;
 
         try {
-            $response = Http::withHeaders(['x-goog-api-key' => $apiKey])
-                ->connectTimeout(3)
-                ->timeout(12)
+            $response = self::client($apiKey)
                 ->post(
                     'https://generativelanguage.googleapis.com/v1beta/models/'.$model.':generateContent',
                     $this->requestPayload($report, $categories->all())
@@ -449,9 +456,7 @@ class GeminiService
                 ],
             ];
 
-            $response = Http::withHeaders(['x-goog-api-key' => $apiKey])
-                ->connectTimeout(5)
-                ->timeout(20)
+            $response = self::client($apiKey, 5, 20)
                 ->post(
                     'https://generativelanguage.googleapis.com/v1beta/models/'.$model.':generateContent',
                     $payload
@@ -602,9 +607,7 @@ class GeminiService
                 ],
             ];
 
-            $response = Http::withHeaders(['x-goog-api-key' => $apiKey])
-                ->connectTimeout(5)
-                ->timeout(30)
+            $response = self::client($apiKey, 5, 30)
                 ->post(
                     'https://generativelanguage.googleapis.com/v1beta/models/'.$model.':generateContent',
                     $payload
@@ -853,9 +856,7 @@ class GeminiService
         ];
 
         try {
-            $response = Http::withHeaders(['x-goog-api-key' => $apiKey])
-                ->connectTimeout(3)
-                ->timeout(12)
+            $response = self::client($apiKey)
                 ->post(
                     'https://generativelanguage.googleapis.com/v1beta/models/'.$model.':generateContent',
                     $payload
@@ -994,9 +995,7 @@ similarity_score must be a float between 0.0 and 1.0. Reason must be a concise E
 PROMPT;
 
         try {
-            $response = Http::withHeaders(['x-goog-api-key' => $apiKey])
-                ->connectTimeout(3)
-                ->timeout(15)
+            $response = self::client($apiKey, 3, 15)
                 ->post(
                     'https://generativelanguage.googleapis.com/v1beta/models/'.$model.':generateContent',
                     [

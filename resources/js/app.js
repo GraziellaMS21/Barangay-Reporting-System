@@ -7,6 +7,7 @@ import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import Chart from 'chart.js/auto';
 import { showToast, dismissToast, clearAllToasts, processFlashMessages } from './toast.js';
+import { ASK_MORE_INFO_TEMPLATES, formatAskMoreInfoTemplate } from './constants/askMoreInfoTemplates.js';
 
 // Configure Turbo Drive:
 // Set Turbo.session.drive = false globally so unauthenticated/resident pages and documents are NEVER affected.
@@ -18,6 +19,8 @@ window.showToast = showToast;
 window.dismissToast = dismissToast;
 window.clearAllToasts = clearAllToasts;
 window.processFlashMessages = processFlashMessages;
+window.askMoreInfoTemplates = ASK_MORE_INFO_TEMPLATES;
+window.formatAskMoreInfoTemplate = formatAskMoreInfoTemplate;
 
 const ensureLoadingOverlay = () => {
   let overlay = document.getElementById('app-loading-overlay');

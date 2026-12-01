@@ -263,7 +263,7 @@
                 <div class="p-5 space-y-5">
                     
                     {{-- Action Stepper Toolbar --}}
-                    <div class="flex items-center gap-2 border-b border-slate-200 pb-3" role="tablist">
+                    <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3" role="tablist">
                         <button type="button" 
                                 class="action-tab-btn rounded-lg px-3 py-1.5 text-xs font-bold bg-blue-600 text-white shadow-2xs transition"
                                 data-action-target="action-progress" onclick="switchActionPanel('action-progress', this)">
@@ -295,38 +295,7 @@
 
                         <form method="POST" action="{{ route('assignments.updates.store', $report) }}" enctype="multipart/form-data" class="space-y-3">
                             @csrf
-                            <x-ui.form-field name="update_type" label="Update type" required>
-                                @php
-                                    $isKnownType = in_array(old('update_type'), \App\Support\AssignmentWorkspace::UPDATE_TYPES, true);
-                                    $isCustom = old('update_type') && ! $isKnownType;
-                                    $defaultType = old('update_type', \App\Support\AssignmentWorkspace::UPDATE_TYPES[0]);
-                                @endphp
-                                <select id="update_type_select" 
-                                        class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-medium text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500" 
-                                        onchange="handleUpdateTypeSelection(this)">
-                                    @foreach(\App\Support\AssignmentWorkspace::UPDATE_TYPES as $type)
-                                        <option value="{{ $type }}" @selected($defaultType === $type)>
-                                            {{ \App\Models\Report::UPDATE_TYPES[$type]['label'] }}
-                                        </option>
-                                    @endforeach
-                                    <option value="custom" @selected($isCustom)>
-                                        Other / Type custom update...
-                                    </option>
-                                </select>
-
-                                <div id="custom_update_type_wrap" class="mt-2" style="{{ $isCustom ? '' : 'display: none;' }}">
-                                    <input type="text" 
-                                           id="custom_update_type_input" 
-                                           placeholder="Type custom update (e.g. Cleared drainage, Materials delivered)..." 
-                                           value="{{ $isCustom ? old('update_type') : '' }}"
-                                           maxlength="100"
-                                           class="w-full rounded-lg border border-blue-400 bg-blue-50/40 p-2 text-xs font-medium text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                                           oninput="syncCustomUpdate(this.value)">
-                                    <p class="text-[10px] text-slate-500 mt-0.5">Specify custom on-site action or milestone</p>
-                                </div>
-
-                                <input type="hidden" id="final_update_type" name="update_type" value="{{ old('update_type', \App\Support\AssignmentWorkspace::UPDATE_TYPES[0]) }}" required>
-                            </x-ui.form-field>
+                            <x-ui.workspace-update-type />
 
                             <x-ui.form-field name="expected_completion_date" label="Expected completion date">
                                 <input id="expected_completion_date" name="expected_completion_date" type="date" min="{{ today()->toDateString() }}" value="{{ old('expected_completion_date') }}" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-medium text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
@@ -336,9 +305,7 @@
                                 <textarea id="internal_note" name="internal_note" maxlength="2000" rows="2" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500">{{ old('internal_note') }}</textarea>
                             </x-ui.form-field>
 
-                            <x-ui.form-field name="photos" label="Progress photos" hint="Up to 5 photos, 5 MB each.">
-                                <input id="photos" type="file" name="photos[]" accept="{{ config('reports.proof_photos.accept') }}" multiple class="w-full text-xs text-slate-600 file:mr-2 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
-                            </x-ui.form-field>
+                            <x-ui.workspace-photos name="photos" label="Progress photos" />
 
                             <div class="pt-2">
                                 <button class="btn btn-navy inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold shadow-2xs">
@@ -364,9 +331,7 @@
                                 <textarea id="note" name="note" maxlength="2000" rows="3" required placeholder="Detail the resolution actions taken and outcome achieved..." class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">{{ old('note') }}</textarea>
                             </x-ui.form-field>
 
-                            <x-ui.form-field name="proof_photos" label="Proof photos" hint="Up to 5 photos, 5 MB each.">
-                                <input id="proof_photos" type="file" name="proof_photos[]" accept="{{ config('reports.proof_photos.accept') }}" multiple class="w-full text-xs text-slate-600 file:mr-2 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-emerald-100 file:text-emerald-800 hover:file:bg-emerald-200">
-                            </x-ui.form-field>
+                            <x-ui.workspace-photos name="proof_photos" label="Proof photos" proof />
                             <x-ui.form-field name="no_photo_reason" label="Reason if no proof photo is available">
                                 <textarea id="no_photo_reason" name="no_photo_reason" maxlength="1000" rows="2" class="w-full rounded-lg border border-slate-300 p-2 text-xs">{{ old('no_photo_reason') }}</textarea>
                             </x-ui.form-field>
@@ -452,29 +417,6 @@ function switchActionPanel(panelId, activeBtn) {
     }
 }
 
-function handleUpdateTypeSelection(select) {
-    const customWrap = document.getElementById('custom_update_type_wrap');
-    const customInput = document.getElementById('custom_update_type_input');
-    const finalInput = document.getElementById('final_update_type');
-    if (!customWrap || !finalInput) return;
-    if (select.value === 'custom') {
-        customWrap.style.display = 'block';
-        if (customInput) {
-            customInput.focus();
-            finalInput.value = customInput.value.trim();
-        }
-    } else {
-        customWrap.style.display = 'none';
-        finalInput.value = select.value;
-    }
-}
-
-function syncCustomUpdate(val) {
-    const finalInput = document.getElementById('final_update_type');
-    if (finalInput) {
-        finalInput.value = val.trim();
-    }
-}
 </script>
 
 {{-- Shared "Ask Reporter for More Info" chat modal --}}

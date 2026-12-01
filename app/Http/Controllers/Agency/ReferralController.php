@@ -7,6 +7,7 @@ use App\Models\Referral;
 use App\Models\ReferralAttachment;
 use App\Models\ReferralUpdate;
 use App\Models\ReportThreadMessage;
+use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\ReferralService;
 use App\Services\ReportStatusService;
@@ -14,11 +15,14 @@ use App\Support\AssignmentWorkspace;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class ReferralController extends Controller
 {
@@ -218,17 +222,20 @@ class ReferralController extends Controller
         }
 
         if ($actionType === 'action_taken' || $actionType === 'log_update') {
+            $photoConfig = config('reports.proof_photos');
             $validated = $request->validate([
                 'note' => ['required', 'string', 'min:5', 'max:2000'],
                 'visible_to_resident' => ['nullable', 'boolean'],
                 'internal_note' => ['nullable', 'string', 'max:2000'],
                 'update_type' => ['nullable', 'string', 'max:100'],
                 'expected_completion_date' => ['nullable', 'date', 'after_or_equal:today'],
+                'photos' => ['nullable', 'array', 'max:'.$photoConfig['max_files']],
+                'photos.*' => ['required', 'image', 'mimes:'.$photoConfig['mimes'], 'max:'.$photoConfig['max_size_kb']],
             ]);
 
             $visibleToResident = $request->boolean('visible_to_resident', true);
 
-            DB::transaction(function () use ($referral, $validated, $request, $auditLogger, $visibleToResident) {
+            $this->recordWithPhotos($referral, $request->user(), $validated['photos'] ?? [], 'Progress photo', function () use ($referral, $validated, $request, $auditLogger, $visibleToResident): void {
                 $oldStatus = $referral->status;
                 $updatePayload = [
                     'status' => 'action_taken',
@@ -345,26 +352,29 @@ class ReferralController extends Controller
         }
 
         if ($actionType === 'resolve' || $actionType === 'mark_resolved' || $actionType === 'close') {
+            $photoConfig = config('reports.proof_photos');
             $validated = $request->validate([
-                'note' => ['required', 'string', 'min:5', 'max:1000'],
+                'note' => ['required', 'string', 'min:5', $actionType === 'mark_resolved' ? 'max:2000' : 'max:1000'],
                 'outcome' => ['nullable', 'in:resolved,declined'],
                 'proof_photo' => ['nullable', 'image', 'max:10240'],
+                'proof_photos' => ['nullable', 'array', 'max:'.$photoConfig['max_files']],
+                'proof_photos.*' => ['required', 'image', 'mimes:'.$photoConfig['mimes'], 'max:'.$photoConfig['max_size_kb']],
                 'no_photo_reason' => ['nullable', 'string', 'max:1000'],
             ]);
 
             $outcome = $validated['outcome'] ?? 'resolved';
+            $photos = $validated['proof_photos'] ?? [];
+            if ($photos === [] && isset($validated['proof_photo'])) {
+                $photos = [$validated['proof_photo']];
+            }
+            if ($actionType === 'mark_resolved' && $outcome === 'resolved' && $photos === [] && blank($validated['no_photo_reason'] ?? null)) {
+                throw ValidationException::withMessages([
+                    'no_photo_reason' => 'Upload a proof photo or explain why one is unavailable.',
+                ]);
+            }
 
-            DB::transaction(function () use ($referral, $validated, $outcome, $request, $auditLogger) {
+            $this->recordWithPhotos($referral, $request->user(), $photos, 'Resolution proof photo', function () use ($referral, $validated, $outcome, $request, $auditLogger): void {
                 $closureMode = setting('closure_mode', 'staff_verification');
-
-                // Handle proof photo if uploaded
-                if ($request->hasFile('proof_photo') && $referral->report) {
-                    $photoPath = $request->file('proof_photo')->store('proof_photos', 'public');
-                    $referral->report->proofPhotos()->create([
-                        'photo_path' => $photoPath,
-                        'caption' => 'Resolution proof from agency: '.$request->user()->name,
-                    ]);
-                }
 
                 $referral->updates()->create([
                     'user_id' => $request->user()->id,
@@ -373,6 +383,16 @@ class ReferralController extends Controller
                     'occurred_at' => now(),
                     'visible_to_resident' => true,
                 ]);
+
+                if (filled($validated['no_photo_reason'] ?? null)) {
+                    $referral->updates()->create([
+                        'user_id' => $request->user()->id,
+                        'note' => 'No proof photo: '.$validated['no_photo_reason'],
+                        'channel' => 'portal',
+                        'occurred_at' => now(),
+                        'visible_to_resident' => false,
+                    ]);
+                }
 
                 if ($outcome === 'declined') {
                     $referral->update([
@@ -450,6 +470,36 @@ class ReferralController extends Controller
         }
 
         return redirect()->route('agency.referrals.show', $referral);
+    }
+
+    /** @param array<UploadedFile> $photos */
+    private function recordWithPhotos(Referral $referral, User $user, array $photos, string $label, callable $record): void
+    {
+        $paths = [];
+
+        try {
+            DB::transaction(function () use ($referral, $user, $photos, $label, $record, &$paths): void {
+                $record();
+
+                foreach (array_values($photos) as $index => $photo) {
+                    $path = $photo->store("referral-attachments/{$referral->id}", 'private');
+                    throw_if($path === false, \RuntimeException::class, 'Could not store referral photo.');
+                    $paths[] = $path;
+
+                    $referral->attachments()->create([
+                        'label' => $label.' '.($index + 1),
+                        'path' => $path,
+                        'uploaded_by' => $user->id,
+                    ]);
+                }
+            });
+        } catch (Throwable $exception) {
+            if ($paths !== []) {
+                Storage::disk('private')->delete($paths);
+            }
+
+            throw $exception;
+        }
     }
 
     public function message(Request $request, Referral $referral, AuditLogger $auditLogger): RedirectResponse

@@ -131,7 +131,24 @@ const cleanupMaps = () => {
   activeMapInstances.clear();
 };
 
-document.addEventListener('turbo:before-render', () => {
+const updateSidebarActiveLinks = (newBody) => {
+  const sidebar = document.getElementById('staff-sidebar');
+  const nextSidebar = newBody.querySelector('#staff-sidebar');
+  if (!sidebar || !nextSidebar) return;
+
+  const activeHrefs = new Set(
+    Array.from(nextSidebar.querySelectorAll('.staff-nav a[aria-current="page"]'), (link) => link.getAttribute('href'))
+  );
+
+  sidebar.querySelectorAll('.staff-nav a[aria-current]').forEach((link) => {
+    const isActive = activeHrefs.has(link.getAttribute('href'));
+    link.classList.toggle('active', isActive);
+    link.setAttribute('aria-current', isActive ? 'page' : 'false');
+  });
+};
+
+document.addEventListener('turbo:before-render', ({ detail }) => {
+  updateSidebarActiveLinks(detail.newBody);
   cleanupCharts();
   cleanupMaps();
 });
@@ -144,39 +161,6 @@ document.addEventListener('turbo:before-cache', () => {
     try { dialog.close(); } catch (_) {}
   });
 });
-
-export const updateSidebarActiveLinks = () => {
-  const sidebar = document.getElementById('staff-sidebar');
-  if (!sidebar) return;
-
-  if (document.activeElement && sidebar.contains(document.activeElement)) {
-    document.activeElement.blur();
-  }
-
-  const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
-
-  sidebar.querySelectorAll('.staff-nav a[href]').forEach((link) => {
-    try {
-      const linkUrl = new URL(link.href, window.location.origin);
-      const linkPath = linkUrl.pathname.replace(/\/+$/, '') || '/';
-
-      let isMatch = false;
-      if (linkPath === currentPath) {
-        isMatch = true;
-      } else if (linkPath !== '/' && linkPath !== '/admin' && currentPath.startsWith(linkPath + '/')) {
-        isMatch = true;
-      }
-
-      if (isMatch) {
-        link.classList.add('active');
-        link.setAttribute('aria-current', 'page');
-      } else {
-        link.classList.remove('active');
-        link.setAttribute('aria-current', 'false');
-      }
-    } catch (_) {}
-  });
-};
 
 const initializeDashboardCharts = () => {
   document.querySelectorAll('[data-report-chart]').forEach((container) => {
@@ -997,7 +981,6 @@ const initializeSiteNavigation = () => {
 
 // Lifecycle initialization runner
 const initPage = () => {
-  updateSidebarActiveLinks();
   initializeDashboardCharts();
   initializeDialogs();
   initializeReviewForms();
@@ -1046,7 +1029,6 @@ document.addEventListener('turbo:load', () => {
   setNavigationLoading(false, true);
 });
 document.addEventListener('turbo:render', () => {
-  updateSidebarActiveLinks();
   collapseStaffSidebar();
   hideLoadingOverlay();
   setNavigationLoading(false, true);

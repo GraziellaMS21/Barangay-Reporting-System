@@ -98,7 +98,7 @@ Rendered with system sans-serif font stack (`ui-sans-serif, system-ui, sans-seri
 
 #### Turbo Drive Navigation (Authenticated Scoping)
 - **Scoped Drive**: `Turbo.session.drive = false` globally. Only authenticated layouts opt in via `data-turbo="true"` on `<body>`. Public resident pages, login/logout, setup wizard, and printable documents are strictly excluded.
-- **Persistent Sidebar**: The navigation rail is marked `id="staff-sidebar" data-turbo-permanent` so only main content swaps on link clicks. Active navigation links update client-side on `turbo:load` and `turbo:render`.
+- **Persistent Sidebar**: The navigation rail is marked `id="staff-sidebar" data-turbo-permanent` so only main content swaps on link clicks. On `turbo:before-render`, the rail reads the active links from the incoming page. Internal assignments highlight Dashboard on the dashboard and Reports on the list and detail pages.
 - **Cache & Script Controls**: Layouts declare `<meta name="turbo-cache-control" content="no-cache">` and `<meta name="turbo-prefetch" content="false">`.
 - **Lifecycle Cleanup**: Chart.js charts and Leaflet maps are explicitly destroyed/removed on `turbo:before-render` and `turbo:before-cache`.
 - **Download & Form Exclusions**: File exports (CSV, Excel, backups) and logout forms carry `data-turbo="false"`.
@@ -1180,30 +1180,11 @@ Used for: Official Summons, Case Endorsements, Referral Letters, Amicable Settle
 
 #### 4.34 Partner Agency Referral Workspace
 - **ID & Route**: `WS5-P04` | `GET /agency/referrals/{id}` (`agency.referrals.show`) | **Pattern C Variant (2 Columns)** | **Owner: WS5**
-- **ASCII Wireframe**:
-```text
-+----------------------------------------------------------------------+
-| [Agency Shell Topbar]  Agency: CSWDO Zamboanga      [Team] [Account] |
-+----------------------------------------------------------------------+
-| Breadcrumbs: Referrals / REF-2026-0004                               |
-| Referral REF-2026-0004                                Status: [Sent] |
-+---------------------------------------+------------------------------+
-| Left Column: Case Information (2/3)   | Right Column: Updates (1/3)  |
-| Formal Endorsement Letter             | Action Stepper               |
-| Incident Narrative                    | (Sent) -> (Ack) -> (Done)    |
-| Location: Purok 2, Calarian           |                              |
-| Note: Reporter PII is masked          | [ Acknowledge Receipt (Pri) ]|
-|                                       | [ Send Progress Update (Sec) ]|
-|                                       | [ Decline Referral (Danger)  ]|
-|                                       | ---------------------------- |
-|                                       | Message Thread (Newest First)|
-+---------------------------------------+------------------------------+
-```
-- **Action Buttons (Stacked in Right Column)**:
-  - If status = `sent`: PRIMARY button is **Acknowledge Receipt** (full width).
-  - If status = `acknowledged`: PRIMARY button is **Mark Action Taken** (full width).
-  - Secondary button: **Send Message to Barangay**.
-  - Destructive button: **Decline Referral** (red outline, prompts for mandatory explanation modal).
+- A delivery and resolution pipeline sits above the workspace. The left column uses the same Evidence, Timeline, and Messages tab layout as the assignment detail. The right column contains Agency Actions. Both columns stack on small screens.
+- Sent referrals offer **Acknowledge Receipt** with an optional agency reference and **Return to Barangay** with a required reason.
+- Active referrals offer **Post Update**, **Mark Resolved**, **Return to Barangay**, and **Place on Hold**. The first three follow the order and form styling of the assignment detail. Closing or returning a referral makes its action panel read-only.
+- **Post Update** shares the update type dropdown with custom entry and progress photo picker. It also includes an expected completion date, update summary, resident visibility checkbox, and internal note.
+- **Mark Resolved** captures a resolution note and proof photos or a reason when photos are unavailable. Progress and proof photos appear with the private attachments in Evidence.
 
 ---
 

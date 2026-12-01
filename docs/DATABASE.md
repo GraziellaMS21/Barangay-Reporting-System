@@ -639,7 +639,7 @@ Applied across Phase 0.5 and `WS3–WS6` migrations:
 | `case_escalations` | `cfa_number` | `string(60), nullable` | (planned, Task 7) |
 | `case_escalations` | `signed_by_personnel_id` | `foreignId personnel, nullable` (Pangkat Chairman) | (planned, Task 7) |
 | `escalation_destinations` | `office_id` | `foreignId offices, nullable` | (planned, Task 7) |
-| `referral_attachments` (new) | `id, referral_id fk cascade, label, path, uploaded_by fk, timestamps` | Table on private disk | (planned, Task 7) |
+| `referral_attachments` | `id, referral_id fk cascade, label, path, uploaded_by fk, timestamps` | Private disk file references for referral documents, progress photos, and agency resolution proof photos | Implemented |
 | `cases` | `import_batch_id` | `foreignId import_batches, nullable` | (planned, WS6) |
 | `import_batches` (new) | `id, user_id, filename, status, mapping json, stats json, timestamps` | Table for legacy import | (planned, WS6) |
 | `import_rows` (new) | `id, batch_id, row_number, raw json, mapped json, status, errors json, case_id, timestamps` | Table for row-level import | (planned, WS6) |

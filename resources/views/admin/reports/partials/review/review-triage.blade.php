@@ -391,9 +391,9 @@
                 <button type="button" class="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold px-3 py-1.5 shadow-xs transition"
                         data-kebab-toggle aria-haspopup="true" aria-expanded="false" aria-label="Other outcomes">
                   <span>Other outcomes</span>
-                  <i class="fa-solid fa-chevron-down text-[10px] text-slate-400" aria-hidden="true"></i>
+                  <i class="fa-solid fa-chevron-up text-[10px] text-slate-400" aria-hidden="true"></i>
                 </button>
-                <div class="kebab-menu absolute right-0 bottom-full mb-1.5 w-60 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-40 text-xs" hidden>
+                <div class="kebab-menu kebab-menu--above absolute right-0 w-60 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-40 text-xs" hidden>
                   @if($linkedBlotter && auth()->user()?->hasPermission('cases.view'))
                     <a href="{{ route('admin.blotter.show', $linkedBlotter) }}" class="w-full px-3.5 py-2 text-left text-blue-700 hover:bg-blue-50 flex items-center gap-2.5 font-medium">
                       <i class="fa-solid fa-book-bookmark text-blue-600 w-4 text-center" aria-hidden="true"></i>

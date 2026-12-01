@@ -15,17 +15,17 @@
                 'label' => '1. Post Update',
                 'icon' => 'fa-solid fa-pen-to-square',
             ],
-            'on_hold' => [
-                'label' => '2. Place on Hold',
-                'icon' => 'fa-solid fa-pause',
-            ],
             'mark_resolved' => [
-                'label' => '3. Mark Resolved',
+                'label' => '2. Mark Resolved',
                 'icon' => 'fa-solid fa-circle-check',
             ],
             'return_to_barangay' => [
-                'label' => '4. Return to Barangay',
+                'label' => '3. Return to Barangay',
                 'icon' => 'fa-solid fa-rotate-left',
+            ],
+            'on_hold' => [
+                'label' => 'Place on Hold',
+                'icon' => 'fa-solid fa-pause',
             ],
         ],
         default => [],
@@ -57,7 +57,7 @@
     @if($referral->status === 'sent')
         {{-- ACKNOWLEDGE RECEIPT PANEL --}}
         <div id="referral-acknowledge" role="tabpanel" aria-labelledby="referral-acknowledge-tab" class="action-panel space-y-3" @if($activeAction !== 'acknowledge') style="display: none;" @endif>
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800">
                     Acknowledge Receipt
                 </h3>
@@ -83,74 +83,44 @@
     @else
         {{-- 1. POST UPDATE PANEL --}}
         <div id="referral-action_taken" role="tabpanel" aria-labelledby="referral-action_taken-tab" class="action-panel space-y-3" @if($activeAction !== 'action_taken') style="display: none;" @endif>
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800">
                     Log progress update
                 </h3>
                 <span class="text-[11px] text-slate-500">Record on-site findings, department actions, or timeline updates</span>
             </div>
 
-            <form method="POST" action="{{ route('agency.referrals.update', $referral) }}" class="space-y-3">
+            <form method="POST" action="{{ route('agency.referrals.update', $referral) }}" enctype="multipart/form-data" class="space-y-3">
                 @csrf
                 <input type="hidden" name="action_type" value="action_taken">
 
-                <x-ui.form-field name="update_type" label="Update type" required>
-                    @php
-                        $updateTypes = [
-                            'inspection' => 'Site Inspection',
-                            'repair' => 'Repair Work',
-                            'clean_up' => 'Clean-up Operation',
-                            'notice' => 'Notice / Citation Issued',
-                            'follow_up' => 'Follow-up / Monitoring',
-                        ];
-                        $isKnownType = array_key_exists(old('update_type'), $updateTypes);
-                        $isCustom = old('update_type') && ! $isKnownType;
-                        $defaultType = old('update_type', 'inspection');
-                    @endphp
-                    <select id="update_type_select" 
-                            class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-medium text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500" 
-                            onchange="handleUpdateTypeSelection(this)">
-                        @foreach($updateTypes as $val => $label)
-                            <option value="{{ $val }}" @selected($defaultType === $val)>
-                                {{ $label }}
-                            </option>
-                        @endforeach
-                        <option value="custom" @selected($isCustom)>
-                            Other / Type custom update...
-                        </option>
-                    </select>
-
-                    <div id="custom_update_type_wrap" class="mt-2" style="{{ $isCustom ? '' : 'display: none;' }}">
-                        <input type="text" 
-                               id="custom_update_type_input" 
-                               placeholder="Type custom update (e.g. Cleared drainage, Materials delivered)..." 
-                               value="{{ $isCustom ? old('update_type') : '' }}"
-                               maxlength="100"
-                               class="w-full rounded-lg border border-blue-400 bg-blue-50/40 p-2 text-xs font-medium text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                               oninput="syncCustomUpdate(this.value)">
-                        <p class="text-[10px] text-slate-500 mt-0.5">Specify custom on-site action or department milestone</p>
-                    </div>
-
-                    <input type="hidden" id="final_update_type" name="update_type" value="{{ old('update_type', 'inspection') }}" required>
-                </x-ui.form-field>
+                <x-ui.workspace-update-type :additional-types="[
+                    'inspection' => 'Site Inspection',
+                    'repair' => 'Repair Work',
+                    'clean_up' => 'Clean-up Operation',
+                    'notice' => 'Notice / Citation Issued',
+                    'follow_up' => 'Follow-up / Monitoring',
+                ]" />
 
                 <x-ui.form-field name="expected_completion_date" label="Expected completion date">
-                    <input id="expected_completion_date" name="expected_completion_date" type="date" min="{{ today()->toDateString() }}" value="{{ old('expected_completion_date', $referral->expected_completion_date?->format('Y-m-d')) }}" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-medium text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
+                    <input id="expected_completion_date" name="expected_completion_date" type="date" min="{{ today()->toDateString() }}" value="{{ old('expected_completion_date', $referral->expected_completion_date?->gte(today()) ? $referral->expected_completion_date->toDateString() : null) }}" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-medium text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
                 </x-ui.form-field>
 
-                <x-ui.form-field name="agency-progress-note" :error="$activeAction === 'action_taken' ? $errors->first('note') : null" label="Public Message / Update Summary" :required="true">
-                    <textarea id="agency-progress-note" name="note" rows="2" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500" placeholder="Details of inspection, action taken, or response..." required>{{ old('note') }}</textarea>
+                <x-ui.form-field name="agency-progress-note" :error="$activeAction === 'action_taken' ? $errors->first('note') : null" label="Update summary" :required="true">
+                    <textarea id="agency-progress-note" name="note" minlength="5" maxlength="2000" rows="2" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500" placeholder="Details of inspection, action taken, or response..." required>{{ old('note') }}</textarea>
                 </x-ui.form-field>
 
                 <div class="flex items-center gap-2 text-xs">
                     <input type="hidden" name="visible_to_resident" value="0">
-                    <input type="checkbox" id="action_visible_to_resident" name="visible_to_resident" value="1" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                    <label for="action_visible_to_resident" class="font-medium text-slate-700">Visible to resident on tracking page</label>
+                    <input type="checkbox" id="action_visible_to_resident" name="visible_to_resident" value="1" @checked($activeAction !== 'action_taken' || old('visible_to_resident', '1') === '1') class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <label for="action_visible_to_resident" class="font-medium text-slate-700">Show update summary on the resident tracking page</label>
                 </div>
 
                 <x-ui.form-field name="internal_note" label="Internal note" hint="Shared with staff and agency handlers only.">
                     <textarea id="internal_note" name="internal_note" maxlength="2000" rows="2" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500" placeholder="Confidential coordination details...">{{ old('internal_note') }}</textarea>
                 </x-ui.form-field>
+
+                <x-ui.workspace-photos name="photos" label="Progress photos" />
 
                 <div class="pt-2">
                     <button type="submit" class="btn btn-navy inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold shadow-2xs">
@@ -161,9 +131,9 @@
             </form>
         </div>
 
-        {{-- 2. PLACE ON HOLD PANEL --}}
+        {{-- PLACE ON HOLD PANEL --}}
         <div id="referral-on_hold" role="tabpanel" aria-labelledby="referral-on_hold-tab" class="action-panel space-y-3" @if($activeAction !== 'on_hold') style="display: none;" @endif>
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <h3 class="text-xs font-bold uppercase tracking-wider text-amber-900">
                     Place on Hold
                 </h3>
@@ -174,12 +144,12 @@
                 @csrf
                 <input type="hidden" name="action_type" value="on_hold">
 
-                <x-ui.form-field name="reason" label="Reason for Delay / Hold" :required="true">
-                    <textarea id="reason" name="reason" rows="2" maxlength="1000" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500" placeholder="Why is this matter on hold..." required>{{ old('reason') }}</textarea>
+                <x-ui.form-field name="agency-hold-reason" :error="$activeAction === 'on_hold' ? $errors->first('reason') : null" label="Reason for delay or hold" :required="true">
+                    <textarea id="agency-hold-reason" name="reason" minlength="5" rows="2" maxlength="1000" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500" placeholder="Why is this matter on hold..." required>{{ old('reason') }}</textarea>
                 </x-ui.form-field>
 
-                <x-ui.form-field name="expected_completion_date" label="Expected Completion Date" :required="true">
-                    <input type="date" id="expected_completion_date_hold" value="{{ old('expected_completion_date', $referral->expected_completion_date?->format('Y-m-d')) }}" name="expected_completion_date" min="{{ date('Y-m-d') }}" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-medium text-slate-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500" required>
+                <x-ui.form-field name="expected_completion_date_hold" :error="$activeAction === 'on_hold' ? $errors->first('expected_completion_date') : null" label="Expected completion date" :required="true">
+                    <input type="date" id="expected_completion_date_hold" value="{{ old('expected_completion_date', $referral->expected_completion_date?->gte(today()) ? $referral->expected_completion_date->toDateString() : null) }}" name="expected_completion_date" min="{{ date('Y-m-d') }}" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-medium text-slate-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500" required>
                 </x-ui.form-field>
 
                 <div class="pt-2">
@@ -191,9 +161,9 @@
             </form>
         </div>
 
-        {{-- 3. MARK RESOLVED PANEL --}}
+        {{-- MARK RESOLVED PANEL --}}
         <div id="referral-mark_resolved" role="tabpanel" aria-labelledby="referral-mark_resolved-tab" class="action-panel space-y-3" @if($activeAction !== 'mark_resolved') style="display: none;" @endif>
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-900">
                     Mark resolved
                 </h3>
@@ -205,12 +175,10 @@
                 <input type="hidden" name="action_type" value="mark_resolved">
 
                 <x-ui.form-field name="agency-resolution-note" :error="$activeAction === 'mark_resolved' ? $errors->first('note') : null" label="Resolution note" :required="true">
-                    <textarea id="agency-resolution-note" name="note" maxlength="2000" rows="3" required placeholder="Detail the resolution actions taken and outcome achieved..." class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">{{ old('note') }}</textarea>
+                    <textarea id="agency-resolution-note" name="note" minlength="5" maxlength="2000" rows="3" required placeholder="Detail the resolution actions taken and outcome achieved..." class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">{{ old('note') }}</textarea>
                 </x-ui.form-field>
 
-                <x-ui.form-field name="proof_photo" label="Proof photo" hint="Optional photo showing completion of work.">
-                    <input id="proof_photo" type="file" name="proof_photo" accept="image/*" class="w-full text-xs text-slate-600 file:mr-2 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-emerald-100 file:text-emerald-800 hover:file:bg-emerald-200">
-                </x-ui.form-field>
+                <x-ui.workspace-photos name="proof_photos" label="Proof photos" proof />
 
                 <x-ui.form-field name="no_photo_reason" label="Reason if no proof photo is available">
                     <textarea id="no_photo_reason" name="no_photo_reason" maxlength="1000" rows="2" class="w-full rounded-lg border border-slate-300 p-2 text-xs">{{ old('no_photo_reason') }}</textarea>
@@ -226,10 +194,10 @@
         </div>
     @endif
 
-    {{-- 4. RETURN TO BARANGAY PANEL (Available for both sent and in-progress states) --}}
+    {{-- RETURN TO BARANGAY PANEL --}}
     <div id="referral-return_to_barangay" role="tabpanel" aria-labelledby="referral-return_to_barangay-tab" class="action-panel space-y-3" @if($activeAction !== 'return_to_barangay') style="display: none;" @endif>
-        <div class="flex items-center justify-between">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-rose-700">
+        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">
                 Return to Barangay
             </h3>
             <span class="text-[11px] text-slate-500">Beyond department authority or requires rerouting</span>
@@ -239,8 +207,8 @@
             @csrf
             <input type="hidden" name="action_type" value="return_to_barangay">
 
-            <x-ui.form-field name="agency-return-note" :error="$activeAction === 'return_to_barangay' ? $errors->first('note') : null" label="Reason for Return" :required="true">
-                <textarea id="agency-return-note" name="note" maxlength="1000" rows="2" required placeholder="Explain why your office is returning this referral to the barangay..." class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-rose-500 focus:ring-1 focus:ring-rose-500">{{ old('note') }}</textarea>
+            <x-ui.form-field name="agency-return-note" :error="$activeAction === 'return_to_barangay' ? $errors->first('reason') : null" label="Reason" :required="true">
+                    <textarea id="agency-return-note" name="reason" minlength="5" maxlength="1000" rows="2" required placeholder="Explain why your office is returning this referral to the barangay..." class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 focus:border-slate-500 focus:ring-1 focus:ring-slate-500">{{ $activeAction === 'return_to_barangay' ? old('reason') : '' }}</textarea>
             </x-ui.form-field>
 
             <div class="pt-2">

@@ -2007,6 +2007,8 @@ Upload source file
 - If an agency reports resolved, parent concern follows the approved state (e.g. remains in barangay follow-up/in-progress when verification is still required); never silently mark resolved without required barangay proof/confirmation.
 - Handle no response and declined outcomes without deleting the referral.
 
+**TR7.5 UI alignment (2026-12-01):** The agency detail uses the internal assignment layout for Post Update, Mark Resolved, and Return to Barangay. Agency acknowledgement, hold, and visibility choices remain available in their existing lifecycle stages. Progress and proof photos are recorded as private referral attachments. When an agency uses Mark Resolved without proof photos, its reason is recorded as an internal referral update. Barangay verification continues to use its existing workflow.
+
 **TR7.5 Implementation Record (Completed 2026-11-29):**
 - **Agency Action Updates & Resident Visibility Control**:
   - Enhanced `Agency\ReferralController::update` for `action_type = 'action_taken'` to accept `visible_to_resident` (boolean checkbox in `agency/referrals/show.blade.php`).

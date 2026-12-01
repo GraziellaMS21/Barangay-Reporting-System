@@ -5403,6 +5403,10 @@ body.chat-modal-open {
     background: #fff;
     box-shadow: var(--shadow);
 }
+.kebab-menu--above {
+    top: auto;
+    bottom: calc(100% + 4px);
+}
 .kebab-item {
     display: block;
     width: 100%;

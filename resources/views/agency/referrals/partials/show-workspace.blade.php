@@ -38,11 +38,22 @@
     ['label' => 'Resolved', 'done' => $resolved, 'detail' => $resolutionDetail],
 ]" />
 
+@if($errors->any())
+    <div role="alert" class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+        <p class="mb-1 font-bold">Please correct the errors below.</p>
+        <ul class="list-disc space-y-0.5 pl-5 text-xs">
+            @foreach($errors->all() as $error)
+                <li>{{ $error }}</li>
+            @endforeach
+        </ul>
+    </div>
+@endif
+
 <div id="referral-workspace" class="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
     {{-- LEFT COLUMN: REFERENCE DOSSIER (Mirroring assignments/show) --}}
     <aside class="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:sticky lg:top-20 lg:col-span-5">
         {{-- Dossier Tab Bar (Responsive, Clean, Accessible) --}}
-        <div class="flex border-b border-slate-200 bg-slate-50/80 p-1.5 gap-1" role="tablist" aria-label="Referral dossier">
+        <div class="grid grid-cols-3 border-b border-slate-200 bg-slate-50/80" role="tablist" aria-label="Referral dossier">
             @foreach($dossierTabs as $id => $tab)
                 <button type="button" 
                         role="tab" 
@@ -50,12 +61,12 @@
                         aria-controls="{{ $id }}"
                         aria-selected="{{ $activeDossier === $id ? 'true' : 'false' }}" 
                         tabindex="{{ $activeDossier === $id ? 0 : -1 }}"
-                        class="dossier-tab-btn flex-1 py-2 px-3 text-xs font-bold rounded-xl transition text-center flex items-center justify-center gap-1.5 {{ $activeDossier === $id ? 'bg-white text-blue-700 shadow-2xs border border-slate-200/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-transparent' }}"
+                        class="dossier-tab-btn min-w-0 py-3 px-1 text-xs font-bold border-b-2 transition flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 {{ $activeDossier === $id ? 'bg-white text-blue-700 border-blue-600' : 'text-slate-600 hover:text-slate-900 border-transparent' }}"
                         onclick="switchAgencyDossierTab('{{ $id }}', this)">
                     <i class="{{ $tab['icon'] }} text-[11px]"></i>
                     <span>{{ $tab['label'] }}</span>
                     @if(isset($tab['count']) && $tab['count'] > 0)
-                        <span class="ml-1 rounded-full bg-slate-200 px-1.5 py-0.2 text-[10px] text-slate-700 font-semibold">{{ $tab['count'] }}</span>
+                        <span class="rounded-full bg-blue-100 px-1.5 text-[10px] font-bold text-blue-700">{{ $tab['count'] }}</span>
                     @endif
                 </button>
             @endforeach
@@ -116,15 +127,17 @@ window.switchAgencyDossierTab = function(tabId, triggerBtn) {
         panel.style.display = panel.id === tabId ? 'block' : 'none';
     });
 
+    if (tabId === 'referral-evidence') requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+
     // Toggle buttons
     aside.querySelectorAll('.dossier-tab-btn').forEach(btn => {
         const isActive = btn.getAttribute('aria-controls') === tabId || btn === triggerBtn;
         btn.setAttribute('aria-selected', String(isActive));
         btn.tabIndex = isActive ? 0 : -1;
         if (isActive) {
-            btn.className = 'dossier-tab-btn flex-1 py-2 px-3 text-xs font-bold rounded-xl transition text-center flex items-center justify-center gap-1.5 bg-white text-blue-700 shadow-2xs border border-slate-200/60';
+            btn.className = 'dossier-tab-btn min-w-0 py-3 px-1 text-xs font-bold border-b-2 transition flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 bg-white text-blue-700 border-blue-600';
         } else {
-            btn.className = 'dossier-tab-btn flex-1 py-2 px-3 text-xs font-bold rounded-xl transition text-center flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-transparent';
+            btn.className = 'dossier-tab-btn min-w-0 py-3 px-1 text-xs font-bold border-b-2 transition flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-slate-600 hover:text-slate-900 border-transparent';
         }
     });
 };
@@ -149,30 +162,6 @@ window.switchActionPanel = function(panelId, triggerBtn) {
             btn.className = 'action-tab-btn rounded-lg px-3 py-1.5 text-xs font-bold transition flex items-center gap-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200';
         }
     });
-};
-
-window.handleUpdateTypeSelection = function(select) {
-    const customWrap = document.getElementById('custom_update_type_wrap');
-    const customInput = document.getElementById('custom_update_type_input');
-    const hiddenField = document.getElementById('final_update_type');
-
-    if (select.value === 'custom') {
-        if (customWrap) customWrap.style.display = 'block';
-        if (customInput) {
-            customInput.focus();
-            if (hiddenField) hiddenField.value = customInput.value.trim();
-        }
-    } else {
-        if (customWrap) customWrap.style.display = 'none';
-        if (hiddenField) hiddenField.value = select.value;
-    }
-};
-
-window.syncCustomUpdate = function(val) {
-    const hiddenField = document.getElementById('final_update_type');
-    if (hiddenField) {
-        hiddenField.value = val.trim();
-    }
 };
 
 (() => {

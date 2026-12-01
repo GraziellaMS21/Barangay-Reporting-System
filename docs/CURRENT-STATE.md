@@ -6,7 +6,7 @@ The blotter, complaint, hearing, referral, user account, and partner agency dire
 
 Eligible internal assignees land on `/assignments/dashboard`. Their Reports link opens `/assignments`. Dashboard metrics, charts, and attention rows include only the signed-in user’s assignments even when committee-wide listing visibility is enabled. Weekly and monthly assignment counts use recorded dispatch dates. Average resolution time uses completed reports with both dispatch and resolution timestamps. The internal and agency dashboards share their cards, chart markup, and tables.
 
-Agency referral detail shows a four-stage delivery and resolution pipeline above a sticky Evidence, Timeline, and Messages dossier and a separate tabbed Agency Actions workspace. Evidence shows the referral endorsement and authorized attachments. Timeline includes referral updates and correspondence. The page uses the existing agency endpoints for downloads, uploads, messages, and lifecycle actions.
+Agency referral detail shows a four-stage delivery and resolution pipeline above a sticky Evidence, Timeline, and Messages dossier and a separate tabbed Agency Actions workspace. Evidence shows the referral endorsement and authorized attachments. Timeline includes referral updates and correspondence. Agency Actions follows the assignment action order: Post Update, Mark Resolved, and Return to Barangay, with Place on Hold as an additional action. Both workspaces share their update type and photo inputs. Agency progress and proof photos are private referral attachments in Evidence. Mark Resolved requires a proof photo or a reason, which is recorded in the referral timeline for internal review.
 
 Agency and staff Reports use the admin concern queue’s table, toolbar, mobile row, and pagination styles through a shared Blade layout. Agency results are scoped to the receiving office. Staff Reports lists only the current user’s assignments.
 
@@ -71,7 +71,7 @@ Admin layout containment work started on `dev` at `9f18d56` (2026-11-30): staff 
 
 ### Admin Concern Review: Step 1 Footer Outcomes & State-Aware Header Actions (2026-12-01)
 - **Step 1 Footer "Other outcomes" Dropdown**:
-  - Placed between "Ask Reporter for More Info" and "Continue to Route & Assign" as a secondary button with caret (`kebab` pattern).
+  - Placed between "Ask Reporter for More Info" and "Continue to Route & Assign". The menu opens above its button.
   - Contains pathway actions: "Record in Blotter", "Endorse to Complaint Intake", and "Take No Action".
   - Remains enabled while Category and Urgency remain incomplete; only "Continue to Route & Assign" is gated by review validation.
   - When a complaint intake is already linked (`source_report_id`), "Endorse to Complaint Intake" is replaced with "View Complaint: {number}", preventing duplicate endorsements.
@@ -445,7 +445,7 @@ This is a documentation reconciliation check, not TR8 completion, TR9 sign-off, 
   - Verified with 11 automated feature tests in `tests/Feature/ComplaintRelationshipAndReferralTest.php` (62 assertions) and regression tests across community concerns and case docketing (43 tests, 277 assertions). Pint code styling clean.
 
 - **`2026-12-01` (Assignments Navigation, Flexible Update Types & Unified Resolution Confirmation)**:
-  - Ensured internal assignees land directly on `/assignments/dashboard` upon login with only the Dashboard tab marked active in the sidebar navigation.
+  - Internal assignees land on `/assignments/dashboard` after login, with only Dashboard active. Reports is active on the assignment list and detail pages. Turbo refreshes the persistent sidebar from the incoming page's route-based active state.
   - In `assignments/show.blade.php`: Added bottom margin and separation to the "Acknowledge assignment" block (`mb-4 pb-2 border-b border-slate-100`); enhanced Update Type to retain predefined dropdown options while adding an "Other / Type custom update..." selection with an editable text input allowing free typing.
   - Updated `StoreReportUpdateRequest` and `ReportController::storeUpdate` to validate and store custom field update strings in `status_logs` and timeline feeds.
   - Updated resolution business rules: When a Kagawad (assignee) marks a report as resolved, the report moves to `awaiting_confirmation` (For Verification); final verification and closure on the staff side is performed by the assigning official (`sent_by`), reviewing officer (`reviewed_by`), or an administrator, who can verify & close or return for rework.

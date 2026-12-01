@@ -347,8 +347,7 @@ Protected by `auth`, `role:agency`, `agency.active` (or `agencies.manage` on adm
 | `GET` | `/agency/dashboard` | `agency.dashboard` | `role:agency, agency.active` | Office-scoped counts, trends, and recent referrals. | Built |
 | `GET` | `/agency/referrals` | `agency.referrals.index` | `role:agency, agency.active` | Office-scoped Reports list with `q` and `status` filters. | Built |
 | `GET` | `/agency/referrals/{id}` | `agency.referrals.show` | `role:agency, agency.active` | Referral case dossier & paper attachments. | Built |
-| `POST` | `/agency/referrals/{id}/accept` | `agency.referrals.accept` | `role:agency, agency.active` | Agency acknowledgment of referred case. | Built |
-| `POST` | `/agency/referrals/{id}/updates` | `agency.referrals.updates.store`| `role:agency, agency.active` | Agency progress milestone or resolution update. | Built |
+| `POST/PUT` | `/agency/referrals/{id}` | `agency.referrals.update` / `agency.referrals.put` | `role:agency, agency.active` | Submit a referral action using `action_type`. | Built |
 | `POST` | `/agency/referrals/{id}/message` | `agency.referrals.message` | `role:agency, agency.active` | Send direct message to barangay staff. | Built |
 | `GET` | `/agency/team` | `agency.team.index` | `role:agency, agency.active` | Agency office team roster (Office Admin). | Built |
 | `POST` | `/agency/team/invite` | `agency.team.invite` | `role:agency, agency.active` | Send invite link to agency colleague. | Built |
@@ -357,6 +356,8 @@ Protected by `auth`, `role:agency`, `agency.active` (or `agencies.manage` on adm
 | `GET` | `/admin/agencies` | `admin.agencies.index` | `permission:agencies.manage` | Admin review list of partner agency requests.| Built |
 | `GET` | `/admin/agencies/{id}/document` | `admin.agencies.document` | `permission:agencies.manage` | Stream private ID/letter proof document. | Built |
 | `POST` | `/admin/referrals/{id}/send` | `admin.referrals.send` | `permission:referrals.manage` | Transmit prepared referral to agency portal. | Built |
+
+The Post Update form sends `action_type=action_taken` and accepts optional multipart `photos[]`. Mark Resolved sends `action_type=mark_resolved` with a resolution `note` and either multipart `proof_photos[]` or `no_photo_reason`. The array fields accept up to five JPG, PNG, or WebP photos at 5 MB each by default. Photo uploads appear in the authorized referral attachments. Return to Barangay sends `action_type=return_to_barangay` and a required `reason`.
 
 ### G. Legacy File Import (`routes/imports.php` — WS6, Stretch)
 Protected by `auth`, `role:staff`, `permission:imports.manage`.

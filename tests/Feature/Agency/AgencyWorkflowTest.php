@@ -166,7 +166,7 @@ class AgencyWorkflowTest extends TestCase
         ]);
 
         $fy = FiscalYear::first() ?? FiscalYear::factory()->create(['status' => 'active']);
-        $report = Report::factory()->create();
+        $report = Report::factory()->create(['status' => 'referred']);
 
         $referral = Referral::create([
             'report_id' => $report->id,
@@ -193,20 +193,62 @@ class AgencyWorkflowTest extends TestCase
         $this->assertDatabaseHas('referrals', ['id' => $referral->id, 'status' => 'acknowledged', 'agency_reference_no' => 'ENG-CASE-99']);
         $this->get(route('agency.referrals.show', $referral))->assertOk()
             ->assertSee('ENG-CASE-99')
+            ->assertSeeInOrder(['1. Post Update', '2. Mark Resolved', '3. Return to Barangay', 'Place on Hold'])
             ->assertSee('aria-controls="referral-action_taken"', false)
             ->assertSee('aria-controls="referral-on_hold"', false)
             ->assertSee('aria-controls="referral-mark_resolved"', false)
+            ->assertSee('name="photos[]"', false)
+            ->assertSee('name="proof_photos[]"', false)
+            ->assertSee('name="reason"', false)
             ->assertDontSee('aria-controls="referral-acknowledge"', false);
 
         // Action taken
         $actionResponse = $this->actingAs($agencyUser)->post(route('agency.referrals.update', $referral), [
             'action_type' => 'action_taken',
             'note' => 'Dispatched engineering inspection team.',
+            'update_type' => 'Road surface inspected',
+            'photos' => [
+                UploadedFile::fake()->image('inspection.jpg'),
+                UploadedFile::fake()->image('repair.jpg'),
+            ],
         ]);
         $actionResponse->assertRedirect(route('agency.referrals.show', $referral));
+        $actionResponse->assertSessionHasNoErrors();
         $this->assertDatabaseHas('referrals', ['id' => $referral->id, 'status' => 'action_taken']);
         $this->get(route('agency.referrals.show', $referral))->assertOk()
-            ->assertSee('Dispatched engineering inspection team.');
+            ->assertSee('[Road surface inspected] Dispatched engineering inspection team.')
+            ->assertSee('Progress photo 1')
+            ->assertSee('Progress photo 2');
+        $progressPhotos = $referral->attachments()->get();
+        $this->assertCount(2, $progressPhotos);
+        Storage::disk('private')->assertExists($progressPhotos->pluck('path')->all());
+
+        $detail = route('agency.referrals.show', $referral);
+        $resolution = ['action_type' => 'mark_resolved', 'note' => 'Repair and road grading completed.'];
+
+        $this->from($detail)->post(route('agency.referrals.update', $referral), $resolution)
+            ->assertRedirect($detail)
+            ->assertSessionHasErrors(['no_photo_reason' => 'Upload a proof photo or explain why one is unavailable.'])
+            ->assertSessionHasInput('action_type', 'mark_resolved');
+        $this->withCookie(config('session.cookie'), session()->getId())->get($detail)
+            ->assertSee('aria-controls="referral-mark_resolved"', false)
+            ->assertSee('Upload a proof photo or explain why one is unavailable.')
+            ->assertSee($resolution['note']);
+
+        $this->post(route('agency.referrals.update', $referral), $resolution + [
+            'proof_photos' => [
+                UploadedFile::fake()->image('completed-road.jpg'),
+                UploadedFile::fake()->image('completed-shoulder.jpg'),
+            ],
+        ])->assertRedirect($detail)->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('referrals', ['id' => $referral->id, 'status' => 'closed', 'outcome' => 'resolved']);
+        $proofPhotos = $referral->attachments()->where('label', 'like', 'Resolution proof photo %')->get();
+        $this->assertCount(2, $proofPhotos);
+        Storage::disk('private')->assertExists($proofPhotos->pluck('path')->all());
+        $this->assertSame(0, $report->proofPhotos()->count());
+        $this->get($detail)->assertOk()->assertSee('Resolution proof photo 2')
+            ->assertDontSee('aria-controls="referral-mark_resolved"', false);
     }
 
     public function test_agency_login_redirects_to_agency_portal(): void

@@ -326,6 +326,7 @@ The system enforces a clear separation between internal barangay operations (Mod
 - **Follow-Up Interval & Operational Context**:
   - The system is configured with a provisional default follow-up interval of **3 calendar days** from dispatch (`referral.follow_up_days = 3` in `config/reports.php` / settings) `[IMPLEMENTED]`.
   - *Origin & Status*: The 3-day interval was documented as a **recorded operational preference** during stakeholder interview questionnaire Q12 with the incumbent Barangay Secretary. It represents a configurable operational default rather than a formally enacted barangay ordinance or legally binding inter-agency service level agreement. Formal operational policy adoption and inter-agency MoUs remain `[PENDING VALIDATION]`.
+- **Agency Detail**: The referral workspace follows the assignment layout for progress, resolution, and return actions. Progress and proof photos appear under private referral attachments for the receiving agency and authorized barangay staff.
 - **SLA Behavior**: Internal barangay SLA countdown pauses. The issue remains monitored in the Referrals Directory (`/admin/referrals`) with alert badges when `follow_up_at <= today()` `[IMPLEMENTED]`.
 - **Citizen Visibility**: The resident tracking page displays the recipient agency name, transmission status, and public progress notes. Internal staff notes, official emails, and letter drafts remain private `[IMPLEMENTED]`.
 

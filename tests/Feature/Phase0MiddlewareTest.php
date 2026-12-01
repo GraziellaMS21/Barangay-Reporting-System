@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AgencyRegistration;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -78,7 +78,7 @@ class Phase0MiddlewareTest extends TestCase
 
     public function test_agency_active_middleware(): void
     {
-        $office = Office::create(['name' => 'City Social Welfare', 'type' => 'welfare', 'is_internal' => false]);
+        $office = PartnerAgency::create(['name' => 'City Social Welfare', 'type' => 'welfare', 'is_internal' => false]);
 
         $agencyApproved = User::factory()->create([
             'role' => 'agency',

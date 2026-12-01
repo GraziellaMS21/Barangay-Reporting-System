@@ -4,7 +4,6 @@ namespace Tests\Feature\CaseActions;
 
 use App\Models\BarangayCase;
 use App\Models\Hearing;
-use App\Models\Personnel;
 use App\Models\User;
 use App\Support\CaseStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -41,14 +40,14 @@ class HearingTest extends TestCase
             'record_type' => 'complaint',
             'status' => CaseStatus::FILED,
         ]);
-        $personnel = Personnel::factory()->create();
+        $presider = User::factory()->create(['role' => 'staff', 'is_active' => true]);
 
         $scheduleTime = now()->addDays(2)->setTime(9, 0)->format('Y-m-d\TH:i');
 
         $response = $this->actingAs($admin)->post(route('admin.cases.workflow.schedule-and-issue-summons', $case), [
             'scheduled_at' => $scheduleTime,
             'venue' => 'Main Barangay Hall',
-            'presided_by' => $personnel->id,
+            'presided_by' => $presider->id,
         ]);
 
         $response->assertRedirect(route('admin.cases.show', $case));
@@ -56,7 +55,7 @@ class HearingTest extends TestCase
         $this->assertDatabaseHas('hearings', [
             'case_id' => $case->id,
             'venue' => 'Main Barangay Hall',
-            'presided_by_personnel_id' => $personnel->id,
+            'presided_by_user_id' => $presider->id,
             'status' => 'scheduled',
         ]);
 

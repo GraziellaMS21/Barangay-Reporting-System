@@ -98,15 +98,15 @@
                     </select>
                 </x-ui.form-field>
 
-                <x-ui.form-field label="Pangkat Chairman / Signatory" name="signed_by_personnel_id">
+                <x-ui.form-field label="Pangkat Chairman / Signatory" name="signed_by_user_id">
                     <select
-                        name="signed_by_personnel_id"
+                        name="signed_by_user_id"
                         class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                     >
                         <option value="">Default Signatory / Case Pangkat Chairman</option>
-                        @foreach($personnel as $p)
-                            <option value="{{ $p->id }}" @selected(old('signed_by_personnel_id', $case->pangkat_chairman_personnel_id) == $p->id)>
-                                {{ $p->full_name }} ({{ $p->position?->name ?? 'Official' }})
+                        @foreach($officials as $p)
+                            <option value="{{ $p->id }}" @selected(old('signed_by_user_id', $case->pangkat_chairman_user_id) == $p->id)>
+                                {{ $p->name }} ({{ $p->position_label ?? 'Official' }})
                             </option>
                         @endforeach
                     </select>

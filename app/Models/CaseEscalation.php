@@ -18,9 +18,9 @@ class CaseEscalation extends Model
         'requested_on',
         'escalation_destination_id',
         'escalated_by',
-        'decided_by_personnel_id',
+        'decided_by_user_id',
         'cfa_number',
-        'signed_by_personnel_id',
+        'signed_by_user_id',
         'reason',
         'override_note',
         'summons_count_at_time',
@@ -54,7 +54,7 @@ class CaseEscalation extends Model
 
     public function decidedBy(): BelongsTo
     {
-        return $this->belongsTo(Personnel::class, 'decided_by_personnel_id');
+        return $this->belongsTo(User::class, 'decided_by_user_id');
     }
 
     public function requestedByParty(): BelongsTo
@@ -62,9 +62,9 @@ class CaseEscalation extends Model
         return $this->belongsTo(CaseParty::class, 'requested_by_case_party_id');
     }
 
-    public function signedByPersonnel(): BelongsTo
+    public function signedByUser(): BelongsTo
     {
-        return $this->belongsTo(Personnel::class, 'signed_by_personnel_id');
+        return $this->belongsTo(User::class, 'signed_by_user_id');
     }
 
     public function referral(): BelongsTo

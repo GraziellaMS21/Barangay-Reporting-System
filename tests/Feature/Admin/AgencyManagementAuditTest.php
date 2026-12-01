@@ -3,7 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\AgencyRegistration;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,7 +15,7 @@ class AgencyManagementAuditTest extends TestCase
 
     private User $admin;
 
-    private Office $office;
+    private PartnerAgency $agency;
 
     protected function setUp(): void
     {
@@ -23,11 +23,8 @@ class AgencyManagementAuditTest extends TestCase
         Permission::firstOrCreate(['slug' => 'agencies.manage'], ['label' => 'Manage Partner Agencies', 'group' => 'agencies']);
 
         $this->admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
-        $this->office = Office::create([
+        $this->agency = PartnerAgency::create([
             'name' => 'Department of Social Welfare',
-            'type' => 'city',
-            'is_internal' => false,
-            'is_external' => true,
             'is_active' => true,
         ]);
         $this->actingAs($this->admin);
@@ -38,12 +35,12 @@ class AgencyManagementAuditTest extends TestCase
         $applicant = User::factory()->create(['role' => 'agency', 'is_active' => false]);
         $reg = AgencyRegistration::factory()->create([
             'user_id' => $applicant->id,
-            'office_id' => $this->office->id,
+            'partner_agency_id' => $this->agency->id,
             'status' => 'pending',
         ]);
 
         $response = $this->post(route('admin.agencies.approve', $reg), [
-            'office_id' => $this->office->id,
+            'partner_agency_id' => $this->agency->id,
             'is_office_admin' => '1',
             'note' => 'Valid endorsement letter verified with city director.',
         ]);
@@ -62,12 +59,12 @@ class AgencyManagementAuditTest extends TestCase
         $applicant = User::factory()->create(['role' => 'agency', 'is_active' => false]);
         $reg = AgencyRegistration::factory()->create([
             'user_id' => $applicant->id,
-            'office_id' => $this->office->id,
+            'partner_agency_id' => $this->agency->id,
             'status' => 'pending',
         ]);
 
         $response = $this->post(route('admin.agencies.approve', $reg), [
-            'office_id' => $this->office->id,
+            'partner_agency_id' => $this->agency->id,
             'note' => 'bad', // < 5 chars
         ]);
 
@@ -79,7 +76,7 @@ class AgencyManagementAuditTest extends TestCase
         $applicant = User::factory()->create(['role' => 'agency', 'is_active' => false]);
         $reg = AgencyRegistration::factory()->create([
             'user_id' => $applicant->id,
-            'office_id' => $this->office->id,
+            'partner_agency_id' => $this->agency->id,
             'status' => 'suspended',
         ]);
 

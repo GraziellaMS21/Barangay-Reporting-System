@@ -32,11 +32,7 @@ class AdminSettingsRegressionTest extends TestCase
             ->assertForbidden();
 
         $this->actingAs($this->staffWithoutPerm)
-            ->get(route('admin.settings.offices.index'))
-            ->assertForbidden();
-
-        $this->actingAs($this->staffWithoutPerm)
-            ->get(route('admin.numbering.edit'))
+            ->get(route('admin.agencies.index'))
             ->assertForbidden();
     }
 
@@ -47,15 +43,11 @@ class AdminSettingsRegressionTest extends TestCase
             ->assertOk();
 
         $this->actingAs($this->admin)
-            ->get(route('admin.settings.offices.index'))
+            ->get(route('admin.agencies.index'))
             ->assertOk();
 
         $this->actingAs($this->admin)
             ->get(route('admin.settings.categories.index'))
-            ->assertOk();
-
-        $this->actingAs($this->admin)
-            ->get(route('admin.numbering.edit'))
             ->assertOk();
     }
 

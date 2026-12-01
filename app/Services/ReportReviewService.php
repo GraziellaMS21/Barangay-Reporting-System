@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\Category;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Purok;
 use App\Models\Report;
 use App\Models\ReportAiResult;
@@ -49,14 +49,13 @@ class ReportReviewService
                 ->findOrFail($data['category_id']);
             $aiResult = $lockedReport->aiResult()->whereNull('error')->first();
             $routingDecision = $this->routingService->decisionForCategory($category);
-            $selectedOffice = ($data['office_id'] ?? null)
-                ? Office::query()->where('is_active', true)->findOrFail($data['office_id'])
+            $partnerAgencyId = $data['partner_agency_id'] ?? $data['office_id'] ?? null;
+            $selectedAgency = $partnerAgencyId
+                ? PartnerAgency::query()->where('is_active', true)->findOrFail($partnerAgencyId)
                 : null;
             $oldValues = $this->reviewValues($lockedReport);
             $oldAssignedTo = $lockedReport->assigned_to;
-            $oldOfficeId = $lockedReport->office_id;
             $oldAssigneeName = $oldAssignedTo ? User::query()->whereKey($oldAssignedTo)->value('name') : null;
-            $oldOfficeName = $oldOfficeId ? Office::query()->whereKey($oldOfficeId)->value('name') : null;
 
             $overrideReason = trim((string) ($data['override_reason'] ?? ''));
 
@@ -66,32 +65,20 @@ class ReportReviewService
                 ? $data['authority_mode']
                 : $ruleMode;
 
-            if ($selectedOffice === null && ! empty($data['agency_name'])) {
-                if (! empty($data['save_to_agency_list'])) {
-                    $selectedOffice = Office::create([
-                        'name' => trim($data['agency_name']),
-                        'is_external' => true,
-                        'type' => 'external',
-                        'is_active' => true,
-                    ]);
-                }
+            if ($selectedAgency === null && ! empty($data['agency_name']) && ! empty($data['save_to_agency_list'])) {
+                $selectedAgency = PartnerAgency::firstOrCreate(
+                    ['name' => trim($data['agency_name'])],
+                    ['is_active' => true]
+                );
             }
 
-            if ($selectedOffice !== null) {
-                if ($chosenMode === 'within' && $selectedOffice->is_external) {
-                    throw new \InvalidArgumentException('Within-authority routing requires an internal barangay office.');
-                }
-                if ($chosenMode === 'beyond' && ! $selectedOffice->is_external) {
-                    throw new \InvalidArgumentException('Beyond-authority routing requires an external agency.');
-                }
-                if ($intent === 'referral' && ! $selectedOffice->is_external) {
-                    throw new \InvalidArgumentException('Choose an external agency before preparing the referral.');
-                }
-                if ($intent === 'referral' && ! $selectedOffice->is_active) {
+            if ($intent === 'referral') {
+                if ($selectedAgency !== null && ! $selectedAgency->is_active) {
                     throw new \InvalidArgumentException('The selected agency is inactive.');
                 }
-            } elseif ($intent === 'referral' && empty($data['agency_name'])) {
-                throw new \InvalidArgumentException('Choose an external agency before preparing the referral.');
+                if ($selectedAgency === null && empty($data['agency_name'])) {
+                    throw new \InvalidArgumentException('Choose an external agency before preparing the referral.');
+                }
             }
 
             if ($lockedReport->reviewed_at === null) {
@@ -109,19 +96,15 @@ class ReportReviewService
             $lockedReport->landmark = array_key_exists('landmark', $data)
                 ? $data['landmark']
                 : $lockedReport->landmark;
-            $lockedReport->office_id = array_key_exists('office_id', $data)
-                ? $selectedOffice?->id
-                : $lockedReport->office_id;
+
             if ($intent !== 'referral') {
                 $newAssignedTo = array_key_exists('assigned_to', $data)
                     ? $data['assigned_to']
                     : $lockedReport->assigned_to;
                 $assigneeChanged = $newAssignedTo !== $lockedReport->assigned_to;
 
-                if ($newAssignedTo !== null && $selectedOffice?->is_internal && ! User::query()
-                    ->whereKey($newAssignedTo)->where('office_id', $selectedOffice->id)
-                    ->where('is_active', true)->whereIn('role', ['admin', 'staff'])->exists()) {
-                    throw new \InvalidArgumentException('Choose an active member of the selected committee.');
+                if ($newAssignedTo !== null) {
+                    $this->assignmentService->assertAssigneeEligible((int) $newAssignedTo);
                 }
 
                 if ($assigneeChanged) {
@@ -162,11 +145,10 @@ class ReportReviewService
                 $this->assignmentService->record(
                     $lockedReport,
                     $oldAssignedTo,
-                    $oldOfficeId,
+                    null,
                     $reviewer,
                     $reason,
-                    $oldAssigneeName,
-                    $oldOfficeName
+                    $oldAssigneeName
                 );
             }
 
@@ -179,18 +161,20 @@ class ReportReviewService
                 || $oldValues['jurisdiction_status'] !== $newValues['jurisdiction_status']
                 || $oldValues['jurisdiction_note'] !== $newValues['jurisdiction_note'];
 
-            if ($this->differsFromAi($data, $category, $aiResult, $routingDecision['office']?->id) || $locationOrJurisdictionChanged) {
+            if ($this->differsFromAi($data, $category, $aiResult) || $locationOrJurisdictionChanged) {
                 AuditLog::query()->create([
                     'user_id' => $reviewer->id,
+                    'role' => $reviewer->position_label ?? $reviewer->role,
                     'action' => 'staff_review',
                     'model' => Report::class,
                     'model_id' => $lockedReport->id,
                     'old_values' => $oldValues,
                     'new_values' => $newValues,
+                    'reason' => $overrideReason !== '' ? $overrideReason : null,
                 ]);
             }
 
-            $statusNote = $this->reviewSummary($data, $category, $aiResult, $routingDecision['office']?->id);
+            $statusNote = $this->reviewSummary($data, $category, $aiResult);
             if ($overrideReason !== '') {
                 $statusNote .= "\nClassification override reason: ".$overrideReason;
             }
@@ -211,8 +195,8 @@ class ReportReviewService
                     throw new \InvalidArgumentException('This report is no longer in a review state that can be routed.');
                 }
 
-                if (! $selectedOffice) {
-                    throw new \InvalidArgumentException('Choose an office before confirming the report.');
+                if ($chosenMode === 'beyond' && ! $selectedAgency) {
+                    throw new \InvalidArgumentException('Choose a partner agency before referring the report.');
                 }
 
                 $this->logOverrideIfNeeded($lockedReport, $reviewer, $ruleMode, $chosenMode, $intent);
@@ -238,7 +222,7 @@ class ReportReviewService
                 }
 
                 if ($targetStatus === 'referred') {
-                    $this->routingService->createReferral($lockedReport, $selectedOffice, $reviewer);
+                    $this->routingService->createReferral($lockedReport, $selectedAgency, $reviewer);
                 }
             } elseif ($intent === 'referral') {
                 if ($lockedReport->is_emergency || $lockedReport->status === 'emergency_flagged') {
@@ -249,15 +233,11 @@ class ReportReviewService
                     throw new \InvalidArgumentException('Closed or resolved reports cannot be referred.');
                 }
 
-                if (! $selectedOffice && empty($data['agency_name'])) {
+                if (! $selectedAgency && empty($data['agency_name'])) {
                     throw new \InvalidArgumentException('Choose an external agency before preparing the referral.');
                 }
 
-                if ($selectedOffice && ! $selectedOffice->is_external) {
-                    throw new \InvalidArgumentException('Choose an external agency before preparing the referral.');
-                }
-
-                if ($selectedOffice && ! $selectedOffice->is_active) {
+                if ($selectedAgency && ! $selectedAgency->is_active) {
                     throw new \InvalidArgumentException('The selected agency is inactive.');
                 }
 
@@ -272,26 +252,24 @@ class ReportReviewService
                     );
                 }
 
-                $lockedReport->office_id = $selectedOffice?->id;
                 $lockedReport->assigned_to = null;
                 $lockedReport->save();
 
                 if ($oldAssignedTo !== null) {
-                    $displayName = $selectedOffice ? $selectedOffice->name : $data['agency_name'];
+                    $displayName = $selectedAgency ? $selectedAgency->name : $data['agency_name'];
                     $this->assignmentService->record(
                         $lockedReport,
                         $oldAssignedTo,
-                        $oldOfficeId,
+                        null,
                         $reviewer,
                         'Referral prepared to '.$displayName.'.',
-                        $oldAssigneeName,
-                        $oldOfficeName
+                        $oldAssigneeName
                     );
                 }
 
                 $this->referralService->prepareReferral(
                     $lockedReport,
-                    $selectedOffice,
+                    $selectedAgency,
                     $reviewer,
                     $data['referral_letter'] ?? null,
                     $data['resident_message'] ?? null,
@@ -393,7 +371,6 @@ class ReportReviewService
 
             $lockedReport->is_emergency = $isEmergency;
             if ($isEmergency) {
-                $lockedReport->office_id = null;
                 $lockedReport->priority_score = 0;
             } else {
                 $lockedReport->loadMissing('category');
@@ -443,7 +420,6 @@ class ReportReviewService
             'landmark' => $report->landmark,
             'jurisdiction_status' => $report->jurisdiction_status,
             'jurisdiction_note' => $report->jurisdiction_note,
-            'office_id' => $report->office_id,
             'assigned_to' => $report->assigned_to,
         ];
     }
@@ -451,8 +427,7 @@ class ReportReviewService
     private function differsFromAi(
         array $data,
         Category $category,
-        ?ReportAiResult $aiResult,
-        ?int $recommendedOfficeId
+        ?ReportAiResult $aiResult
     ): bool {
         if ($aiResult === null) {
             return true;
@@ -462,15 +437,13 @@ class ReportReviewService
 
         return $category->id !== $aiCategoryId
             || $data['urgency'] !== $aiResult->suggested_urgency
-            || $data['staff_description'] !== ($aiResult->summary ?? '')
-            || (array_key_exists('office_id', $data) && $data['office_id'] !== $recommendedOfficeId);
+            || $data['staff_description'] !== ($aiResult->summary ?? '');
     }
 
     private function reviewSummary(
         array $data,
         Category $category,
-        ?ReportAiResult $aiResult,
-        ?int $recommendedOfficeId
+        ?ReportAiResult $aiResult
     ): string {
         if ($aiResult === null) {
             return 'Review saved manually: Category, urgency, description, purok, and landmark reviewed.';
@@ -482,12 +455,6 @@ class ReportReviewService
             'Urgency '.($data['urgency'] === $aiResult->suggested_urgency ? 'accepted' : 'edited'),
             'Description '.($data['staff_description'] === ($aiResult->summary ?? '') ? 'accepted' : 'edited'),
         ];
-
-        if (array_key_exists('office_id', $data) && $data['office_id'] !== $recommendedOfficeId) {
-            $decisions[] = 'Office changed from the routing recommendation';
-        } else {
-            $decisions[] = 'Office recommendation accepted';
-        }
 
         return 'Review completed: '.implode('; ', $decisions).'.';
     }

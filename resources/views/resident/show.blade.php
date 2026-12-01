@@ -521,7 +521,7 @@
             </p>
           @elseif($report->status === 'routed')
             <p style="margin:0 0 0.5rem;font-size:0.92rem;color:var(--tx);line-height:1.5;">
-              This incident has been routed to <strong>{{ $report->office?->name ?? 'the assigned committee or office' }}</strong>. Personnel are scheduled to conduct an on-site inspection or begin remediation.
+              This incident has been routed to <strong>{{ $report->assignee?->name ?? 'barangay staff' }}</strong>. Personnel are scheduled to conduct an on-site inspection or begin remediation.
             </p>
           @elseif($report->status === 'in_progress')
             <p style="margin:0 0 0.5rem;font-size:0.92rem;color:var(--tx);line-height:1.5;">
@@ -872,7 +872,7 @@
   @endif
 
   <!-- REFERRAL CARD -->
-  @if($report->activeReferral && $report->activeReferral->office)
+  @if($report->activeReferral && ($report->activeReferral->partnerAgency || $report->activeReferral->agency_name))
     @php
       $residentReferral = $report->activeReferral;
       $residentReferralStatus = match ($residentReferral->status) {
@@ -892,13 +892,13 @@
           <i class="fa-solid fa-share-nodes" style="color:var(--blue);"></i>
         </div>
         <h3 class="card-title" style="margin:0;font-size:1.1rem;font-weight:800;color:var(--ink);">
-          Referred to Another Office
+          Referred to Another Agency
         </h3>
       </div>
 
       <div style="background:#ffffff;border:1px solid #bfdbfe;border-radius:12px;padding:1rem 1.15rem;margin-bottom:0.75rem;">
         <p style="margin:0 0 0.35rem;font-size:0.95rem;">
-          Referred to <strong>{{ $residentReferral->office->name }}</strong>
+          Referred to <strong>{{ $residentReferral->agencyDisplayName() }}</strong>
           @if($residentReferral->sent_at)
             on {{ $residentReferral->sent_at->format('M d, Y') }}.
           @else
@@ -966,8 +966,8 @@
 
           <div style="font-size:0.82rem;color:#64748b;margin-bottom:0.35rem;">
             <i class="fa-regular fa-clock"></i> {{ $log->created_at->format('M d, Y h:i A') }}
-            @if($log->office || ($log->update_type && $report->office))
-              · <span style="font-weight:600;color:var(--tx);"><i class="fa-solid fa-building"></i> {{ $log->office?->name ?? $report->office?->name }}</span>
+            @if($log->update_type && $report->assignee)
+              · <span style="font-weight:600;color:var(--tx);"><i class="fa-solid fa-user-check"></i> {{ $report->assignee->name }}</span>
             @endif
           </div>
 

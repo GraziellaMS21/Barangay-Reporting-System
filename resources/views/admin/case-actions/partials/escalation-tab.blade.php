@@ -81,7 +81,7 @@
                         </div>
                         <div>
                             <span class="text-slate-500 font-medium">Authorized Officials</span>
-                            <p class="font-bold text-slate-800 mt-0.5">{{ $esc->signedByPersonnel?->full_name ?? $case->pangkatChairman?->full_name ?? 'Pangkat Chairman' }}</p>
+                            <p class="font-bold text-slate-800 mt-0.5">{{ $esc->signedByUser?->name ?? $case->pangkatChairman?->name ?? 'Pangkat Chairman' }}</p>
                             <p class="text-slate-400 text-[11px]">Encoded by: {{ $esc->escalatedBy?->name ?? 'Staff' }}</p>
                         </div>
                     </div>

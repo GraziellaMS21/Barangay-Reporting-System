@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class RoutingRule extends Model
 {
-    protected $fillable = ['category_id', 'office_id', 'within_authority', 'jurisdiction_note'];
+    protected $fillable = ['category_id', 'partner_agency_id', 'default_assignee_id', 'within_authority', 'jurisdiction_note'];
 
     protected function casts(): array
     {
@@ -21,8 +21,13 @@ class RoutingRule extends Model
         return $this->belongsTo(Category::class);
     }
 
-    public function office(): BelongsTo
+    public function partnerAgency(): BelongsTo
     {
-        return $this->belongsTo(Office::class);
+        return $this->belongsTo(PartnerAgency::class, 'partner_agency_id');
+    }
+
+    public function defaultAssignee(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'default_assignee_id');
     }
 }

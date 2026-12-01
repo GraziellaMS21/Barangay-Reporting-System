@@ -28,8 +28,8 @@ return new class extends Migration
     public function backfill(): void
     {
         DB::table('reports')->whereNotNull('assigned_to')
-            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('offices')
-                ->whereColumn('offices.id', 'reports.office_id')->where('is_external', true))
+            ->when(Schema::hasTable('offices'), fn ($q) => $q->whereNotExists(fn ($query) => $query->selectRaw('1')->from('offices')
+                ->whereColumn('offices.id', 'reports.office_id')->where('is_external', true)))
             ->whereIn('status', ['routed', 'in_progress', 'on_hold', 'needs_info', 'awaiting_confirmation', 'resolved'])
             ->orderBy('id')->chunkById(200, function ($reports): void {
                 foreach ($reports as $report) {

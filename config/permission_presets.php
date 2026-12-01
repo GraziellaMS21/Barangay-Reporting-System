@@ -4,12 +4,11 @@ return [
     'presets' => [
         'staff_full' => [
             'label' => 'Full Barangay Staff',
-            'description' => 'Standard staff access across cases, reports, personnel, and referrals without confidential case access or system backups.',
+            'description' => 'Standard staff access across cases, reports, users, and referrals without confidential case access or system backups.',
             'permissions' => [
                 'settings.manage',
                 'fiscal_year.manage',
                 'templates.manage',
-                'personnel.manage',
                 'users.manage',
                 'reports.view',
                 'reports.assign',

@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin\People;
 
 use App\Models\User;
+use App\Support\BarangayPosition;
 use App\Support\UserRole;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -12,6 +13,13 @@ class SaveUserRequest extends FormRequest
     public function authorize(): bool
     {
         return (bool) $this->user()?->hasPermission('users.manage');
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if (! $this->has('partner_agency_id') && $this->has('office_id')) {
+            $this->merge(['partner_agency_id' => $this->input('office_id')]);
+        }
     }
 
     /**
@@ -32,16 +40,24 @@ class SaveUserRequest extends FormRequest
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:150', $emailRule],
             'role' => ['required', Rule::in(UserRole::all())],
-            'position_id' => [
+            'position' => [
                 Rule::prohibitedIf(fn () => $this->input('role') === UserRole::AGENCY),
                 'nullable',
-                Rule::exists('positions', 'id'),
+                'string',
+                Rule::in(BarangayPosition::values()),
             ],
-            'office_id' => [
+            'contact_number' => ['nullable', 'string', 'max:50'],
+            'term_start' => ['nullable', 'date'],
+            'term_end' => ['nullable', 'date', 'after_or_equal:term_start'],
+            'is_signatory' => ['sometimes', 'boolean'],
+            'signature' => ['nullable', 'image', 'mimes:png', 'max:1024'],
+            'remove_signature' => ['sometimes', 'boolean'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'partner_agency_id' => [
                 Rule::requiredIf(fn () => $this->input('role') === UserRole::AGENCY),
                 Rule::prohibitedIf(fn () => in_array($this->input('role'), [UserRole::ADMIN, UserRole::STAFF], true)),
                 'nullable',
-                Rule::exists('offices', 'id')->where(fn ($q) => $q->where('is_external', true)->orWhere('type', 'external')),
+                Rule::exists('partner_agencies', 'id'),
             ],
             'password' => [
                 'nullable',
@@ -78,12 +94,15 @@ class SaveUserRequest extends FormRequest
             'email.required' => 'Enter an email address.',
             'email.unique' => 'A user account with this email address already exists.',
             'password.min' => 'The password must be at least 10 characters long.',
-            'office_id.required' => 'An external partner office is required for agency accounts.',
-            'office_id.prohibited' => 'Internal staff and administrator accounts cannot be assigned to an agency office.',
-            'office_id.exists' => 'The selected office must be an active external partner office.',
+            'partner_agency_id.required' => 'A partner agency is required for agency accounts.',
+            'partner_agency_id.prohibited' => 'Internal staff and administrator accounts cannot be assigned to a partner agency.',
+            'partner_agency_id.exists' => 'The selected partner agency must be valid.',
             'preset.required' => 'A permission preset is required for staff accounts.',
             'preset.prohibited' => 'Permission presets are only applicable to staff accounts.',
-            'position_id.prohibited' => 'Agency accounts cannot hold a barangay position.',
+            'position.prohibited' => 'Agency accounts cannot hold a barangay position.',
+            'position.in' => 'Select a valid barangay position.',
+            'signature.mimes' => 'Signature image must be a PNG file.',
+            'signature.max' => 'Signature image must not exceed 1 MB.',
         ];
     }
 }

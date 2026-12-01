@@ -15,8 +15,11 @@ class BoundaryImportTest extends TestCase
     use RefreshDatabase;
 
     protected User $admin;
+
     protected User $staff;
+
     protected Purok $purokCentro;
+
     protected Purok $purokMabini;
 
     protected function setUp(): void
@@ -46,10 +49,10 @@ class BoundaryImportTest extends TestCase
     {
         $this->actingAs($this->staff);
 
-        $response = $this->get(route('admin.boundaries.index'));
+        $response = $this->get(route('admin.puroks.index', ['tab' => 'boundaries']));
         $response->assertForbidden();
 
-        $response = $this->get(route('admin.boundaries.create'));
+        $response = $this->get(route('admin.puroks.boundaries.template.csv'));
         $response->assertForbidden();
     }
 
@@ -57,10 +60,12 @@ class BoundaryImportTest extends TestCase
     {
         $this->actingAs($this->admin);
 
-        $response = $this->get(route('admin.boundaries.index'));
+        $response = $this->get(route('admin.puroks.index', ['tab' => 'boundaries']));
         $response->assertOk();
-        $response->assertSee('Official Boundary Datasets');
-        $response->assertSee('Provisional / Prototype');
+        $response->assertSee('Boundary Data');
+        $response->assertSee('Provisional / Prototype Boundaries Active');
+        $response->assertSee('Download CSV Template');
+        $response->assertSee('Download GeoJSON Template');
     }
 
     public function test_can_upload_and_validate_valid_geojson_dataset(): void
@@ -71,7 +76,7 @@ class BoundaryImportTest extends TestCase
             'type' => 'FeatureCollection',
             'crs' => [
                 'type' => 'name',
-                'properties' => ['name' => 'urn:ogc:def:crs:EPSG::4326']
+                'properties' => ['name' => 'urn:ogc:def:crs:EPSG::4326'],
             ],
             'features' => [
                 [
@@ -89,9 +94,9 @@ class BoundaryImportTest extends TestCase
                                 [123.885, 10.315],
                                 [123.880, 10.315],
                                 [123.880, 10.310],
-                            ]
-                        ]
-                    ]
+                            ],
+                        ],
+                    ],
                 ],
                 [
                     'type' => 'Feature',
@@ -108,16 +113,16 @@ class BoundaryImportTest extends TestCase
                                 [123.890, 10.315],
                                 [123.885, 10.315],
                                 [123.885, 10.310],
-                            ]
-                        ]
-                    ]
-                ]
-            ]
+                            ],
+                        ],
+                    ],
+                ],
+            ],
         ]);
 
         $file = UploadedFile::fake()->createWithContent('barangay_boundaries_2026.geojson', $validGeoJson);
 
-        $response = $this->post(route('admin.boundaries.store'), [
+        $response = $this->post(route('admin.puroks.boundaries.store'), [
             'version' => '2026.Q4-OFFICIAL',
             'source_authority' => 'City Planning and Development Office',
             'received_date' => '2026-11-20',
@@ -128,7 +133,7 @@ class BoundaryImportTest extends TestCase
         $dataset = BoundaryDataset::where('version', '2026.Q4-OFFICIAL')->first();
         $this->assertNotNull($dataset);
 
-        $response->assertRedirect(route('admin.boundaries.show', $dataset));
+        $response->assertRedirect(route('admin.puroks.index', ['tab' => 'boundaries', 'dataset' => $dataset->id]));
         $this->assertTrue($dataset->isValid());
         $this->assertFalse($dataset->hasBlockingErrors());
         $this->assertEquals(2, $dataset->feature_count);
@@ -147,7 +152,7 @@ class BoundaryImportTest extends TestCase
         $malformedJson = "{ 'type': 'FeatureCollection', invalid json ... ";
         $file = UploadedFile::fake()->createWithContent('invalid.geojson', $malformedJson);
 
-        $response = $this->post(route('admin.boundaries.store'), [
+        $response = $this->post(route('admin.puroks.boundaries.store'), [
             'version' => '2026.INVALID',
             'source_authority' => 'CPDO',
             'received_date' => '2026-11-20',
@@ -169,7 +174,7 @@ class BoundaryImportTest extends TestCase
             'type' => 'FeatureCollection',
             'crs' => [
                 'type' => 'name',
-                'properties' => ['name' => 'EPSG:3857'] // Web Mercator in meters, not WGS84 EPSG:4326
+                'properties' => ['name' => 'EPSG:3857'], // Web Mercator in meters, not WGS84 EPSG:4326
             ],
             'features' => [
                 [
@@ -184,16 +189,16 @@ class BoundaryImportTest extends TestCase
                                 [13790000, 1155000],
                                 [13789000, 1155000],
                                 [13789000, 1154000],
-                            ]
-                        ]
-                    ]
-                ]
-            ]
+                            ],
+                        ],
+                    ],
+                ],
+            ],
         ]);
 
         $file = UploadedFile::fake()->createWithContent('crs_3857.geojson', $invalidCrsGeoJson);
 
-        $this->post(route('admin.boundaries.store'), [
+        $this->post(route('admin.puroks.boundaries.store'), [
             'version' => '2026.CRS-ERROR',
             'source_authority' => 'External Contractor',
             'received_date' => '2026-11-20',
@@ -217,23 +222,23 @@ class BoundaryImportTest extends TestCase
                     'properties' => ['code' => 'purok-centro', 'name' => 'Purok Centro Part 1'],
                     'geometry' => [
                         'type' => 'Polygon',
-                        'coordinates' => [[[123.880, 10.310], [123.885, 10.310], [123.885, 10.315], [123.880, 10.315], [123.880, 10.310]]]
-                    ]
+                        'coordinates' => [[[123.880, 10.310], [123.885, 10.310], [123.885, 10.315], [123.880, 10.315], [123.880, 10.310]]],
+                    ],
                 ],
                 [
                     'type' => 'Feature',
                     'properties' => ['code' => 'purok-centro', 'name' => 'Purok Centro Part 2'],
                     'geometry' => [
                         'type' => 'Polygon',
-                        'coordinates' => [[[123.885, 10.310], [123.890, 10.310], [123.890, 10.315], [123.885, 10.315], [123.885, 10.310]]]
-                    ]
-                ]
-            ]
+                        'coordinates' => [[[123.885, 10.310], [123.890, 10.310], [123.890, 10.315], [123.885, 10.315], [123.885, 10.310]]],
+                    ],
+                ],
+            ],
         ]);
 
         $file = UploadedFile::fake()->createWithContent('duplicate.geojson', $duplicateGeoJson);
 
-        $this->post(route('admin.boundaries.store'), [
+        $this->post(route('admin.puroks.boundaries.store'), [
             'version' => '2026.DUPLICATE',
             'source_authority' => 'CPDO',
             'received_date' => '2026-11-20',
@@ -265,7 +270,7 @@ class BoundaryImportTest extends TestCase
             'is_active' => false,
         ]);
 
-        $response = $this->post(route('admin.boundaries.activate', $dataset));
+        $response = $this->post(route('admin.puroks.boundaries.activate', $dataset));
         $response->assertSessionHas('error');
         $dataset->refresh();
         $this->assertFalse($dataset->is_active);
@@ -290,10 +295,10 @@ class BoundaryImportTest extends TestCase
                     'properties' => ['code' => 'purok-centro'],
                     'geometry' => [
                         'type' => 'Polygon',
-                        'coordinates' => [[[123.880, 10.310], [123.885, 10.310], [123.885, 10.315], [123.880, 10.315], [123.880, 10.310]]]
-                    ]
-                ]
-            ]
+                        'coordinates' => [[[123.880, 10.310], [123.885, 10.310], [123.885, 10.315], [123.880, 10.315], [123.880, 10.310]]],
+                    ],
+                ],
+            ],
         ];
 
         $dataset1 = BoundaryDataset::create([
@@ -309,7 +314,7 @@ class BoundaryImportTest extends TestCase
                     'declared_code' => 'purok-centro',
                     'matched_purok_id' => $this->purokCentro->id,
                     'matched_purok_code' => $this->purokCentro->code,
-                ]
+                ],
             ],
             'raw_geojson' => json_encode($geojson1),
             'validation_report' => ['is_valid' => true, 'blocking_errors' => [], 'warnings' => []],
@@ -318,8 +323,8 @@ class BoundaryImportTest extends TestCase
         ]);
 
         // Activate Dataset 1
-        $response = $this->post(route('admin.boundaries.activate', $dataset1));
-        $response->assertRedirect(route('admin.boundaries.show', $dataset1));
+        $response = $this->post(route('admin.puroks.boundaries.activate', $dataset1));
+        $response->assertRedirect(route('admin.puroks.index', ['tab' => 'boundaries', 'dataset' => $dataset1->id]));
 
         $dataset1->refresh();
         $this->assertTrue($dataset1->is_active);
@@ -346,10 +351,10 @@ class BoundaryImportTest extends TestCase
                     'properties' => ['code' => 'purok-centro'],
                     'geometry' => [
                         'type' => 'Polygon',
-                        'coordinates' => [[[123.881, 10.311], [123.886, 10.311], [123.886, 10.316], [123.881, 10.316], [123.881, 10.311]]]
-                    ]
-                ]
-            ]
+                        'coordinates' => [[[123.881, 10.311], [123.886, 10.311], [123.886, 10.316], [123.881, 10.316], [123.881, 10.311]]],
+                    ],
+                ],
+            ],
         ];
 
         $dataset2 = BoundaryDataset::create([
@@ -365,7 +370,7 @@ class BoundaryImportTest extends TestCase
                     'declared_code' => 'purok-centro',
                     'matched_purok_id' => $this->purokCentro->id,
                     'matched_purok_code' => $this->purokCentro->code,
-                ]
+                ],
             ],
             'raw_geojson' => json_encode($geojson2),
             'validation_report' => ['is_valid' => true, 'blocking_errors' => [], 'warnings' => []],
@@ -373,7 +378,7 @@ class BoundaryImportTest extends TestCase
             'is_active' => false,
         ]);
 
-        $this->post(route('admin.boundaries.activate', $dataset2));
+        $this->post(route('admin.puroks.boundaries.activate', $dataset2));
 
         $dataset2->refresh();
         $dataset1->refresh();
@@ -390,7 +395,7 @@ class BoundaryImportTest extends TestCase
         $this->assertEquals(123.881, $this->purokCentro->boundary_geometry['coordinates'][0][0][0]);
 
         // Rollback back to Dataset 1
-        $this->post(route('admin.boundaries.rollback', $dataset1));
+        $this->post(route('admin.puroks.boundaries.rollback', $dataset1));
 
         $dataset1->refresh();
         $dataset2->refresh();
@@ -407,5 +412,128 @@ class BoundaryImportTest extends TestCase
         // Historical report remains intact
         $historicalReport->refresh();
         $this->assertEquals($this->purokCentro->id, $historicalReport->purok_id);
+    }
+
+    public function test_can_download_and_reupload_csv_and_geojson_templates(): void
+    {
+        $this->actingAs($this->admin);
+        Purok::factory()->create(['name' => 'Purok 1', 'code' => 'purok-1', 'is_active' => true]);
+
+        $csvRes = $this->get(route('admin.puroks.boundaries.template.csv'));
+        $csvRes->assertOk();
+        $csvContent = $csvRes->streamedContent();
+        $this->assertStringContainsString('purok_name,zone_code,boundary_wkt', $csvContent);
+
+        $csvFile = UploadedFile::fake()->createWithContent('purok-boundaries-template.csv', $csvContent);
+        $this->post(route('admin.puroks.boundaries.store'), [
+            'version' => 'CSV-TEMPLATE-TEST',
+            'boundary_file' => $csvFile,
+        ])->assertRedirect();
+
+        $csvDataset = BoundaryDataset::where('version', 'CSV-TEMPLATE-TEST')->firstOrFail();
+        $this->assertTrue($csvDataset->isValid());
+        $this->assertSame(1, $csvDataset->feature_count);
+
+        $geojsonRes = $this->get(route('admin.puroks.boundaries.template.geojson'));
+        $geojsonRes->assertOk();
+        $geojsonContent = $geojsonRes->streamedContent();
+        $this->assertStringContainsString('"FeatureCollection"', $geojsonContent);
+
+        $geojsonFile = UploadedFile::fake()->createWithContent('purok-boundaries-template.geojson', $geojsonContent);
+        $this->post(route('admin.puroks.boundaries.store'), [
+            'version' => 'GEOJSON-TEMPLATE-TEST',
+            'boundary_file' => $geojsonFile,
+        ])->assertRedirect();
+
+        $geojsonDataset = BoundaryDataset::where('version', 'GEOJSON-TEMPLATE-TEST')->firstOrFail();
+        $this->assertTrue($geojsonDataset->isValid());
+        $this->assertSame(1, $geojsonDataset->feature_count);
+    }
+
+    public function test_can_upload_vertex_row_csv_and_create_unmatched_puroks_on_activate(): void
+    {
+        $this->actingAs($this->admin);
+
+        $csv = implode("\n", [
+            'purok_name,vertex_order,latitude,longitude',
+            'Purok Bagong Silang,1,6.9150,122.0250',
+            'Purok Bagong Silang,2,6.9150,122.0280',
+            'Purok Bagong Silang,3,6.9180,122.0280',
+            'Purok Bagong Silang,4,6.9180,122.0250',
+        ]);
+
+        $file = UploadedFile::fake()->createWithContent('vertices.csv', $csv);
+        $this->post(route('admin.puroks.boundaries.store'), [
+            'version' => 'VERTEX-CSV-1',
+            'boundary_file' => $file,
+        ])->assertRedirect();
+
+        $dataset = BoundaryDataset::where('version', 'VERTEX-CSV-1')->firstOrFail();
+        $this->assertTrue($dataset->isValid());
+        $this->assertSame(1, $dataset->validation_report['unmatched_purok_count']);
+
+        $this->post(route('admin.puroks.boundaries.activate', $dataset), [
+            'unmatched_action' => 'create',
+        ])->assertRedirect();
+
+        $createdPurok = Purok::where('name', 'Purok Bagong Silang')->first();
+        $this->assertNotNull($createdPurok);
+        $this->assertNotNull($createdPurok->boundary_geometry);
+    }
+
+    public function test_rejects_wrong_file_type_and_swapped_lat_lng_coordinates(): void
+    {
+        $this->actingAs($this->admin);
+
+        $wrongFile = UploadedFile::fake()->createWithContent('notes.txt', 'hello');
+        $this->post(route('admin.puroks.boundaries.store'), [
+            'version' => 'WRONG-TYPE-1',
+            'boundary_file' => $wrongFile,
+        ])->assertRedirect();
+        $this->assertTrue(BoundaryDataset::where('version', 'WRONG-TYPE-1')->firstOrFail()->hasBlockingErrors());
+
+        $swappedGeoJson = json_encode([
+            'type' => 'FeatureCollection',
+            'features' => [[
+                'type' => 'Feature',
+                'properties' => ['purok_name' => 'Purok Centro'],
+                'geometry' => [
+                    'type' => 'Polygon',
+                    'coordinates' => [[[6.915, 122.025], [6.915, 122.028], [6.918, 122.028], [6.915, 122.025]]],
+                ],
+            ]],
+        ]);
+        $swappedFile = UploadedFile::fake()->createWithContent('swapped.geojson', $swappedGeoJson);
+        $this->post(route('admin.puroks.boundaries.store'), [
+            'version' => 'SWAPPED-1',
+            'boundary_file' => $swappedFile,
+        ])->assertRedirect();
+
+        $swappedDataset = BoundaryDataset::where('version', 'SWAPPED-1')->firstOrFail();
+        $this->assertTrue($swappedDataset->hasBlockingErrors());
+        $this->assertStringContainsString('out of range', implode(' ', $swappedDataset->validation_report['blocking_errors']));
+    }
+
+    public function test_admin_can_delete_boundary_dataset(): void
+    {
+        $this->actingAs($this->admin);
+
+        $dataset = BoundaryDataset::create([
+            'version' => 'DELETE-ME',
+            'source_filename' => 'test.geojson',
+            'source_authority' => 'CPDO',
+            'received_date' => '2026-11-20',
+            'feature_count' => 0,
+            'features_summary' => [],
+            'raw_geojson' => '{}',
+            'validation_report' => ['is_valid' => false, 'blocking_errors' => ['err'], 'warnings' => []],
+            'status' => 'rejected',
+            'is_active' => false,
+        ]);
+
+        $this->delete(route('admin.puroks.boundaries.destroy', $dataset))
+            ->assertRedirect(route('admin.puroks.index', ['tab' => 'boundaries']));
+
+        $this->assertModelMissing($dataset);
     }
 }

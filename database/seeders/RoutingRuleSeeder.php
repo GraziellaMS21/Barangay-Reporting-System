@@ -3,7 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Category;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\RoutingRule;
 use Illuminate\Database\Seeder;
 
@@ -14,32 +14,39 @@ class RoutingRuleSeeder extends Seeder
      */
     public function run(): void
     {
-        $officeMap = [
-            'drainage' => 'Committee on Health and Sanitation',
-            'garbage' => 'Committee on Health and Sanitation',
+        $externalMap = [
             'road-damage' => 'City Engineering Office',
             'streetlight' => 'Public Utility Office',
-            'flooding' => 'Committee on Infrastructure',
-            'other' => 'Committee on Health and Sanitation',
         ];
 
-        foreach ($officeMap as $slug => $name) {
+        $internalSlugs = ['drainage', 'garbage', 'flooding', 'other'];
+
+        foreach ($externalMap as $slug => $agencyName) {
             $category = Category::query()->where('slug', $slug)->first();
-            $office = Office::query()->where('name', $name)->first();
+            $agency = PartnerAgency::query()->where('name', $agencyName)->first();
 
-            if ($category && $office) {
-                // Authority follows the office: an external office (city, utility) means the barangay
-                // cannot resolve it itself and must refer it.
-                $withinAuthority = ! $office->is_external;
-
+            if ($category && $agency) {
                 RoutingRule::firstOrCreate(
                     ['category_id' => $category->id],
                     [
-                        'office_id' => $office->id,
-                        'within_authority' => $withinAuthority,
-                        'jurisdiction_note' => $withinAuthority
-                            ? 'Handled within barangay authority.'
-                            : "Beyond barangay scope; refer to the {$office->name}.",
+                        'partner_agency_id' => $agency->id,
+                        'within_authority' => false,
+                        'jurisdiction_note' => "Beyond barangay scope; refer to the {$agency->name}.",
+                    ]
+                );
+            }
+        }
+
+        foreach ($internalSlugs as $slug) {
+            $category = Category::query()->where('slug', $slug)->first();
+
+            if ($category) {
+                RoutingRule::firstOrCreate(
+                    ['category_id' => $category->id],
+                    [
+                        'partner_agency_id' => null,
+                        'within_authority' => true,
+                        'jurisdiction_note' => 'Handled within barangay authority.',
                     ]
                 );
             }

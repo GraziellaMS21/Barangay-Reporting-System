@@ -4,7 +4,7 @@ namespace Tests\Feature\Agency;
 
 use App\Models\Category;
 use App\Models\FiscalYear;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Referral;
 use App\Models\Report;
@@ -17,11 +17,14 @@ class ReferralPreparationAndEligibilityTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private User $staff;
+
     private Category $category;
-    private Office $externalOffice;
-    private Office $inactiveAgency;
-    private Office $internalOffice;
+
+    private PartnerAgency $externalOffice;
+
+    private PartnerAgency $inactiveAgency;
 
     protected function setUp(): void
     {
@@ -45,11 +48,8 @@ class ReferralPreparationAndEligibilityTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->externalOffice = Office::create([
+        $this->externalOffice = PartnerAgency::create([
             'name' => 'Department of Public Works and Highways',
-            'type' => 'external',
-            'is_internal' => false,
-            'is_external' => true,
             'is_active' => true,
             'contact_person' => 'Engr. Juan Dela Cruz',
             'contact_email' => 'dpwh@example.gov.ph',
@@ -57,39 +57,28 @@ class ReferralPreparationAndEligibilityTest extends TestCase
             'address' => 'Tetuan Highway, Zamboanga City',
         ]);
 
-        $this->inactiveAgency = Office::create([
+        $this->inactiveAgency = PartnerAgency::create([
             'name' => 'Defunct Environmental Task Force',
-            'type' => 'external',
-            'is_internal' => false,
-            'is_external' => true,
             'is_active' => false,
             'contact_person' => 'Former Officer',
             'contact_email' => 'taskforce@example.gov.ph',
-        ]);
-
-        $this->internalOffice = Office::create([
-            'name' => 'Barangay Maintenance Crew',
-            'type' => 'barangay',
-            'is_internal' => true,
-            'is_external' => false,
-            'is_active' => true,
         ]);
     }
 
     public function test_agency_directory_tab_displays_eligibility_and_account_details(): void
     {
-        // Create an agency portal account attached to the external office
+        // Create an agency portal account attached to the external agency
         $agencyUser = User::factory()->create([
             'role' => 'agency',
-            'office_id' => $this->externalOffice->id,
+            'partner_agency_id' => $this->externalOffice->id,
             'is_active' => true,
         ]);
 
-        $response = $this->actingAs($this->admin)->get(route('admin.referrals.index', ['tab' => 'offices']));
+        $response = $this->actingAs($this->admin)->get(route('admin.referrals.index', ['tab' => 'agencies']));
 
         $response->assertOk();
         $response->assertSee('Department of Public Works and Highways');
-        $response->assertSee('Eligible');
+        $response->assertSee('Active');
         $response->assertSee('Defunct Environmental Task Force');
         $response->assertSee('Inactive');
         $response->assertSee('1 account'); // 1 receiving portal user
@@ -108,33 +97,11 @@ class ReferralPreparationAndEligibilityTest extends TestCase
             'category_id' => $this->category->id,
             'urgency' => 'Medium',
             'staff_description' => 'National road pothole inspected and verified.',
-            'agency_office_id' => $this->inactiveAgency->id,
-            'office_id' => $this->inactiveAgency->id,
+            'partner_agency_id' => $this->inactiveAgency->id,
             'authority_mode' => 'beyond',
         ]);
 
-        $response->assertSessionHasErrors(['agency_office_id', 'office_id']);
-        $this->assertDatabaseMissing('referrals', ['report_id' => $report->id]);
-    }
-
-    public function test_preparing_referral_via_save_review_rejects_internal_office(): void
-    {
-        $report = Report::factory()->create([
-            'category_id' => $this->category->id,
-            'status' => 'submitted',
-        ]);
-
-        $response = $this->actingAs($this->staff)->patch(route('admin.reports.review', $report), [
-            'intent' => 'referral',
-            'category_id' => $this->category->id,
-            'urgency' => 'Medium',
-            'staff_description' => 'Road defect beyond barangay mandate.',
-            'agency_office_id' => $this->internalOffice->id,
-            'office_id' => $this->internalOffice->id,
-            'authority_mode' => 'beyond',
-        ]);
-
-        $response->assertSessionHasErrors(['review']);
+        $response->assertSessionHasErrors(['partner_agency_id']);
         $this->assertDatabaseMissing('referrals', ['report_id' => $report->id]);
     }
 
@@ -146,15 +113,14 @@ class ReferralPreparationAndEligibilityTest extends TestCase
         ]);
 
         $customLetter = "TO: DPWH District Office\nWe officially endorse this road crater for prompt asphalt overlay.";
-        $residentMsg = "We referred this concern to DPWH for heavy equipment dispatch.";
+        $residentMsg = 'We referred this concern to DPWH for heavy equipment dispatch.';
 
         $response = $this->actingAs($this->staff)->patch(route('admin.reports.review', $report), [
             'intent' => 'referral',
             'category_id' => $this->category->id,
             'urgency' => 'High',
             'staff_description' => 'Critical crater on highway lane.',
-            'agency_office_id' => $this->externalOffice->id,
-            'office_id' => $this->externalOffice->id,
+            'partner_agency_id' => $this->externalOffice->id,
             'authority_mode' => 'beyond',
             'referral_letter' => $customLetter,
             'resident_message' => $residentMsg,
@@ -166,12 +132,11 @@ class ReferralPreparationAndEligibilityTest extends TestCase
 
         $report->refresh();
         $this->assertSame('referred', $report->status);
-        $this->assertSame($this->externalOffice->id, $report->office_id);
 
         $referral = Referral::where('report_id', $report->id)->first();
         $this->assertNotNull($referral);
         $this->assertSame('prepared', $referral->status);
-        $this->assertSame($this->externalOffice->id, $referral->office_id);
+        $this->assertSame($this->externalOffice->id, $referral->partner_agency_id);
         $this->assertSame($this->staff->id, $referral->follow_up_owner_id);
         $this->assertSame($customLetter, $referral->referral_text);
         $this->assertStringStartsWith('REF-', $referral->reference_no);
@@ -191,21 +156,14 @@ class ReferralPreparationAndEligibilityTest extends TestCase
 
         // Inactive agency rejected by referReport
         $badResponse = $this->actingAs($this->staff)->patch(route('admin.reports.refer', $report), [
-            'office_id' => $this->inactiveAgency->id,
+            'partner_agency_id' => $this->inactiveAgency->id,
             'note' => 'Please take over this case.',
         ]);
-        $badResponse->assertSessionHasErrors(['office_id']);
-
-        // Internal office rejected by referReport
-        $internalResponse = $this->actingAs($this->staff)->patch(route('admin.reports.refer', $report), [
-            'office_id' => $this->internalOffice->id,
-            'note' => 'Please take over this case.',
-        ]);
-        $internalResponse->assertSessionHasErrors(['office_id']);
+        $badResponse->assertSessionHasErrors(['partner_agency_id']);
 
         // Valid external active agency succeeds
         $goodResponse = $this->actingAs($this->staff)->patch(route('admin.reports.refer', $report), [
-            'office_id' => $this->externalOffice->id,
+            'partner_agency_id' => $this->externalOffice->id,
             'note' => 'Referred to DPWH for national highway repairs.',
             'referral_letter' => 'Custom letter text for DPWH endorsement.',
         ]);
@@ -228,7 +186,7 @@ class ReferralPreparationAndEligibilityTest extends TestCase
         ]);
 
         $res1 = $this->actingAs($this->staff)->patch(route('admin.reports.refer', $resolvedReport), [
-            'office_id' => $this->externalOffice->id,
+            'partner_agency_id' => $this->externalOffice->id,
             'note' => 'Cannot refer resolved concern.',
         ]);
         $res1->assertStatus(409);
@@ -240,7 +198,7 @@ class ReferralPreparationAndEligibilityTest extends TestCase
         ]);
 
         $res2 = $this->actingAs($this->staff)->patch(route('admin.reports.refer', $emergencyReport), [
-            'office_id' => $this->externalOffice->id,
+            'partner_agency_id' => $this->externalOffice->id,
             'note' => 'Cannot refer emergency concern.',
         ]);
         $res2->assertStatus(409);
@@ -255,7 +213,7 @@ class ReferralPreparationAndEligibilityTest extends TestCase
 
         $referral = Referral::create([
             'report_id' => $report->id,
-            'office_id' => $this->externalOffice->id,
+            'partner_agency_id' => $this->externalOffice->id,
             'reference_no' => 'REF-2026-0042',
             'referral_text' => 'This is the verified endorsement letter text presented to DPWH.',
             'status' => 'prepared',

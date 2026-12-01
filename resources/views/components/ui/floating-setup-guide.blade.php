@@ -7,8 +7,7 @@
 
     try {
         $pendingSettings = \App\Models\Setting::where('is_confirmed', false)->where('key', '!=', 'system.setup_completed')->get();
-        $pendingPositions = \App\Models\Position::where('is_confirmed', false)->get();
-        $pendingSignatories = \App\Models\SignatoryAssignment::with('position')->where('is_confirmed', false)->get();
+        $pendingSignatories = \App\Models\SignatoryAssignment::with('user')->where('is_confirmed', false)->get();
         $pendingCaseTypes = \App\Models\CaseType::where('is_confirmed', false)->get();
         $pendingDestinations = \App\Models\EscalationDestination::where('is_confirmed', false)->get();
         $pendingTemplates = \App\Models\ReportTemplate::where('is_confirmed', false)->get();
@@ -16,19 +15,11 @@
         $groups = [
             [
                 'id' => 'settings',
-                'title' => 'General & Numbering',
-                'description' => 'Review baseline document numbers and contact parameters.',
+                'title' => 'General Settings',
+                'description' => 'Review barangay identity, address, and contact parameters.',
                 'count' => $pendingSettings->count(),
                 'icon' => 'fa-sliders',
-                'route' => route('admin.numbering.edit'),
-            ],
-            [
-                'id' => 'positions',
-                'title' => 'Positions & Lupon',
-                'description' => 'Verify official barangay personnel positions and roster.',
-                'count' => $pendingPositions->count(),
-                'icon' => 'fa-id-badge',
-                'route' => route('admin.positions.index'),
+                'route' => route('admin.settings.general.edit'),
             ],
             [
                 'id' => 'signatories',

@@ -6,7 +6,7 @@ use App\Events\InfoRequested;
 use App\Events\ReportStatusChanged;
 use App\Events\ResolutionProposed;
 use App\Models\Category;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Purok;
 use App\Models\Report;
@@ -435,7 +435,7 @@ class StaffCaseManagementTest extends TestCase
 
     public function test_reviewed_concern_awaiting_information_can_continue_to_internal_work(): void
     {
-        $office = Office::create([
+        $office = PartnerAgency::create([
             'name' => 'Barangay Works',
             'type' => 'internal',
         ]);
@@ -492,7 +492,7 @@ class StaffCaseManagementTest extends TestCase
 
     public function test_unified_timeline_composer_posts_public_and_internal_notes(): void
     {
-        $office = Office::create([
+        $office = PartnerAgency::create([
             'name' => 'Barangay Works',
             'type' => 'internal',
         ]);

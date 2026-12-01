@@ -601,7 +601,7 @@ class AnalyticsService
             $referralQ->whereDate('created_at', '<=', $filters['date_to']);
         }
 
-        $referrals = $referralQ->with('office:id,name,type')->get();
+        $referrals = $referralQ->with('partnerAgency:id,name')->get();
         $total = $referrals->count();
 
         $now = now();
@@ -616,10 +616,10 @@ class AnalyticsService
             ];
         }
 
-        $officeGroups = $referrals->groupBy('office_id')
+        $officeGroups = $referrals->groupBy('partner_agency_id')
             ->map(fn (Collection $group): array => [
-                'name' => $group->first()->office?->name ?? 'Unassigned Office',
-                'type' => $group->first()->office?->type ?? 'Other',
+                'name' => $group->first()->agencyDisplayName(),
+                'type' => 'Partner Agency',
                 'count' => $group->count(),
             ])
             ->sortByDesc('count')

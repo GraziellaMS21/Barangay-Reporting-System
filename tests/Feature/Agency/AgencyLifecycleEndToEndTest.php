@@ -4,7 +4,7 @@ namespace Tests\Feature\Agency;
 
 use App\Models\AgencyRegistration;
 use App\Models\FiscalYear;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Referral;
 use App\Models\Report;
 use App\Models\User;
@@ -21,9 +21,9 @@ class AgencyLifecycleEndToEndTest extends TestCase
 
     private User $staff;
 
-    private Office $agencyA;
+    private PartnerAgency $agencyA;
 
-    private Office $agencyB;
+    private PartnerAgency $agencyB;
 
     private User $agencyUserA;
 
@@ -37,43 +37,37 @@ class AgencyLifecycleEndToEndTest extends TestCase
         $this->service = app(ReferralService::class);
         $this->staff = User::factory()->staff()->create();
 
-        $this->agencyA = Office::create([
+        $this->agencyA = PartnerAgency::create([
             'name' => 'City Social Welfare Agency',
-            'type' => 'city',
-            'is_internal' => false,
-            'is_external' => true,
             'is_active' => true,
         ]);
 
-        $this->agencyB = Office::create([
+        $this->agencyB = PartnerAgency::create([
             'name' => 'City Health Bureau',
-            'type' => 'city',
-            'is_internal' => false,
-            'is_external' => true,
             'is_active' => true,
         ]);
 
         $this->agencyUserA = User::factory()->create([
             'role' => 'agency',
-            'office_id' => $this->agencyA->id,
+            'partner_agency_id' => $this->agencyA->id,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
         AgencyRegistration::factory()->create([
             'user_id' => $this->agencyUserA->id,
-            'office_id' => $this->agencyA->id,
+            'partner_agency_id' => $this->agencyA->id,
             'status' => 'approved',
         ]);
 
         $this->agencyUserB = User::factory()->create([
             'role' => 'agency',
-            'office_id' => $this->agencyB->id,
+            'partner_agency_id' => $this->agencyB->id,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
         AgencyRegistration::factory()->create([
             'user_id' => $this->agencyUserB->id,
-            'office_id' => $this->agencyB->id,
+            'partner_agency_id' => $this->agencyB->id,
             'status' => 'approved',
         ]);
     }
@@ -153,13 +147,13 @@ class AgencyLifecycleEndToEndTest extends TestCase
     {
         $pendingUser = User::factory()->create([
             'role' => 'agency',
-            'office_id' => $this->agencyA->id,
+            'partner_agency_id' => $this->agencyA->id,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
         AgencyRegistration::factory()->create([
             'user_id' => $pendingUser->id,
-            'office_id' => $this->agencyA->id,
+            'partner_agency_id' => $this->agencyA->id,
             'status' => 'pending',
         ]);
 
@@ -172,7 +166,7 @@ class AgencyLifecycleEndToEndTest extends TestCase
     {
         $inactiveUser = User::factory()->create([
             'role' => 'agency',
-            'office_id' => $this->agencyA->id,
+            'partner_agency_id' => $this->agencyA->id,
             'is_active' => false,
             'email_verified_at' => now(),
         ]);

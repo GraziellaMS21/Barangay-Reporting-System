@@ -71,8 +71,7 @@ class ReportAssignmentLifecycle
 
     public function start(Report $report, bool $sent = true, ?int $actorId = null): void
     {
-        if ($report->assigned_to !== null && ! $report->office()->where('is_external', true)->exists()
-            && ! $this->active($report)->exists()) {
+        if ($report->assigned_to !== null && ! $this->active($report)->exists()) {
             DB::table('report_assignment_history')->insert([
                 'report_id' => $report->id,
                 'active_report_id' => $report->id,

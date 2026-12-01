@@ -203,7 +203,6 @@ class Report extends Model
         'status',
         'ai_status',
         'category_id',
-        'office_id',
         'urgency',
         'resident_category_id',
         'resident_purok_id',
@@ -260,13 +259,7 @@ class Report extends Model
 
     public function scopeAssignedWorkspaceVisibleTo(Builder $query, User $user): Builder
     {
-        return $query->where('status', '!=', 'returned_to_staff')->where(function (Builder $visible) use ($user): void {
-            $visible->where('assigned_to', $user->id);
-
-            if (config('reports.assignee_committee_visibility', false) && $user->office_id) {
-                $visible->orWhere('office_id', $user->office_id);
-            }
-        });
+        return $query->where('status', '!=', 'returned_to_staff')->where('assigned_to', $user->id);
     }
 
     public function scopeOpen(Builder $query): Builder
@@ -292,11 +285,6 @@ class Report extends Model
     public function residentPurok(): BelongsTo
     {
         return $this->belongsTo(Purok::class, 'resident_purok_id');
-    }
-
-    public function office(): BelongsTo
-    {
-        return $this->belongsTo(Office::class);
     }
 
     public function mergedInto(): BelongsTo
@@ -577,19 +565,16 @@ class Report extends Model
         return $this->hasMany(ReportPhoto::class);
     }
 
-    public function getRecommendedOffice(): ?Office
+    public function getRecommendedPartnerAgency(): ?PartnerAgency
     {
-        if ($this->office_id) {
-            return $this->office;
-        }
-
         $category = $this->category;
         if ($category) {
             $rule = RoutingRule::query()
+                ->with('partnerAgency')
                 ->where('category_id', $category->id)
                 ->first();
 
-            return $rule?->office;
+            return $rule?->partnerAgency ?? $category->defaultPartnerAgency;
         }
 
         return null;
@@ -733,14 +718,14 @@ class Report extends Model
                 'due_tone' => $dueTone,
             ],
             'routed' => [
-                'actor' => $this->office?->name ?? 'Office',
+                'actor' => $this->assignee?->name ?? 'Assigned official',
                 'actor_tone' => 'blue',
                 'action' => 'Start fieldwork',
                 'due_text' => $dueText,
                 'due_tone' => $dueTone,
             ],
             'in_progress' => [
-                'actor' => $this->assignee?->name ?? ($this->office?->name ?? 'Field crew'),
+                'actor' => $this->assignee?->name ?? 'Field crew',
                 'actor_tone' => 'purple',
                 'action' => 'Propose fix & proof',
                 'due_text' => $dueText,

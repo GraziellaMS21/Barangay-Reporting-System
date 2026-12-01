@@ -144,22 +144,22 @@
             @endif
 
             @if(in_array($template->key, ['referral_register', 'referrals_status'], true))
-                <x-ui.form-field label="Office / Agency" name="office_id">
-                    <select name="office_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                        <option value="">All Offices</option>
-                        @foreach($filterOptions['offices'] as $off)
-                            <option value="{{ $off->id }}" @selected((string) ($filters['office_id'] ?? '') === (string) $off->id)>{{ $off->name }}</option>
+                <x-ui.form-field label="Partner Agency" name="partner_agency_id">
+                    <select name="partner_agency_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        <option value="">All Partner Agencies</option>
+                        @foreach($filterOptions['partnerAgencies'] ?? [] as $agency)
+                            <option value="{{ $agency->id }}" @selected((string) ($filters['partner_agency_id'] ?? '') === (string) $agency->id)>{{ $agency->name }}</option>
                         @endforeach
                     </select>
                 </x-ui.form-field>
             @endif
 
             @if($template->key === 'personnel_list')
-                <x-ui.form-field label="Position" name="position_id">
-                    <select name="position_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                <x-ui.form-field label="Position" name="position">
+                    <select name="position" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
                         <option value="">All Positions</option>
-                        @foreach($filterOptions['positions'] as $pos)
-                            <option value="{{ $pos->id }}" @selected((string) ($filters['position_id'] ?? '') === (string) $pos->id)>{{ $pos->name }}</option>
+                        @foreach($filterOptions['positions'] as $posValue => $posLabel)
+                            <option value="{{ $posValue }}" @selected((string) ($filters['position'] ?? '') === (string) $posValue)>{{ $posLabel }}</option>
                         @endforeach
                     </select>
                 </x-ui.form-field>

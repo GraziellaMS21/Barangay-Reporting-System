@@ -4,7 +4,7 @@ namespace Tests\Feature\Agency;
 
 use App\Models\AgencyRegistration;
 use App\Models\FiscalYear;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Referral;
 use App\Models\Report;
 use App\Models\User;
@@ -25,18 +25,15 @@ class AgencyWorkflowTest extends TestCase
 
     public function test_agency_self_registration_is_disabled(): void
     {
-        $office = Office::create([
+        $office = PartnerAgency::create([
             'name' => 'PNP Station 8',
-            'type' => 'external',
-            'is_external' => true,
-            'is_internal' => false,
             'is_active' => true,
         ]);
 
         $file = UploadedFile::fake()->create('police_id.pdf', 500, 'application/pdf');
 
         $response = $this->post(route('agency.register.store'), [
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'agency_name_claimed' => 'PNP Station 8',
             'name' => 'Officer Dela Cruz',
             'position_title' => 'Investigator',
@@ -54,23 +51,20 @@ class AgencyWorkflowTest extends TestCase
     public function test_admin_can_approve_agency_registration(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        $office = Office::create([
+        $office = PartnerAgency::create([
             'name' => 'CSWDO Zamboanga',
-            'type' => 'external',
-            'is_external' => true,
-            'is_internal' => false,
             'is_active' => true,
         ]);
 
         $agencyUser = User::factory()->create(['role' => 'agency', 'is_active' => false]);
         $registration = AgencyRegistration::factory()->create([
             'user_id' => $agencyUser->id,
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'status' => 'pending',
         ]);
 
         $response = $this->actingAs($admin)->post(route('admin.agencies.approve', $registration), [
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'is_office_admin' => 1,
         ]);
 
@@ -90,18 +84,18 @@ class AgencyWorkflowTest extends TestCase
 
     public function test_agency_user_sees_only_own_office_referrals(): void
     {
-        $officeA = Office::create(['name' => 'PNP Station', 'type' => 'external', 'is_external' => true, 'is_active' => true]);
-        $officeB = Office::create(['name' => 'CSWDO', 'type' => 'external', 'is_external' => true, 'is_active' => true]);
+        $officeA = PartnerAgency::create(['name' => 'PNP Station', 'is_active' => true]);
+        $officeB = PartnerAgency::create(['name' => 'CSWDO', 'is_active' => true]);
 
         $agencyUserA = User::factory()->create([
             'role' => 'agency',
-            'office_id' => $officeA->id,
+            'partner_agency_id' => $officeA->id,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
         AgencyRegistration::factory()->create([
             'user_id' => $agencyUserA->id,
-            'office_id' => $officeA->id,
+            'partner_agency_id' => $officeA->id,
             'status' => 'approved',
         ]);
 
@@ -110,7 +104,7 @@ class AgencyWorkflowTest extends TestCase
 
         $referralA = Referral::create([
             'report_id' => $report->id,
-            'office_id' => $officeA->id,
+            'partner_agency_id' => $officeA->id,
             'fiscal_year_id' => $fy->id,
             'reference_no' => 'REF-A-001',
             'status' => 'sent',
@@ -119,7 +113,7 @@ class AgencyWorkflowTest extends TestCase
 
         $referralB = Referral::create([
             'report_id' => $report->id,
-            'office_id' => $officeB->id,
+            'partner_agency_id' => $officeB->id,
             'fiscal_year_id' => $fy->id,
             'reference_no' => 'REF-B-001',
             'status' => 'sent',
@@ -152,16 +146,16 @@ class AgencyWorkflowTest extends TestCase
 
     public function test_agency_can_acknowledge_and_action_referral(): void
     {
-        $office = Office::create(['name' => 'City Engineers', 'type' => 'external', 'is_external' => true, 'is_active' => true]);
+        $office = PartnerAgency::create(['name' => 'City Engineers', 'is_active' => true]);
         $agencyUser = User::factory()->create([
             'role' => 'agency',
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
         AgencyRegistration::factory()->create([
             'user_id' => $agencyUser->id,
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'status' => 'approved',
         ]);
 
@@ -170,7 +164,7 @@ class AgencyWorkflowTest extends TestCase
 
         $referral = Referral::create([
             'report_id' => $report->id,
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'fiscal_year_id' => $fy->id,
             'reference_no' => 'REF-ENG-001',
             'status' => 'sent',
@@ -253,18 +247,18 @@ class AgencyWorkflowTest extends TestCase
 
     public function test_agency_login_redirects_to_agency_portal(): void
     {
-        $office = Office::create(['name' => 'CSWDO Zamboanga', 'type' => 'external', 'is_external' => true, 'is_active' => true]);
+        $office = PartnerAgency::create(['name' => 'CSWDO Zamboanga', 'is_active' => true]);
         $user = User::factory()->create([
             'email' => 'cswdo@agency.gov.ph',
             'password' => bcrypt('password123'),
             'role' => 'agency',
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
         AgencyRegistration::factory()->create([
             'user_id' => $user->id,
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'status' => 'approved',
         ]);
 
@@ -279,12 +273,12 @@ class AgencyWorkflowTest extends TestCase
 
     public function test_inactive_agency_user_login_shows_pending_message(): void
     {
-        $office = Office::create(['name' => 'CSWDO Zamboanga', 'type' => 'external', 'is_external' => true, 'is_active' => true]);
+        $office = PartnerAgency::create(['name' => 'CSWDO Zamboanga', 'is_active' => true]);
         $user = User::factory()->create([
             'email' => 'cswdo-pending@agency.gov.ph',
             'password' => bcrypt('password123'),
             'role' => 'agency',
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'is_active' => false,
             'email_verified_at' => now(),
         ]);
@@ -300,18 +294,18 @@ class AgencyWorkflowTest extends TestCase
 
     public function test_agency_layout_includes_scoped_turbo_controls(): void
     {
-        $office = Office::create(['name' => 'CSWDO Zamboanga', 'type' => 'external', 'is_external' => true, 'is_active' => true]);
+        $office = PartnerAgency::create(['name' => 'CSWDO Zamboanga', 'is_active' => true]);
         $user = User::factory()->create([
             'email' => 'cswdo-turbo@agency.gov.ph',
             'password' => bcrypt('password123'),
             'role' => 'agency',
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
         AgencyRegistration::factory()->create([
             'user_id' => $user->id,
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'status' => 'approved',
         ]);
 

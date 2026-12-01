@@ -6,7 +6,7 @@ use App\Mail\EmergencyAlert;
 use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\InfoRequest;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Purok;
 use App\Models\Report;
@@ -539,7 +539,7 @@ class GeminiExtractionTest extends TestCase
             'slug' => 'resident-category',
             'is_active' => true,
         ]);
-        $office = Office::query()->create([
+        $office = PartnerAgency::query()->create([
             'name' => 'Barangay Engineering',
             'type' => 'barangay',
             'is_internal' => true,

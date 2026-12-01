@@ -46,11 +46,11 @@
                             <i class="fa-regular fa-calendar text-slate-400"></i>
                             {{ now()->format('l, F j, Y') }}
                         </span>
-                        @if($user->office)
+                        @if($user->position)
                             <span>&bull;</span>
                             <span class="inline-flex items-center gap-1 text-blue-300">
-                                <i class="fa-solid fa-building text-blue-400"></i>
-                                {{ $user->office->name }}
+                                <i class="fa-solid fa-id-badge text-blue-400"></i>
+                                {{ $user->position_label }}
                             </span>
                         @endif
                     </div>

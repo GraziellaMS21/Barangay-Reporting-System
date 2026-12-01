@@ -6,7 +6,6 @@ use App\Http\Controllers\Admin\CalendarController;
 use App\Http\Controllers\Admin\FiscalYearController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\GlobalSearchController;
-use App\Http\Controllers\Admin\NumberingController;
 use App\Http\Controllers\Admin\PendingConfirmationController;
 use App\Http\Controllers\Admin\PurokController;
 use App\Http\Controllers\Admin\TemplateController;
@@ -41,13 +40,6 @@ Route::middleware(['auth', 'role:staff'])->group(function () {
         Route::post('/{fiscal_year}/reopen', [FiscalYearController::class, 'reopen'])->name('reopen');
     });
 
-    // Numbering schemes
-    Route::middleware(['permission:settings.manage'])->prefix('admin/settings/numbering')->name('admin.numbering.')->group(function () {
-        Route::get('/', [NumberingController::class, 'edit'])->name('edit');
-        Route::post('/', [NumberingController::class, 'update'])->name('update');
-        Route::put('/', [NumberingController::class, 'update'])->name('put');
-    });
-
     // Calendar Holidays & Working Days
     Route::middleware(['permission:settings.manage'])->prefix('admin/settings/calendar')->name('admin.calendar.')->group(function () {
         Route::get('/', [CalendarController::class, 'index'])->name('index');
@@ -56,23 +48,22 @@ Route::middleware(['auth', 'role:staff'])->group(function () {
         Route::delete('/{date}', [CalendarController::class, 'destroy'])->name('destroy');
     });
 
-    // Puroks & Zones
+    // Puroks & Zones (with embedded Boundary Data management)
     Route::middleware(['permission:settings.manage'])->prefix('admin/settings/puroks')->name('admin.puroks.')->group(function () {
         Route::get('/', [PurokController::class, 'index'])->name('index');
         Route::post('/', [PurokController::class, 'store'])->name('store');
         Route::put('/{purok}', [PurokController::class, 'update'])->name('update');
         Route::patch('/{purok}/toggle-active', [PurokController::class, 'toggleActive'])->name('toggle-active');
         Route::delete('/{purok}', [PurokController::class, 'destroy'])->name('destroy');
-    });
 
-    // Official Boundary Datasets (Gate D-5b)
-    Route::middleware(['permission:settings.manage'])->prefix('admin/settings/boundaries')->name('admin.boundaries.')->group(function () {
-        Route::get('/', [BoundaryDatasetController::class, 'index'])->name('index');
-        Route::get('/create', [BoundaryDatasetController::class, 'create'])->name('create');
-        Route::post('/', [BoundaryDatasetController::class, 'store'])->name('store');
-        Route::get('/{boundary}', [BoundaryDatasetController::class, 'show'])->name('show');
-        Route::post('/{boundary}/activate', [BoundaryDatasetController::class, 'activate'])->name('activate');
-        Route::post('/{boundary}/rollback', [BoundaryDatasetController::class, 'rollback'])->name('rollback');
+        Route::prefix('boundaries')->name('boundaries.')->group(function () {
+            Route::get('/template/csv', [BoundaryDatasetController::class, 'templateCsv'])->name('template.csv');
+            Route::get('/template/geojson', [BoundaryDatasetController::class, 'templateGeojson'])->name('template.geojson');
+            Route::post('/', [BoundaryDatasetController::class, 'store'])->name('store');
+            Route::post('/{boundary}/activate', [BoundaryDatasetController::class, 'activate'])->name('activate');
+            Route::post('/{boundary}/rollback', [BoundaryDatasetController::class, 'rollback'])->name('rollback');
+            Route::delete('/{boundary}', [BoundaryDatasetController::class, 'destroy'])->name('destroy');
+        });
     });
 
     // Pending confirmations

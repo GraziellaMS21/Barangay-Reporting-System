@@ -6,7 +6,6 @@ use App\Models\BarangayCase;
 use App\Models\CaseParty;
 use App\Models\EscalationDestination;
 use App\Models\Party;
-use App\Models\Personnel;
 use App\Models\User;
 use App\Support\CaseStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,8 +24,9 @@ class EscalationTest extends TestCase
             'filed_on' => now()->toDateString(), // filed today -> 1 working day elapsed, < 15
         ]);
 
-        Personnel::factory()->create([
-            'full_name' => 'Captain Andres Bonifacio',
+        User::factory()->create([
+            'name' => 'Captain Andres Bonifacio',
+            'role' => 'staff',
             'is_active' => true,
         ]);
 
@@ -55,13 +55,13 @@ class EscalationTest extends TestCase
         ]);
 
         $destination = EscalationDestination::factory()->create(['name' => 'MTCC Branch 2']);
-        $personnel = Personnel::factory()->create();
+        $signer = User::factory()->create(['role' => 'staff', 'is_active' => true]);
 
         $response = $this->actingAs($admin)->post(route('admin.cases.escalations.store', $case), [
             'requested_by_case_party_id' => $complainant->id,
             'requested_on' => now()->toDateString(),
             'escalation_destination_id' => $destination->id,
-            'signed_by_personnel_id' => $personnel->id,
+            'signed_by_user_id' => $signer->id,
             'reason' => 'Parties reached an impasse after 3 conferences. Complainant petitions for court action.',
             'override_note' => 'Approved by Punong Barangay.',
         ]);

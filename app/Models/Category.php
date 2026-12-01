@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Category extends Model
 {
-    protected $fillable = ['name', 'slug', 'risk_weight', 'default_office_id', 'is_active', 'is_sensitive', 'question_schema', 'sla_hours'];
+    protected $fillable = ['name', 'slug', 'risk_weight', 'default_partner_agency_id', 'default_assignee_id', 'is_active', 'is_sensitive', 'question_schema', 'sla_hours'];
 
     protected function casts(): array
     {
@@ -21,9 +21,14 @@ class Category extends Model
         ];
     }
 
-    public function defaultOffice(): BelongsTo
+    public function defaultPartnerAgency(): BelongsTo
     {
-        return $this->belongsTo(Office::class, 'default_office_id');
+        return $this->belongsTo(PartnerAgency::class, 'default_partner_agency_id');
+    }
+
+    public function defaultAssignee(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'default_assignee_id');
     }
 
     public function routingRules(): HasMany

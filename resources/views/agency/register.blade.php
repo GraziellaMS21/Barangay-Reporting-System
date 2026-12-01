@@ -67,22 +67,22 @@
 
       <div class="login-form">
         <div>
-          <label for="office_id">
-            <i class="fa-solid fa-landmark text-blue-600"></i> Designated Partner Office
+          <label for="partner_agency_id">
+            <i class="fa-solid fa-landmark text-blue-600"></i> Designated Partner Agency
             <small style="font-weight: 500; color: var(--mut);">(optional)</small>
           </label>
           <div class="custom-select-wrap">
-            <select id="office_id" name="office_id">
-              <option value="">Select recognized partner office (if listed)</option>
-              @foreach($offices as $office)
-                <option value="{{ $office->id }}" @selected(old('office_id') == $office->id)>
-                  {{ $office->name }}
+            <select id="partner_agency_id" name="partner_agency_id">
+              <option value="">Select recognized partner agency (if listed)</option>
+              @foreach($partnerAgencies as $agency)
+                <option value="{{ $agency->id }}" @selected(old('partner_agency_id') == $agency->id)>
+                  {{ $agency->name }}
                 </option>
               @endforeach
             </select>
             <i class="fa-solid fa-chevron-down select-chevron" aria-hidden="true"></i>
           </div>
-          <p class="field-hint">If your office is not listed in the options above, leave it unselected.</p>
+          <p class="field-hint">If your agency is not listed in the options above, leave it unselected.</p>
         </div>
 
         <div>

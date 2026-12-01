@@ -8,11 +8,10 @@ use App\Models\CaseParty;
 use App\Models\EscalationDestination;
 use App\Models\Hearing;
 use App\Models\Party;
-use App\Models\Personnel;
-use App\Models\Position;
 use App\Models\SignatoryAssignment;
 use App\Models\Summons;
 use App\Models\User;
+use App\Support\BarangayPosition;
 use App\Support\CaseStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -172,19 +171,20 @@ class CasePrintablesTest extends TestCase
             'reason' => 'Parties reached irreconcilable impasse after multiple hearings.',
         ]);
 
-        $pos = Position::firstOrCreate(['code' => 'pangkat_chairman'], ['name' => 'Pangkat Chairman', 'sort_order' => 1]);
-        $personnel = Personnel::create([
-            'position_id' => $pos->id,
-            'full_name' => 'Hon. Alberto Mendoza',
+        $chairman = User::factory()->create([
+            'name' => 'Hon. Alberto Mendoza',
+            'role' => 'staff',
+            'position' => BarangayPosition::LUPON_MEMBER,
             'is_active' => true,
+            'is_signatory' => true,
             'term_start' => now()->subYear()->toDateString(),
-            'appointed_on' => now()->subYear()->toDateString(),
         ]);
 
         SignatoryAssignment::create([
             'document_type' => 'certificate_to_file_action',
             'role_label' => 'Approved by',
-            'position_id' => $pos->id,
+            'user_id' => $chairman->id,
+            'position' => BarangayPosition::LUPON_MEMBER,
             'sort_order' => 1,
             'is_confirmed' => true,
         ]);

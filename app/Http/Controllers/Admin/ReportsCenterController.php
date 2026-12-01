@@ -8,14 +8,14 @@ use App\Models\Category;
 use App\Models\ComplaintIntake;
 use App\Models\FiscalYear;
 use App\Models\GeneratedReport;
-use App\Models\Office;
-use App\Models\Position;
+use App\Models\PartnerAgency;
 use App\Models\Purok;
 use App\Models\Referral;
 use App\Models\Report;
 use App\Models\User;
 use App\Services\FiscalYearContext;
 use App\Services\Reporting\ReportGeneratorService;
+use App\Support\BarangayPosition;
 use App\Support\CaseStatus;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -59,8 +59,8 @@ class ReportsCenterController extends Controller
             'puroks' => Purok::query()->orderBy('name')->get(),
             'categories' => Category::query()->where('is_active', true)->orderBy('name')->get(),
             'caseTypes' => CaseType::query()->orderBy('sort_order')->orderBy('name')->get(),
-            'offices' => Office::query()->orderBy('name')->get(),
-            'positions' => Position::query()->orderBy('sort_order')->orderBy('name')->get(),
+            'offices' => PartnerAgency::query()->orderBy('name')->get(),
+            'positions' => BarangayPosition::options(),
             'recordingOfficers' => User::query()
                 ->whereIn('role', ['admin', 'staff'])
                 ->where('is_active', true)
@@ -364,8 +364,9 @@ class ReportsCenterController extends Controller
             'purok_id' => ['sometimes', 'nullable', 'integer', 'exists:puroks,id'],
             'category_id' => ['sometimes', 'nullable', 'integer', 'exists:categories,id'],
             'case_type_id' => ['sometimes', 'nullable', 'integer', 'exists:case_types,id'],
-            'office_id' => ['sometimes', 'nullable', 'integer', 'exists:offices,id'],
-            'position_id' => ['sometimes', 'nullable', 'integer', 'exists:positions,id'],
+            'office_id' => ['sometimes', 'nullable', 'integer', 'exists:partner_agencies,id'],
+            'partner_agency_id' => ['sometimes', 'nullable', 'integer', 'exists:partner_agencies,id'],
+            'position' => ['sometimes', 'nullable', 'string', Rule::in(BarangayPosition::values())],
             'recorded_by' => ['sometimes', 'nullable', Rule::in($recordingOfficerIds)],
             'status' => ['sometimes', 'nullable', 'string', 'max:50'],
             'service_result' => ['sometimes', 'nullable', 'string', 'max:50'],

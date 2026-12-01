@@ -3,7 +3,7 @@
 namespace Tests\Feature\CaseActions;
 
 use App\Models\EscalationDestination;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -15,9 +15,9 @@ class EscalationDestinationTest extends TestCase
     public function test_escalation_destinations_crud(): void
     {
         $admin = User::factory()->admin()->create();
-        $office = Office::create([
+        $agency = PartnerAgency::create([
             'name' => 'PNP Station 8',
-            'type' => 'external',
+            'is_active' => true,
         ]);
 
         // 1. Index
@@ -36,7 +36,7 @@ class EscalationDestinationTest extends TestCase
         $storeResponse = $this->actingAs($admin)
             ->post(route('admin.escalation-destinations.store'), [
                 'name' => 'MTCC Branch 3',
-                'office_id' => $office->id,
+                'partner_agency_id' => $agency->id,
                 'sort_order' => 1,
                 'is_active' => '1',
             ]);
@@ -44,7 +44,7 @@ class EscalationDestinationTest extends TestCase
         $storeResponse->assertRedirect(route('admin.escalation-destinations.index'));
         $this->assertDatabaseHas('escalation_destinations', [
             'name' => 'MTCC Branch 3',
-            'office_id' => $office->id,
+            'partner_agency_id' => $agency->id,
             'sort_order' => 1,
             'is_active' => true,
         ]);
@@ -61,7 +61,7 @@ class EscalationDestinationTest extends TestCase
         $updateResponse = $this->actingAs($admin)
             ->put(route('admin.escalation-destinations.update', $destination), [
                 'name' => 'MTCC Branch 3 - Updated',
-                'office_id' => null,
+                'partner_agency_id' => null,
                 'sort_order' => 2,
                 'is_active' => '0',
             ]);

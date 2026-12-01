@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Referral;
 use App\Models\ReferralUpdate;
 use App\Models\Report;
@@ -39,26 +39,24 @@ class ReferralController extends Controller
         $validated = $request->validate([
             'type' => ['nullable', Rule::in(['all', 'internal', 'external'])],
             'status' => ['nullable', Rule::in($allowedStatuses)],
-            'office_id' => ['nullable', 'integer', Rule::exists('offices', 'id')],
+            'partner_agency_id' => ['nullable', 'integer', Rule::exists('partner_agencies', 'id')],
             'search' => ['nullable', 'string', 'max:100'],
         ]);
 
         $typeFilter = $validated['type'] ?? 'all';
         $statusFilter = $validated['status'] ?? 'all';
-        $officeFilter = $validated['office_id'] ?? null;
+        $agencyFilter = $validated['partner_agency_id'] ?? null;
         $search = $validated['search'] ?? null;
 
-        $offices = Office::query()
-            ->with('defaultAssignee:id,name')
-            ->with(['users' => fn ($q) => $q->where('is_active', true)->select('id', 'name', 'email', 'office_id', 'role', 'is_active')])
-            ->withCount(['reports', 'referrals', 'categories', 'routingRules', 'users', 'agencyRegistrations'])
+        $partnerAgencies = PartnerAgency::query()
+            ->with(['users' => fn ($q) => $q->where('is_active', true)->select('id', 'name', 'email', 'partner_agency_id', 'role', 'is_active')])
+            ->withCount(['referrals', 'categories', 'routingRules', 'users', 'agencyRegistrations'])
             ->orderByDesc('is_active')
-            ->orderByDesc('is_internal')
             ->orderBy('name')
             ->get();
 
-        $selectedOffice = $officeFilter !== null
-            ? $offices->firstWhere('id', (int) $officeFilter)
+        $selectedAgency = $agencyFilter !== null
+            ? $partnerAgencies->firstWhere('id', (int) $agencyFilter)
             : null;
 
         $items = collect();
@@ -69,7 +67,7 @@ class ReferralController extends Controller
                 ->with([
                     'report.category:id,name',
                     'case:id,case_number',
-                    'office:id,name,type,is_internal,is_external',
+                    'partnerAgency:id,name',
                     'followUpOwner:id,name',
                     'preparedBy:id,name',
                 ])
@@ -79,8 +77,8 @@ class ReferralController extends Controller
                 $referralQuery->where('status', $statusFilter);
             }
 
-            if ($officeFilter !== null) {
-                $referralQuery->where('office_id', (int) $officeFilter);
+            if ($agencyFilter !== null) {
+                $referralQuery->where('partner_agency_id', (int) $agencyFilter);
             }
 
             if ($search) {
@@ -103,8 +101,8 @@ class ReferralController extends Controller
                     'reference_no' => $referral->reference_no ?? 'Not assigned',
                     'tracking_code' => $referral->report?->tracking_code ?? $referral->case?->case_number,
                     'type_label' => 'External',
-                    'office_id' => $referral->office_id,
-                    'office_name' => $referral->office?->name ?? 'Unassigned',
+                    'partner_agency_id' => $referral->partner_agency_id,
+                    'agency_name' => $referral->agencyDisplayName(),
                     'category_name' => $referral->report?->category?->name ?? ($referral->case ? 'Lupon Case' : 'General'),
                     'urgency' => $referral->report?->urgency ?? 'Normal',
                     'status' => $referral->status,
@@ -121,26 +119,20 @@ class ReferralController extends Controller
             }
         }
 
-        // 2. Internal barangay routed reports (Mode A — derived directly from Report)
-        if ($typeFilter === 'all' || $typeFilter === 'internal') {
+        // 2. Internal barangay routed reports (Mode A — assigned directly to staff users)
+        if (($typeFilter === 'all' || $typeFilter === 'internal') && $agencyFilter === null) {
             $internalQuery = Report::query()
                 ->with([
                     'category:id,name',
-                    'office:id,name,type,is_internal,is_external',
-                    'assignee:id,name',
+                    'assignee:id,name,position',
                     'statusLogs' => fn ($q) => $q->where('to_status', 'routed')->latest('id'),
                 ])
-                ->whereNotNull('office_id')
-                ->whereHas('office', fn ($q) => $q->where('is_internal', true)->where('is_external', false))
-                ->where('status', '!=', 'referred')
+                ->whereNotNull('assigned_to')
+                ->whereIn('status', ['routed', 'in_progress', 'needs_info', 'awaiting_confirmation', 'resolved', 'no_action'])
                 ->latest('id');
 
             if ($statusFilter !== 'all') {
                 $internalQuery->where('status', $statusFilter);
-            }
-
-            if ($officeFilter !== null) {
-                $internalQuery->where('office_id', (int) $officeFilter);
             }
 
             if ($search) {
@@ -164,8 +156,8 @@ class ReferralController extends Controller
                     'reference_no' => $report->tracking_code,
                     'tracking_code' => $report->tracking_code,
                     'type_label' => 'Within barangay',
-                    'office_id' => $report->office_id,
-                    'office_name' => $report->office?->name ?? 'Unassigned',
+                    'partner_agency_id' => null,
+                    'agency_name' => $report->assignee?->position_label ?? 'Barangay Staff',
                     'category_name' => $report->category?->name ?? 'General',
                     'urgency' => $report->urgency ?? 'Normal',
                     'status' => $report->status,
@@ -209,9 +201,7 @@ class ReferralController extends Controller
         $overdueCount = $items->filter(fn (array $row) => $row['is_overdue'] && $row['follow_up_at'])->count();
 
         $metrics = [
-            'totalOffices' => $offices->count(),
-            'internalOffices' => $offices->where('is_internal', true)->count(),
-            'externalOffices' => $offices->where('is_external', true)->count(),
+            'totalAgencies' => $partnerAgencies->count(),
             'activeInternalReports' => $items->where('kind', 'internal')->count(),
             'activeExternalReferrals' => $items->where('kind', 'external')->count(),
             'overdueCases' => $overdueCount,
@@ -221,17 +211,17 @@ class ReferralController extends Controller
             ->whereIn('role', ['admin', 'staff'])
             ->where('is_active', true)
             ->orderBy('name')
-            ->get(['id', 'name', 'role']);
+            ->get(['id', 'name', 'role', 'position']);
 
         $tab = $request->input('tab', 'referrals');
 
         return view('admin.referrals.index', compact(
             'referrals',
-            'offices',
-            'selectedOffice',
+            'partnerAgencies',
+            'selectedAgency',
             'typeFilter',
             'statusFilter',
-            'officeFilter',
+            'agencyFilter',
             'search',
             'statusOptions',
             'metrics',
@@ -243,13 +233,13 @@ class ReferralController extends Controller
     /** Printable referral letter (Print / Save as PDF). */
     public function letter(Referral $referral, SignatoryResolver $signatoryResolver): View
     {
-        $referral->load(['report.purok', 'report.category', 'office', 'case']);
+        $referral->load(['report.purok', 'report.category', 'partnerAgency', 'case']);
         $signatories = $signatoryResolver->forDocument('referral_letter', now());
 
         return view('admin.referrals.letter', [
             'referral' => $referral,
             'report' => $referral->report,
-            'office' => $referral->office,
+            'partnerAgency' => $referral->partnerAgency,
             'signatories' => $signatories,
         ]);
     }

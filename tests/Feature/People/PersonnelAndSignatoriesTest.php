@@ -6,10 +6,10 @@ use App\Models\BarangayCase;
 use App\Models\CaseType;
 use App\Models\FiscalYear;
 use App\Models\Permission;
-use App\Models\Personnel;
-use App\Models\Position;
 use App\Models\SignatoryAssignment;
+use App\Models\User;
 use App\Services\SignatoryResolver;
+use App\Support\BarangayPosition;
 use App\Support\CaseStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -25,7 +25,8 @@ class PersonnelAndSignatoriesTest extends TestCase
         parent::setUp();
 
         foreach ([
-            ['slug' => 'personnel.manage', 'label' => 'Manage Personnel', 'group' => 'personnel'],
+            ['slug' => 'settings.manage', 'label' => 'Manage Settings', 'group' => 'settings'],
+            ['slug' => 'users.manage', 'label' => 'Manage User Accounts', 'group' => 'users'],
             ['slug' => 'cases.view', 'label' => 'View Cases', 'group' => 'cases'],
             ['slug' => 'cases.create', 'label' => 'Create Cases', 'group' => 'cases'],
             ['slug' => 'cases.edit', 'label' => 'Edit Cases', 'group' => 'cases'],
@@ -36,107 +37,42 @@ class PersonnelAndSignatoriesTest extends TestCase
         }
     }
 
-    public function test_positions_crud_and_cannot_delete_position_in_use(): void
+    public function test_positions_and_personnel_routes_are_removed(): void
     {
         $this->actingAsAdmin();
 
-        $this->get(route('admin.positions.index'))->assertOk();
-
-        // Invalid code is rejected
-        $this->post(route('admin.positions.store'), [
-            'name' => 'Invalid Code Position',
-            'code' => 'Invalid-Code!',
-        ])->assertSessionHasErrors('code');
-
-        // Valid creation
-        $this->post(route('admin.positions.store'), [
-            'name' => 'Pangkat Chairman',
-            'code' => 'pangkat_chairman',
-            'sort_order' => 5,
-            'is_signatory_default' => '1',
-            'is_active' => '1',
-        ])->assertRedirect(route('admin.positions.index'));
-
-        $position = Position::where('code', 'pangkat_chairman')->firstOrFail();
-        $this->assertTrue($position->is_signatory_default);
-        $this->assertFalse($position->is_confirmed);
-
-        // Toggle active
-        $this->post(route('admin.positions.toggle-active', $position))
-            ->assertRedirect(route('admin.positions.index'));
-        $this->assertFalse($position->fresh()->is_active);
-
-        // Assign personnel so deletion is blocked
-        Personnel::create([
-            'position_id' => $position->id,
-            'full_name' => 'Hon. Mario Santos',
-            'term_start' => '2026-01-01',
-            'is_active' => true,
-        ]);
-
-        $this->delete(route('admin.positions.destroy', $position))
-            ->assertRedirect(route('admin.positions.index'))
-            ->assertSessionHas('error');
-
-        $this->assertModelExists($position);
+        $this->get('/admin/positions')->assertNotFound();
+        $this->get('/admin/personnel')->assertNotFound();
     }
 
-    public function test_personnel_creation_with_lupon_login_signature_and_deactivation(): void
+    public function test_user_creation_with_position_signature_and_signatory_flag(): void
     {
         Storage::fake('private');
         $this->actingAsAdmin();
 
-        $luponPos = Position::create([
-            'name' => 'Lupon Member',
-            'code' => 'lupon_member',
-            'sort_order' => 3,
-            'is_signatory_default' => false,
-            'is_active' => true,
-        ]);
-
         $signatureFile = UploadedFile::fake()->image('sig.png', 200, 80);
 
-        $this->post(route('admin.personnel.store'), [
-            'full_name' => 'Kgd. Roberto Lim',
-            'position_id' => $luponPos->id,
-            'contact_number' => '0917-555-1234',
+        $this->post(route('admin.users.store'), [
+            'name' => 'Kgd. Roberto Lim',
             'email' => 'roberto.lim@calarian.gov.ph',
+            'role' => 'staff',
+            'position' => BarangayPosition::LUPON_MEMBER,
+            'contact_number' => '0917-555-1234',
             'term_start' => '2026-01-01',
             'is_signatory' => '1',
-            'create_login' => '1',
+            'preset' => 'case_encoder',
             'signature' => $signatureFile,
-        ])->assertRedirect(route('admin.personnel.index'))
+        ])->assertRedirect(route('admin.users.index'))
             ->assertSessionHas('generated_password');
 
-        $personnel = Personnel::where('full_name', 'Kgd. Roberto Lim')->firstOrFail();
-        $this->assertNotNull($personnel->user_id);
-        $this->assertNotNull($personnel->signature_path);
-        Storage::disk('private')->assertExists($personnel->signature_path);
-
-        // Lupon member receives case_encoder preset and must_change_password = true
-        $linkedUser = $personnel->user;
-        $this->assertSame('staff', $linkedUser->role);
-        $this->assertTrue($linkedUser->must_change_password);
-        $this->assertTrue($linkedUser->hasPermission('cases.create'));
-        $this->assertFalse($linkedUser->hasPermission('cases.view_confidential'));
-
-        // Deactivation requires a note of at least 5 characters
-        $this->post(route('admin.personnel.deactivate', $personnel), [
-            'term_end' => '2026-11-22',
-            'note' => 'End',
-        ])->assertSessionHasErrors('note');
-
-        $this->post(route('admin.personnel.deactivate', $personnel), [
-            'term_end' => '2026-11-22',
-            'note' => 'Completed term as Lupon member.',
-        ])->assertRedirect(route('admin.personnel.index'));
-
-        $this->assertFalse($personnel->fresh()->is_active);
-        $this->assertSame('2026-11-22', $personnel->fresh()->term_end?->toDateString());
-        $this->assertDatabaseHas('audit_logs', [
-            'action' => 'personnel.deactivated',
-            'model_id' => $personnel->id,
-        ]);
+        $user = User::where('email', 'roberto.lim@calarian.gov.ph')->firstOrFail();
+        $this->assertSame(BarangayPosition::LUPON_MEMBER, $user->position);
+        $this->assertTrue($user->is_signatory);
+        $this->assertNotNull($user->signature_path);
+        Storage::disk('private')->assertExists($user->signature_path);
+        $this->assertTrue($user->must_change_password);
+        $this->assertTrue($user->hasPermission('cases.create'));
+        $this->assertFalse($user->hasPermission('cases.view_confidential'));
     }
 
     public function test_signatories_matrix_and_signatory_resolver_with_case_pangkat_chairman(): void
@@ -144,54 +80,54 @@ class PersonnelAndSignatoriesTest extends TestCase
         Storage::fake('private');
         $this->actingAsAdmin();
 
-        $pbPos = Position::create(['name' => 'Punong Barangay', 'code' => 'punong_barangay', 'sort_order' => 1]);
-        $secPos = Position::create(['name' => 'Barangay Secretary', 'code' => 'barangay_secretary', 'sort_order' => 2]);
-        $pangkatPos = Position::create(['name' => 'Pangkat Chairman', 'code' => 'pangkat_chairman', 'sort_order' => 3]);
-
-        $captain = Personnel::create([
-            'position_id' => $pbPos->id,
-            'full_name' => 'Hon. Eduardo Alvarez',
+        $captain = User::factory()->create([
+            'name' => 'Hon. Eduardo Alvarez',
+            'role' => 'admin',
+            'position' => BarangayPosition::PUNONG_BARANGAY,
             'term_start' => '2025-01-01',
             'is_signatory' => true,
             'is_active' => true,
         ]);
 
-        $secretary = Personnel::create([
-            'position_id' => $secPos->id,
-            'full_name' => 'Maria Clara Delos Santos',
+        $secretary = User::factory()->create([
+            'name' => 'Maria Clara Delos Santos',
+            'role' => 'admin',
+            'position' => BarangayPosition::BARANGAY_SECRETARY,
             'term_start' => '2025-01-01',
             'is_signatory' => true,
             'is_active' => true,
         ]);
 
-        $defaultChairman = Personnel::create([
-            'position_id' => $pangkatPos->id,
-            'full_name' => 'Default Pangkat Chair',
+        $defaultChairman = User::factory()->create([
+            'name' => 'Default Pangkat Chair',
+            'role' => 'staff',
+            'position' => BarangayPosition::LUPON_MEMBER,
             'term_start' => '2025-01-01',
             'is_signatory' => true,
             'is_active' => true,
         ]);
 
-        $caseChairman = Personnel::create([
-            'position_id' => $pangkatPos->id,
-            'full_name' => 'Case-Assigned Pangkat Chair',
+        $caseChairman = User::factory()->create([
+            'name' => 'Case-Assigned Pangkat Chair',
+            'role' => 'staff',
+            'position' => BarangayPosition::LUPON_MEMBER,
             'term_start' => '2025-01-01',
             'is_signatory' => true,
             'is_active' => true,
         ]);
 
-        // Update signatory matrix via controller
+        // Update signatory matrix via controller (supports both pos: and user: selections)
         $this->post(route('admin.signatories.update'), [
             'assignments' => [
                 'summons' => [
-                    'prepared_by' => $secPos->id,
+                    'prepared_by' => 'pos:'.BarangayPosition::BARANGAY_SECRETARY,
                     'noted_by' => '',
-                    'approved_by' => $pbPos->id,
+                    'approved_by' => 'user:'.$captain->id,
                 ],
                 'certificate_to_file_action' => [
-                    'prepared_by' => $secPos->id,
+                    'prepared_by' => 'user:'.$secretary->id,
                     'noted_by' => '',
-                    'approved_by' => $pangkatPos->id,
+                    'approved_by' => 'user:'.$defaultChairman->id,
                 ],
             ],
             'confirm_all' => '1',
@@ -221,7 +157,7 @@ class PersonnelAndSignatoriesTest extends TestCase
             'filed_on' => '2026-11-01',
             'encoded_by' => auth()->id(),
             'status' => CaseStatus::UNSETTLED,
-            'pangkat_chairman_personnel_id' => $caseChairman->id,
+            'pangkat_chairman_user_id' => $caseChairman->id,
         ]);
 
         $cfaSigs = $resolver->forDocument('certificate_to_file_action', null, $case);

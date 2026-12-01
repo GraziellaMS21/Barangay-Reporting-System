@@ -4,10 +4,11 @@ namespace App\Services;
 
 use App\Models\BarangayCase;
 use App\Models\Party;
-use App\Models\Personnel;
 use App\Models\Referral;
 use App\Models\Report;
 use App\Models\User;
+use App\Support\BarangayPosition;
+use App\Support\UserRole;
 
 class GlobalSearchService
 {
@@ -81,15 +82,23 @@ class GlobalSearchService
             ->limit(5)
             ->get();
 
-        // 5. Personnel
-        $personnel = Personnel::with('position')
+        // 5. Staff & Barangay Officials (User Accounts)
+        $personnel = User::query()
+            ->whereIn('role', [UserRole::ADMIN, UserRole::STAFF])
             ->where(function ($query) use ($q) {
-                $query->where('full_name', 'like', "%{$q}%")
+                $query->where('name', 'like', "%{$q}%")
                     ->orWhere('email', 'like', "%{$q}%")
                     ->orWhere('contact_number', 'like', "%{$q}%");
             })
             ->limit(5)
-            ->get();
+            ->get()
+            ->map(fn (User $u) => [
+                'id' => $u->id,
+                'full_name' => $u->name,
+                'email' => $u->email,
+                'contact_number' => $u->contact_number,
+                'position' => $u->position ? ['code' => $u->position, 'name' => BarangayPosition::label($u->position)] : null,
+            ]);
 
         return [
             'reports' => $reports->toArray(),

@@ -5,7 +5,7 @@ namespace Database\Seeders;
 use App\Models\Category;
 use App\Models\Feedback;
 use App\Models\InfoRequest;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Purok;
 use App\Models\Referral;
 use App\Models\Report;
@@ -134,8 +134,7 @@ class DemoReportSeeder extends Seeder
      */
     private function seedReferrals(): void
     {
-        $agencyIds = Office::query()
-            ->where('is_external', true)
+        $agencyIds = PartnerAgency::query()
             ->orderBy('id')
             ->pluck('id', 'name');
         if ($agencyIds->isEmpty()) {
@@ -218,7 +217,7 @@ class DemoReportSeeder extends Seeder
 
                 $referral = Referral::create([
                     'report_id' => $report->id,
-                    'office_id' => $agencyId,
+                    'partner_agency_id' => $agencyId,
                     'reference_no' => $referralService->generateReferenceNo(),
                     'referral_text' => $demoReferral['letter'],
                     'status' => $demoReferral['status'],
@@ -247,16 +246,11 @@ class DemoReportSeeder extends Seeder
      */
     private function seedInternalRoutedReports($categoryIds): void
     {
-        $internalOffices = Office::query()
-            ->where('is_internal', true)
-            ->pluck('id', 'name');
-        if ($internalOffices->isEmpty()) {
-            return;
-        }
-
         $staff = User::where('email', 'secretary@calarian.gov.ph')->first()
             ?? User::where('email', 'punong.barangay@calarian.gov.ph')->first()
             ?? User::whereIn('role', ['staff', 'admin'])->orderBy('id')->first();
+        $healthStaff = User::where('email', 'bhw@calarian.gov.ph')->first() ?? $staff;
+        $infraStaff = User::where('email', 'maintenance@calarian.gov.ph')->first() ?? $staff;
         $purokId = Purok::query()->orderBy('id')->value('id');
 
         $demoInternal = [
@@ -264,7 +258,7 @@ class DemoReportSeeder extends Seeder
                 'tracking_code' => 'BRG-DEMO09',
                 'description' => 'Overflowing garbage bins along the alley near Purok 1 chapel need scheduled pickup.',
                 'category' => 'garbage',
-                'office' => 'Committee on Health and Sanitation',
+                'assignee' => $healthStaff,
                 'status' => 'routed',
                 'urgency' => 'High',
                 'due_at' => now()->addDays(2),
@@ -273,7 +267,7 @@ class DemoReportSeeder extends Seeder
                 'tracking_code' => 'BRG-DEMO10',
                 'description' => 'Silt and debris blocking the barangay footpath canal after last night’s rain.',
                 'category' => 'drainage',
-                'office' => 'Committee on Infrastructure',
+                'assignee' => $infraStaff,
                 'status' => 'in_progress',
                 'urgency' => 'Medium',
                 'due_at' => now()->subDay(),
@@ -281,10 +275,7 @@ class DemoReportSeeder extends Seeder
         ];
 
         foreach ($demoInternal as $item) {
-            $officeId = $internalOffices->get($item['office']);
-            if (! $officeId) {
-                continue;
-            }
+            $assignee = $item['assignee'];
 
             $report = Report::firstOrCreate(
                 ['tracking_code' => $item['tracking_code']],
@@ -293,8 +284,7 @@ class DemoReportSeeder extends Seeder
                     'staff_description' => $item['description'],
                     'category_id' => $categoryIds->get($item['category']) ?? $categoryIds->first(),
                     'purok_id' => $purokId,
-                    'office_id' => $officeId,
-                    'assigned_to' => $staff?->id,
+                    'assigned_to' => $assignee?->id,
                     'reviewed_by' => $staff?->id,
                     'reviewed_at' => now()->subDays(2),
                     'status' => $item['status'],
@@ -306,10 +296,9 @@ class DemoReportSeeder extends Seeder
             if ($report->wasRecentlyCreated) {
                 $report->statusLogs()->create([
                     'user_id' => $staff?->id,
-                    'office_id' => $officeId,
                     'from_status' => 'under_review',
                     'to_status' => 'routed',
-                    'note' => 'Routed to '.$item['office'].'.',
+                    'note' => 'Routed to '.($assignee?->name ?? 'barangay staff').'.',
                 ]);
             }
         }

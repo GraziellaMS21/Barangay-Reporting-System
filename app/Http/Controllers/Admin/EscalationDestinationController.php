@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\EscalationDestination;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,7 +19,7 @@ class EscalationDestinationController extends Controller
     public function index(): View
     {
         $destinations = EscalationDestination::query()
-            ->with('office')
+            ->with('partnerAgency')
             ->orderBy('sort_order')
             ->orderBy('name')
             ->paginate(15);
@@ -31,25 +31,28 @@ class EscalationDestinationController extends Controller
 
     public function create(): View
     {
-        $offices = Office::query()->where('is_active', true)->orderBy('name')->get();
+        $partnerAgencies = PartnerAgency::query()->where('is_active', true)->orderBy('name')->get();
 
         return view('admin.case-actions.destinations.create', [
-            'offices' => $offices,
+            'partnerAgencies' => $partnerAgencies,
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
+        $partnerAgencyId = $request->input('partner_agency_id') ?? $request->input('office_id');
+        $request->merge(['partner_agency_id' => $partnerAgencyId]);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'office_id' => ['nullable', 'integer', 'exists:offices,id'],
+            'partner_agency_id' => ['nullable', 'integer', 'exists:partner_agencies,id'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['nullable', 'boolean'],
         ]);
 
         $destination = EscalationDestination::create([
             'name' => $validated['name'],
-            'office_id' => $validated['office_id'] ?? null,
+            'partner_agency_id' => $validated['partner_agency_id'] ?? null,
             'sort_order' => $validated['sort_order'] ?? 0,
             'is_active' => $request->boolean('is_active', true),
             'is_confirmed' => true,
@@ -69,28 +72,31 @@ class EscalationDestinationController extends Controller
 
     public function edit(EscalationDestination $escalation_destination): View
     {
-        $offices = Office::query()->where('is_active', true)->orderBy('name')->get();
+        $partnerAgencies = PartnerAgency::query()->where('is_active', true)->orderBy('name')->get();
 
         return view('admin.case-actions.destinations.edit', [
             'destination' => $escalation_destination,
-            'offices' => $offices,
+            'partnerAgencies' => $partnerAgencies,
         ]);
     }
 
     public function update(Request $request, EscalationDestination $escalation_destination): RedirectResponse
     {
+        $partnerAgencyId = $request->input('partner_agency_id') ?? $request->input('office_id');
+        $request->merge(['partner_agency_id' => $partnerAgencyId]);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'office_id' => ['nullable', 'integer', 'exists:offices,id'],
+            'partner_agency_id' => ['nullable', 'integer', 'exists:partner_agencies,id'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['nullable', 'boolean'],
         ]);
 
-        $old = $escalation_destination->only(['name', 'office_id', 'sort_order', 'is_active']);
+        $old = $escalation_destination->only(['name', 'partner_agency_id', 'sort_order', 'is_active']);
 
         $escalation_destination->update([
             'name' => $validated['name'],
-            'office_id' => $validated['office_id'] ?? null,
+            'partner_agency_id' => $validated['partner_agency_id'] ?? null,
             'sort_order' => $validated['sort_order'] ?? 0,
             'is_active' => $request->boolean('is_active', true),
         ]);
@@ -100,7 +106,7 @@ class EscalationDestinationController extends Controller
             'escalation_destination.updated',
             $escalation_destination,
             $old,
-            $escalation_destination->only(['name', 'office_id', 'sort_order', 'is_active'])
+            $escalation_destination->only(['name', 'partner_agency_id', 'sort_order', 'is_active'])
         );
 
         return redirect()->route('admin.escalation-destinations.index')

@@ -5,7 +5,6 @@ use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\CategorySettingsController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\EmergencyContactController;
-use App\Http\Controllers\Admin\OfficeSettingsController;
 use App\Http\Controllers\Admin\RoutingRuleSettingsController;
 use App\Http\Controllers\Admin\SensitivePlaceSettingsController;
 use App\Http\Controllers\Admin\SettingsController;
@@ -27,8 +26,6 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
     Route::get('/settings/ai', [SettingsController::class, 'aiConfig'])->name('settings.ai.edit');
     Route::put('/settings/ai', [SettingsController::class, 'updateAiConfig'])->name('settings.ai.update');
     Route::resource('settings/categories', CategorySettingsController::class)->except(['show'])->names('settings.categories');
-    Route::patch('settings/offices/{office}/toggle-active', [OfficeSettingsController::class, 'toggleActive'])->name('settings.offices.toggle-active');
-    Route::resource('settings/offices', OfficeSettingsController::class)->except('show')->names('settings.offices');
     Route::resource('settings/routing-rules', RoutingRuleSettingsController::class)->except('show')->parameters(['routing-rules' => 'routingRule'])->names('settings.routing-rules');
     Route::resource('settings/sensitive-places', SensitivePlaceSettingsController::class)->except('show')->parameters(['sensitive-places' => 'sensitivePlace'])->names('settings.sensitive-places');
     Route::resource('settings/users', UserSettingsController::class)->except(['show', 'destroy'])->names('settings.users');

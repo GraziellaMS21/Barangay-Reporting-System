@@ -36,7 +36,7 @@
         <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed flex items-start gap-2.5">
             <i class="fa-solid fa-circle-info text-amber-600 mt-0.5 text-sm"></i>
             <div>
-                <strong>Initial Setup Finalization:</strong> Completing setup will seed baseline positions (Punong Barangay, Secretary, Lupon, Tanod), initialize sequential document counters, and lock the setup wizard. You will be redirected to the login portal.
+                <strong>Initial Setup Finalization:</strong> Completing setup will assign the Punong Barangay position to the administrator account, initialize sequential document counters, and lock the setup wizard. You will be redirected to the login portal.
             </div>
         </div>
     </div>

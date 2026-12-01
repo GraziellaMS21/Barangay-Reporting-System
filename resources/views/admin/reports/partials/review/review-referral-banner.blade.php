@@ -3,7 +3,7 @@
 @endphp
 @if($activeReferral)
   @php
-    $refOffice = $activeReferral->office;
+    $refOffice = $activeReferral->partnerAgency;
     $latestUpdate = $activeReferral->updates->first();
   @endphp
   <section class="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-2.5" aria-label="External Referral Summary">
@@ -13,7 +13,7 @@
           <i class="fa-solid fa-share-from-square text-indigo-600 text-[11px]" aria-hidden="true"></i>
           <span>{{ $activeReferral->reference_no }}</span>
         </span>
-        <strong class="text-xs text-slate-900">{{ $refOffice?->name ?? 'External Agency' }}</strong>
+        <strong class="text-xs text-slate-900">{{ $activeReferral->agencyDisplayName() }}</strong>
         <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider {{ $activeReferral->status === 'closed' ? 'bg-slate-100 text-slate-700 border border-slate-300' : 'bg-indigo-100 text-indigo-800 border border-indigo-200' }}">
           {{ \App\Models\Referral::STATUSES[$activeReferral->status] ?? ucfirst($activeReferral->status) }}
         </span>

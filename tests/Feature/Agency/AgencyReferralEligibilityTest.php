@@ -3,7 +3,7 @@
 namespace Tests\Feature\Agency;
 
 use App\Models\FiscalYear;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Referral;
 use App\Models\Report;
 use App\Models\User;
@@ -27,30 +27,10 @@ class AgencyReferralEligibilityTest extends TestCase
         $this->staff = User::factory()->staff()->create();
     }
 
-    public function test_referral_rejected_if_office_is_internal(): void
+    public function test_referral_rejected_if_agency_is_inactive(): void
     {
-        $internal = Office::create([
-            'name' => 'Barangay Internal Office',
-            'type' => 'barangay',
-            'is_internal' => true,
-            'is_external' => false,
-            'is_active' => true,
-        ]);
-        $report = Report::factory()->create(['status' => 'submitted']);
-
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Referrals require an external agency.');
-
-        $this->service->prepareReferral($report, $internal, $this->staff);
-    }
-
-    public function test_referral_rejected_if_office_is_inactive(): void
-    {
-        $inactive = Office::create([
+        $inactive = PartnerAgency::create([
             'name' => 'Inactive Agency',
-            'type' => 'external',
-            'is_internal' => false,
-            'is_external' => true,
             'is_active' => false,
         ]);
         $report = Report::factory()->create(['status' => 'submitted']);
@@ -63,11 +43,8 @@ class AgencyReferralEligibilityTest extends TestCase
 
     public function test_referral_rejected_if_report_is_emergency(): void
     {
-        $agency = Office::create([
+        $agency = PartnerAgency::create([
             'name' => 'Emergency Health Bureau',
-            'type' => 'external',
-            'is_internal' => false,
-            'is_external' => true,
             'is_active' => true,
         ]);
         $report = Report::factory()->create([
@@ -83,11 +60,8 @@ class AgencyReferralEligibilityTest extends TestCase
 
     public function test_referral_rejected_if_report_is_closed_or_resolved(): void
     {
-        $agency = Office::create([
+        $agency = PartnerAgency::create([
             'name' => 'City Legal Assistance',
-            'type' => 'external',
-            'is_internal' => false,
-            'is_external' => true,
             'is_active' => true,
         ]);
         $report = Report::factory()->create(['status' => 'resolved']);
@@ -100,11 +74,8 @@ class AgencyReferralEligibilityTest extends TestCase
 
     public function test_duplicate_active_referral_is_blocked(): void
     {
-        $agency = Office::create([
+        $agency = PartnerAgency::create([
             'name' => 'City Engineering Office',
-            'type' => 'external',
-            'is_internal' => false,
-            'is_external' => true,
             'is_active' => true,
         ]);
         $report = Report::factory()->create(['status' => 'submitted']);
@@ -122,11 +93,8 @@ class AgencyReferralEligibilityTest extends TestCase
 
     public function test_prepared_referral_can_be_updated_before_transmission(): void
     {
-        $agency = Office::create([
+        $agency = PartnerAgency::create([
             'name' => 'City Veterinary Office',
-            'type' => 'external',
-            'is_internal' => false,
-            'is_external' => true,
             'is_active' => true,
         ]);
         $report = Report::factory()->create(['status' => 'submitted']);

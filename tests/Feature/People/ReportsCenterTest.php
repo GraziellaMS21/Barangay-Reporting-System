@@ -10,7 +10,7 @@ use App\Models\Category;
 use App\Models\ComplaintIntake;
 use App\Models\FiscalYear;
 use App\Models\GeneratedReport;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Purok;
 use App\Models\Referral;
@@ -41,7 +41,7 @@ class ReportsCenterTest extends TestCase
             ['slug' => 'reports_center.export', 'label' => 'Export Reports', 'group' => 'reports_center'],
             ['slug' => 'cases.view', 'label' => 'View Cases', 'group' => 'cases'],
             ['slug' => 'cases.view_confidential', 'label' => 'View Confidential Cases', 'group' => 'cases'],
-            ['slug' => 'personnel.manage', 'label' => 'Manage Personnel & Positions', 'group' => 'personnel'],
+            ['slug' => 'users.manage', 'label' => 'Manage User Accounts', 'group' => 'users'],
             ['slug' => 'referrals.manage', 'label' => 'Manage External Referrals', 'group' => 'referrals'],
             ['slug' => 'audit.view', 'label' => 'View Audit Log', 'group' => 'audit'],
         ] as $perm) {
@@ -71,7 +71,7 @@ class ReportsCenterTest extends TestCase
                 'reports_center.view',
                 'reports_center.export',
                 'cases.view',
-                'personnel.manage',
+                'users.manage',
                 'referrals.manage',
             ])->pluck('id')
         );
@@ -315,7 +315,7 @@ class ReportsCenterTest extends TestCase
             Permission::whereIn('slug', ['reports_center.view', 'referrals.manage'])->pluck('id')
         );
         $report = Report::factory()->create(['fiscal_year_id' => $this->fy->id]);
-        $office = Office::create([
+        $office = PartnerAgency::create([
             'name' => 'External Health Office',
             'type' => 'city',
             'is_internal' => false,

@@ -23,13 +23,52 @@ class BoundaryImportService
      *     received_date: string,
      *     notes?: ?string
      * } $metadata
-     * @param string $rawJson
-     * @param string $filename
-     * @param User|null $actor
-     * @return BoundaryDataset
+     * @param  string  $rawJson
      */
-    public function processUpload(array $metadata, string $rawJson, string $filename, ?User $actor = null): BoundaryDataset
+    public function processUpload(array $metadata, string $rawContent, string $filename, ?User $actor = null): BoundaryDataset
     {
+        $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        $rawJson = $rawContent;
+        $preValidationErrors = [];
+
+        if ($extension === 'csv') {
+            $parsed = $this->parseCsvToGeoJson($rawContent);
+            if ($parsed['error'] !== null) {
+                $preValidationErrors[] = $parsed['error'];
+                $rawJson = '';
+            } else {
+                $rawJson = (string) json_encode($parsed['geojson'], JSON_UNESCAPED_SLASHES);
+            }
+        } elseif (! in_array($extension, ['geojson', 'json', ''], true)) {
+            $preValidationErrors[] = "Unsupported file type '.{$extension}'. Upload a GeoJSON (.geojson, .json) or CSV (.csv) file.";
+            $rawJson = '';
+        }
+
+        if ($preValidationErrors !== []) {
+            return BoundaryDataset::create([
+                'version' => $metadata['version'],
+                'source_filename' => $filename,
+                'source_authority' => $metadata['source_authority'],
+                'received_date' => $metadata['received_date'],
+                'crs' => 'EPSG:4326',
+                'feature_count' => 0,
+                'features_summary' => [],
+                'raw_geojson' => $rawContent,
+                'validation_report' => [
+                    'is_valid' => false,
+                    'blocking_errors' => $preValidationErrors,
+                    'warnings' => [],
+                    'crs_detected' => 'EPSG:4326',
+                    'matched_purok_count' => 0,
+                    'unmatched_purok_count' => 0,
+                ],
+                'status' => 'rejected',
+                'is_active' => false,
+                'created_by' => $actor?->id,
+                'notes' => $metadata['notes'] ?? null,
+            ]);
+        }
+
         $validation = $this->validateGeoJsonContent($rawJson);
 
         $status = $validation['is_valid'] ? 'pending_review' : 'rejected';
@@ -84,7 +123,7 @@ class BoundaryImportService
         if (json_last_error() !== JSON_ERROR_NONE || ! is_array($decoded)) {
             return [
                 'is_valid' => false,
-                'blocking_errors' => ['Malformed JSON document: ' . json_last_error_msg()],
+                'blocking_errors' => ['Malformed JSON document: '.json_last_error_msg()],
                 'warnings' => [],
                 'crs' => 'Unknown',
                 'features_summary' => [],
@@ -109,6 +148,7 @@ class BoundaryImportService
         $fcCheck = $this->boundaryService->validateFeatureCollection($decoded);
         if (! $fcCheck['valid']) {
             $blockingErrors[] = $fcCheck['error'] ?? 'Invalid GeoJSON FeatureCollection structure.';
+
             return [
                 'is_valid' => false,
                 'blocking_errors' => $blockingErrors,
@@ -169,10 +209,13 @@ class BoundaryImportService
             $coords = $geometry['coordinates'] ?? [];
             $type = $geometry['type'] ?? 'Unknown';
 
-            // Check coordinate ranges (WGS84 Philippines / Global valid bounds: lon -180..180, lat -90..90)
+            // Check coordinate ranges & swapped [lat, lng] detection
             $boundsCheck = $this->calculateBoundsAndVertexCount($type, $coords);
-            if ($boundsCheck['out_of_bounds']) {
-                $blockingErrors[] = "Feature {$index} ('" . ($declaredName ?? $declaredCode ?? "Feature #{$index}") . "') contains coordinates outside valid WGS84 range (-180..180 lon, -90..90 lat).";
+            $featureLabel = $declaredName ?? $declaredCode ?? "Feature #{$index}";
+            if ($boundsCheck['swapped_lat_lng']) {
+                $blockingErrors[] = "Feature {$index} ('{$featureLabel}') appears to have swapped [latitude, longitude] coordinates. GeoJSON requires [longitude, latitude] order (e.g. [122.025, 6.915]).";
+            } elseif ($boundsCheck['out_of_bounds']) {
+                $blockingErrors[] = "Feature {$index} ('{$featureLabel}') contains coordinates outside valid WGS84 range (-180..180 lon, -90..90 lat).";
             }
 
             if ($matchedPurok) {
@@ -209,7 +252,7 @@ class BoundaryImportService
 
         if ($missingPuroks->isNotEmpty()) {
             $missingNames = $missingPuroks->pluck('name')->implode(', ');
-            $warnings[] = "Dataset is missing boundary features for " . $missingPuroks->count() . " active Purok(s): {$missingNames}.";
+            $warnings[] = 'Dataset is missing boundary features for '.$missingPuroks->count()." active Purok(s): {$missingNames}.";
         }
 
         $isValid = count($blockingErrors) === 0;
@@ -226,9 +269,9 @@ class BoundaryImportService
     }
 
     /**
-     * Atomically activate a boundary dataset and apply geometries to matched canonical Puroks.
+     * Atomically activate a boundary dataset and apply geometries to canonical Puroks.
      */
-    public function activate(BoundaryDataset $dataset, User $actor): void
+    public function activate(BoundaryDataset $dataset, User $actor, string $unmatchedAction = 'skip'): void
     {
         if ($dataset->hasBlockingErrors()) {
             throw new \InvalidArgumentException('Cannot activate dataset with blocking validation errors.');
@@ -248,7 +291,7 @@ class BoundaryImportService
         $summary = $dataset->features_summary ?? [];
         $summaryByIndex = collect($summary)->keyBy('index');
 
-        DB::transaction(function () use ($dataset, $actor, $features, $summaryByIndex) {
+        DB::transaction(function () use ($dataset, $actor, $features, $summaryByIndex, $unmatchedAction) {
             // Supersede any previously active dataset
             BoundaryDataset::where('is_active', true)
                 ->where('id', '!=', $dataset->id)
@@ -257,14 +300,33 @@ class BoundaryImportService
                     'status' => 'superseded',
                 ]);
 
-            // Update matched puroks
+            $updatedSummary = $summaryByIndex->all();
+
+            // Update matched puroks (and optionally create unmatched ones)
             foreach ($features as $index => $feature) {
                 $meta = $summaryByIndex->get($index);
-                if (! $meta || empty($meta['matched_purok_id'])) {
-                    continue;
+                $purok = $meta && ! empty($meta['matched_purok_id'])
+                    ? Purok::find($meta['matched_purok_id'])
+                    : null;
+
+                if (! $purok && $unmatchedAction === 'create' && isset($feature['geometry'])) {
+                    $name = trim((string) ($meta['declared_name'] ?? $meta['declared_code'] ?? ''));
+                    $code = trim((string) ($meta['declared_code'] ?? ''));
+                    if ($name !== '' || $code !== '') {
+                        $resolvedName = $name !== '' ? $name : $code;
+                        $resolvedCode = Str::slug($code !== '' ? $code : $resolvedName);
+                        $purok = Purok::firstOrCreate(
+                            ['code' => $resolvedCode],
+                            ['name' => $resolvedName, 'is_active' => true]
+                        );
+                        if (isset($updatedSummary[$index])) {
+                            $updatedSummary[$index]['matched_purok_id'] = $purok->id;
+                            $updatedSummary[$index]['matched_purok_name'] = $purok->name;
+                            $updatedSummary[$index]['matched_purok_code'] = $purok->code;
+                        }
+                    }
                 }
 
-                $purok = Purok::find($meta['matched_purok_id']);
                 if ($purok && isset($feature['geometry'])) {
                     $purok->update([
                         'boundary_geometry' => $feature['geometry'],
@@ -274,11 +336,26 @@ class BoundaryImportService
 
             // Mark dataset active
             $dataset->update([
+                'features_summary' => array_values($updatedSummary),
                 'is_active' => true,
                 'status' => 'active',
                 'activated_at' => now(),
                 'activated_by' => $actor->id,
             ]);
+        });
+    }
+
+    /**
+     * Delete a boundary dataset (clearing canonical purok geometries if it was active).
+     */
+    public function deleteDataset(BoundaryDataset $dataset): void
+    {
+        DB::transaction(function () use ($dataset): void {
+            if ($dataset->is_active) {
+                Purok::query()->update(['boundary_geometry' => null]);
+            }
+
+            $dataset->delete();
         });
     }
 
@@ -293,8 +370,6 @@ class BoundaryImportService
     /**
      * Calculate bounding box, vertex count, and check coordinate sanity.
      *
-     * @param string $type
-     * @param array $coordinates
      * @return array{bbox: ?array{min_lng: float, min_lat: float, max_lng: float, max_lat: float}, vertex_count: int, out_of_bounds: bool}
      */
     protected function calculateBoundsAndVertexCount(string $type, array $coordinates): array
@@ -305,6 +380,7 @@ class BoundaryImportService
         $maxLat = -INF;
         $vertexCount = 0;
         $outOfBounds = false;
+        $swappedLatLng = false;
 
         $polygons = $type === 'MultiPolygon' ? $coordinates : [$coordinates];
 
@@ -326,6 +402,11 @@ class BoundaryImportService
 
                     if ($lng < -180.0 || $lng > 180.0 || $lat < -90.0 || $lat > 90.0) {
                         $outOfBounds = true;
+                        if (abs($lat) > 90.0 && abs($lng) <= 90.0) {
+                            $swappedLatLng = true;
+                        }
+                    } elseif ($lng >= 4.0 && $lng <= 22.0 && $lat >= 115.0 && $lat <= 128.0) {
+                        $swappedLatLng = true;
                     }
 
                     if ($lng < $minLng) {
@@ -355,6 +436,219 @@ class BoundaryImportService
             'bbox' => $bbox,
             'vertex_count' => $vertexCount,
             'out_of_bounds' => $outOfBounds,
+            'swapped_lat_lng' => $swappedLatLng,
         ];
+    }
+
+    /**
+     * Parse either WKT-based CSV (purok_name, zone_code, boundary_wkt)
+     * or vertex-row CSV (purok_name, vertex_order, latitude, longitude) into a GeoJSON FeatureCollection.
+     *
+     * @return array{geojson: ?array<string, mixed>, error: ?string}
+     */
+    protected function parseCsvToGeoJson(string $rawCsv): array
+    {
+        $handle = fopen('php://temp', 'r+');
+        if ($handle === false) {
+            return ['geojson' => null, 'error' => 'Unable to read uploaded CSV stream.'];
+        }
+
+        fwrite($handle, $rawCsv);
+        rewind($handle);
+
+        $headerRow = fgetcsv($handle);
+        if (! is_array($headerRow) || $headerRow === []) {
+            fclose($handle);
+
+            return ['geojson' => null, 'error' => 'CSV file is empty or missing a header row.'];
+        }
+
+        $headers = array_map(function ($col): string {
+            $cleaned = preg_replace('/^\xEF\xBB\xBF/', '', (string) $col);
+
+            return strtolower(str_replace([' ', '-'], '_', trim($cleaned)));
+        }, $headerRow);
+
+        $rows = [];
+        while (($row = fgetcsv($handle)) !== false) {
+            if ($row === [null] || $row === []) {
+                continue;
+            }
+            if (count($row) !== count($headers)) {
+                fclose($handle);
+
+                return ['geojson' => null, 'error' => 'Malformed CSV: row column count does not match header count.'];
+            }
+            $rows[] = array_combine($headers, $row);
+        }
+        fclose($handle);
+
+        if ($rows === []) {
+            return ['geojson' => null, 'error' => 'CSV file contains no data rows.'];
+        }
+
+        $nameCol = $this->firstMatchingHeader($headers, ['purok_name', 'name', 'purok']);
+        $codeCol = $this->firstMatchingHeader($headers, ['zone_code', 'purok_code', 'code']);
+        $wktCol = $this->firstMatchingHeader($headers, ['boundary_wkt', 'wkt', 'geometry']);
+        $latCol = $this->firstMatchingHeader($headers, ['latitude', 'lat']);
+        $lngCol = $this->firstMatchingHeader($headers, ['longitude', 'lng', 'lon']);
+        $orderCol = $this->firstMatchingHeader($headers, ['vertex_order', 'order', 'seq']);
+
+        if ($nameCol === null) {
+            return ['geojson' => null, 'error' => 'CSV must include a purok_name column.'];
+        }
+
+        $features = [];
+
+        if ($wktCol !== null) {
+            foreach ($rows as $rowIndex => $row) {
+                $name = trim((string) ($row[$nameCol] ?? ''));
+                $code = $codeCol !== null ? trim((string) ($row[$codeCol] ?? '')) : '';
+                $wkt = trim((string) ($row[$wktCol] ?? ''));
+
+                if ($name === '' && $code === '') {
+                    return ['geojson' => null, 'error' => 'CSV row '.($rowIndex + 2).' is missing purok_name.'];
+                }
+                if ($wkt === '') {
+                    return ['geojson' => null, 'error' => 'CSV row '.($rowIndex + 2)." ('{$name}') has an empty boundary_wkt geometry."];
+                }
+
+                $geometry = $this->parseWktGeometry($wkt);
+                if ($geometry === null) {
+                    return ['geojson' => null, 'error' => 'CSV row '.($rowIndex + 2)." ('{$name}') has invalid WKT geometry. Expected POLYGON((lng lat, ...)) or MULTIPOLYGON(((...)))."];
+                }
+
+                $features[] = [
+                    'type' => 'Feature',
+                    'properties' => array_filter([
+                        'name' => $name ?: null,
+                        'code' => $code !== '' ? $code : null,
+                    ], fn ($v) => $v !== null),
+                    'geometry' => $geometry,
+                ];
+            }
+        } elseif ($latCol !== null && $lngCol !== null) {
+            $grouped = [];
+            foreach ($rows as $rowIndex => $row) {
+                $name = trim((string) ($row[$nameCol] ?? ''));
+                $code = $codeCol !== null ? trim((string) ($row[$codeCol] ?? '')) : '';
+                if ($name === '') {
+                    return ['geojson' => null, 'error' => 'CSV row '.($rowIndex + 2).' is missing purok_name.'];
+                }
+                $latRaw = trim((string) ($row[$latCol] ?? ''));
+                $lngRaw = trim((string) ($row[$lngCol] ?? ''));
+                if (! is_numeric($latRaw) || ! is_numeric($lngRaw)) {
+                    return ['geojson' => null, 'error' => 'CSV row '.($rowIndex + 2)." ('{$name}') has non-numeric latitude/longitude."];
+                }
+                $order = $orderCol !== null && is_numeric($row[$orderCol]) ? (int) $row[$orderCol] : $rowIndex;
+                $grouped[$name]['code'] ??= $code;
+                $grouped[$name]['points'][] = [
+                    'order' => $order,
+                    'pt' => [(float) $lngRaw, (float) $latRaw],
+                ];
+            }
+
+            foreach ($grouped as $purokName => $data) {
+                usort($data['points'], fn (array $a, array $b) => $a['order'] <=> $b['order']);
+                $ring = array_map(fn (array $item) => $item['pt'], $data['points']);
+
+                if (count($ring) < 3) {
+                    return ['geojson' => null, 'error' => "Purok '{$purokName}' needs at least 3 vertices to form a polygon."];
+                }
+
+                $first = $ring[0];
+                $last = $ring[count($ring) - 1];
+                if (abs($first[0] - $last[0]) > 1e-9 || abs($first[1] - $last[1]) > 1e-9) {
+                    $ring[] = $first;
+                }
+
+                $features[] = [
+                    'type' => 'Feature',
+                    'properties' => array_filter([
+                        'name' => $purokName,
+                        'code' => $data['code'] !== '' ? $data['code'] : null,
+                    ], fn ($v) => $v !== null),
+                    'geometry' => [
+                        'type' => 'Polygon',
+                        'coordinates' => [$ring],
+                    ],
+                ];
+            }
+        } else {
+            return ['geojson' => null, 'error' => 'Unrecognized CSV columns. Use (purok_name, zone_code, boundary_wkt) or (purok_name, vertex_order, latitude, longitude).'];
+        }
+
+        return [
+            'geojson' => [
+                'type' => 'FeatureCollection',
+                'features' => $features,
+            ],
+            'error' => null,
+        ];
+    }
+
+    /** @param list<string> $headers @param list<string> $candidates */
+    protected function firstMatchingHeader(array $headers, array $candidates): ?string
+    {
+        foreach ($candidates as $candidate) {
+            if (in_array($candidate, $headers, true)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return ?array<string, mixed> */
+    protected function parseWktGeometry(string $wkt): ?array
+    {
+        if (preg_match('/^\s*POLYGON\s*\(\((.+)\)\)\s*$/is', $wkt, $m)) {
+            $rings = $this->parseWktRings($m[1]);
+            if ($rings === null) {
+                return null;
+            }
+
+            return ['type' => 'Polygon', 'coordinates' => $rings];
+        }
+
+        if (preg_match('/^\s*MULTIPOLYGON\s*\(\(\((.+)\)\)\)\s*$/is', $wkt, $m)) {
+            $polyStrings = preg_split('/\)\)\s*,\s*\(\(/', $m[1]) ?: [];
+            $polygons = [];
+            foreach ($polyStrings as $polyStr) {
+                $rings = $this->parseWktRings($polyStr);
+                if ($rings === null) {
+                    return null;
+                }
+                $polygons[] = $rings;
+            }
+
+            return $polygons !== [] ? ['type' => 'MultiPolygon', 'coordinates' => $polygons] : null;
+        }
+
+        return null;
+    }
+
+    /** @return ?list<list<list<float>>> */
+    protected function parseWktRings(string $ringsText): ?array
+    {
+        $ringStrings = preg_split('/\)\s*,\s*\(/', $ringsText) ?: [];
+        $rings = [];
+
+        foreach ($ringStrings as $ringStr) {
+            $points = [];
+            foreach (explode(',', $ringStr) as $pair) {
+                $parts = preg_split('/\s+/', trim($pair)) ?: [];
+                if (count($parts) < 2 || ! is_numeric($parts[0]) || ! is_numeric($parts[1])) {
+                    return null;
+                }
+                $points[] = [(float) $parts[0], (float) $parts[1]];
+            }
+            if ($points === []) {
+                return null;
+            }
+            $rings[] = $points;
+        }
+
+        return $rings !== [] ? $rings : null;
     }
 }

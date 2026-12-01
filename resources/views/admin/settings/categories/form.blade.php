@@ -30,17 +30,17 @@
         value="{{ old('risk_weight', $category->risk_weight ?? 1) }}">
       @error('risk_weight') <span class="field-error">{{ $message }}</span> @enderror
     </label>
-    <label for="category-default-office">Default office
-      <select id="category-default-office" name="default_office_id">
-        <option value="">No default office</option>
-        @foreach($offices as $office)
-          <option value="{{ $office->id }}"
-            @selected((string) old('default_office_id', $category->default_office_id) === (string) $office->id)>
-            {{ $office->name }}
+    <label for="category-default-agency">Default partner agency (if external)
+      <select id="category-default-agency" name="default_partner_agency_id">
+        <option value="">None (within barangay)</option>
+        @foreach($partnerAgencies as $agency)
+          <option value="{{ $agency->id }}"
+            @selected((string) old('default_partner_agency_id', $category->default_partner_agency_id) === (string) $agency->id)>
+            {{ $agency->name }}
           </option>
         @endforeach
       </select>
-      @error('default_office_id') <span class="field-error">{{ $message }}</span> @enderror
+      @error('default_partner_agency_id') <span class="field-error">{{ $message }}</span> @enderror
     </label>
     <label class="contact-active-control">
       <input type="hidden" name="is_active" value="0">

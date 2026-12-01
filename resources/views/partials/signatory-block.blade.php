@@ -7,7 +7,9 @@
         <div class="text-center space-y-1">
             <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">{{ $sig['label'] ?? 'Prepared by' }}</p>
             <div class="h-14 flex items-center justify-center">
-                @if(!empty($sig['signature_path']))
+                @if(!empty($sig['signature_data_uri']))
+                    <img src="{{ $sig['signature_data_uri'] }}" alt="Signature" class="max-h-12 max-w-full object-contain">
+                @elseif(!empty($sig['signature_path']))
                     <img src="{{ asset('storage/' . $sig['signature_path']) }}" alt="Signature" class="max-h-12 max-w-full object-contain">
                 @else
                     <div class="w-36 border-b border-slate-400"></div>

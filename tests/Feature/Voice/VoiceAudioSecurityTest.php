@@ -3,7 +3,7 @@
 namespace Tests\Feature\Voice;
 
 use App\Models\Category;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Purok;
 use App\Models\Report;
@@ -26,7 +26,7 @@ class VoiceAudioSecurityTest extends TestCase
 
     private ReportAudio $audio;
 
-    private Office $office;
+    private PartnerAgency $office;
 
     protected function setUp(): void
     {
@@ -43,7 +43,7 @@ class VoiceAudioSecurityTest extends TestCase
             'slug' => 'roads',
             'is_active' => true,
         ]);
-        $this->office = Office::create([
+        $this->office = PartnerAgency::create([
             'name' => 'Engineering',
             'slug' => 'engineering',
             'type' => 'barangay',

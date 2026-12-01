@@ -7,13 +7,12 @@ use App\Models\CaseType;
 use App\Models\Category;
 use App\Models\EmergencyContact;
 use App\Models\FiscalYear;
-use App\Models\Office;
 use App\Models\Permission;
-use App\Models\Position;
 use App\Models\Report;
 use App\Models\ResponseTemplate;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\BarangayPosition;
 use App\Support\CaseStatus;
 use App\Support\UserRole;
 use Database\Seeders\DatabaseSeeder;
@@ -40,7 +39,7 @@ class UserRolePositionReworkTest extends TestCase
 
         $externalOffice = Office::where('is_external', true)->firstOrFail();
         $internalOffice = Office::where('is_internal', true)->firstOrFail();
-        $position = Position::firstOrFail();
+        $position = BarangayPosition::KAGAWAD_PEACE_ORDER;
 
         // 1. Agency user requires an external office
         $response = $this->post(route('admin.users.store'), [
@@ -65,10 +64,10 @@ class UserRolePositionReworkTest extends TestCase
             'email' => 'agency.test@partner.gov.ph',
             'role' => UserRole::AGENCY,
             'office_id' => $externalOffice->id,
-            'position_id' => $position->id,
+            'position' => $position,
             'preset' => 'staff_full',
         ]);
-        $response->assertSessionHasErrors(['position_id', 'preset']);
+        $response->assertSessionHasErrors(['position', 'preset']);
 
         // 4. Staff requires a preset and cannot have an office
         $response = $this->post(route('admin.users.store'), [
@@ -97,13 +96,13 @@ class UserRolePositionReworkTest extends TestCase
             'email' => 'valid.staff@calarian.gov.ph',
             'role' => UserRole::STAFF,
             'preset' => 'case_reviewer',
-            'position_id' => $position->id,
+            'position' => $position,
         ]);
         $response->assertRedirect(route('admin.users.index'));
         $createdStaff = User::where('email', 'valid.staff@calarian.gov.ph')->firstOrFail();
         $this->assertSame(UserRole::STAFF, $createdStaff->role);
         $this->assertTrue($createdStaff->hasPermission('cases.view_confidential'));
-        $this->assertSame($position->id, $createdStaff->personnel?->position_id);
+        $this->assertSame($position, $createdStaff->position);
     }
 
     public function test_personnel_role_migration_converts_legacy_users_to_staff(): void
@@ -134,7 +133,6 @@ class UserRolePositionReworkTest extends TestCase
         $contactsCount = EmergencyContact::count();
         $permissionsCount = Permission::count();
         $settingsCount = Setting::count();
-        $positionsCount = Position::count();
 
         // Run second time
         $this->seed(RequiredDataSeeder::class);
@@ -145,7 +143,6 @@ class UserRolePositionReworkTest extends TestCase
         $this->assertSame($contactsCount, EmergencyContact::count());
         $this->assertSame($permissionsCount, Permission::count());
         $this->assertSame($settingsCount, Setting::count());
-        $this->assertSame($positionsCount, Position::count());
     }
 
     public function test_re_running_required_data_seeder_does_not_clobber_edited_values(): void

@@ -6,7 +6,7 @@
 @section('content')
 <div class="page-heading">
   <h2>{{ $routingRule->exists ? 'Update category routing' : 'Configure category routing' }}</h2>
-  <p>Staff review the recommended office and jurisdiction before a report is routed.</p>
+  <p>Staff review the recommended partner agency or staff assignee and jurisdiction before a report is routed.</p>
   <a class="btn btn-outline btn-small" href="{{ route('admin.settings.routing-rules.index') }}">Back to routing rules</a>
 </div>
 
@@ -32,17 +32,29 @@
       </select>
       @error('category_id') <span class="field-error">{{ $message }}</span> @enderror
     </label>
-    <label for="routing-office">Responsible office
-      <select id="routing-office" name="office_id" required>
-        <option value="">Choose an office</option>
-        @foreach($offices as $office)
-          <option value="{{ $office->id }}"
-            @selected((string) old('office_id', $routingRule->office_id) === (string) $office->id)>
-            {{ $office->name }}
+    <label for="routing-agency">Partner Agency (when outside barangay authority)
+      <select id="routing-agency" name="partner_agency_id">
+        <option value="">None (within barangay)</option>
+        @foreach($partnerAgencies as $agency)
+          <option value="{{ $agency->id }}"
+            @selected((string) old('partner_agency_id', $routingRule->partner_agency_id) === (string) $agency->id)>
+            {{ $agency->name }}
           </option>
         @endforeach
       </select>
-      @error('office_id') <span class="field-error">{{ $message }}</span> @enderror
+      @error('partner_agency_id') <span class="field-error">{{ $message }}</span> @enderror
+    </label>
+    <label for="routing-assignee">Default Staff Assignee (when within barangay)
+      <select id="routing-assignee" name="default_assignee_id">
+        <option value="">Unassigned (pick during review)</option>
+        @foreach($staffUsers ?? [] as $staffUser)
+          <option value="{{ $staffUser->id }}"
+            @selected((string) old('default_assignee_id', $routingRule->default_assignee_id) === (string) $staffUser->id)>
+            {{ $staffUser->name }}@if($staffUser->position_label) ({{ $staffUser->position_label }})@endif
+          </option>
+        @endforeach
+      </select>
+      @error('default_assignee_id') <span class="field-error">{{ $message }}</span> @enderror
     </label>
     <label for="routing-note">Jurisdiction note
       <textarea id="routing-note" name="jurisdiction_note" rows="4" maxlength="2000"

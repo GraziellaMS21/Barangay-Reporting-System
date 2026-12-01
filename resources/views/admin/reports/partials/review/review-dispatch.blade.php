@@ -9,15 +9,15 @@
                 ? old('authority_mode')
                 : ($ruleWithin ? 'within' : 'beyond');
             $isInitiallyWithin = $initialMode === 'within';
-            $preferredExternalId = (old('office_id') && $externalOffices->contains('id', (int) old('office_id')))
-                ? (int) old('office_id')
-                : (int) ($routingDecision['office_id'] ?? $jurisdiction['office']?->id ?? 0);
-            $defaultAgency = $externalOffices->firstWhere('id', $preferredExternalId) ?? $externalOffices->first();
+            $preferredExternalId = (old('partner_agency_id') && $partnerAgencies->contains('id', (int) old('partner_agency_id')))
+                ? (int) old('partner_agency_id')
+                : (int) ($routingDecision['partner_agency_id'] ?? $jurisdiction['partner_agency']?->id ?? 0);
+            $defaultAgency = $partnerAgencies->firstWhere('id', $preferredExternalId) ?? $partnerAgencies->first();
             $defaultLetter = old('referral_letter', $letterTemplates[$defaultAgency?->id]['letter'] ?? '');
             $defaultResidentMessage = old('resident_message', $letterTemplates[$defaultAgency?->id]['resident_message'] ?? '');
             $defaultAgencyId = $defaultAgency?->id;
             $matchedRuleName = $routingDecision['reason'] ?? ($jurisdiction['jurisdiction_note'] ?? 'Category default');
-            $isSuggestedMatch = $routingDecision && (string) $officeDefault === (string) ($routingDecision['office_id'] ?? '');
+            $isSuggestedMatch = $routingDecision && (string) $assignedDefault === (string) ($routingDecision['default_assignee_id'] ?? '');
             $conflictHint = preg_match('/\b(disputes?|threats?|threatened|threatening|altercations?|harassment|interpersonal conflicts?)\b/iu', implode(' ', [$report->description, $report->staff_description, $report->category?->name]))
                 || \App\Models\Blotter::query()->where('source_report_id', $report->id)->exists();
             $residentMessageChips = [
@@ -75,7 +75,7 @@
 
           <input type="hidden" name="authority_mode" value="{{ $initialMode }}" data-authority-mode-input>
           <input type="hidden" name="jurisdiction_mode_override" value="0" data-jurisdiction-override-input>
-          <input type="hidden" name="agency_office_id" value="{{ $defaultAgencyId }}" data-agency-hidden-input>
+          <input type="hidden" name="partner_agency_id" value="{{ $defaultAgencyId }}" data-agency-hidden-input>
           <script type="application/json" data-routing-map>@json($routingDecisions)</script>
           <script type="application/json" data-letter-templates>@json($letterTemplates)</script>
 
@@ -92,7 +92,7 @@
               </div>
               <p class="text-xs text-slate-600 mt-1 mb-0" data-mode-note>
                 @if($isInitiallyWithin)
-                  Matched rule: <span data-matched-rule-text>{{ $matchedRuleName }}</span>. Assign it to a committee and a member.
+                  Matched rule: <span data-matched-rule-text>{{ $matchedRuleName }}</span>. Assign it directly to a barangay staff member.
                 @else
                   External referral required. A referral letter is prepared and 3-day follow-up is tracked.
                 @endif
@@ -112,46 +112,35 @@
 
           {{-- Mode A: Internal Dispatch --}}
           <div class="review-mode-block space-y-4" data-mode-block="within" @if(!$isInitiallyWithin) hidden @endif>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label for="office_id" class="text-xs font-bold text-slate-700 flex items-center gap-2 mb-1">
-                  <span>Committee / Office</span>
-                  <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200" data-suggested-badge @if(!$isSuggestedMatch) style="display:none;" @endif>
-                    <i class="fa-solid fa-check text-[9px]" aria-hidden="true"></i> Suggested
-                  </span>
-                </label>
-                <select id="office_id" name="office_id" class="w-full h-11 text-xs rounded-lg border border-slate-300 bg-white px-2.5" data-office-select @disabled(!$isInitiallyWithin)>
-                  <option value="">Select a committee</option>
-                  @foreach($offices as $office)
-                    <option value="{{ $office->id }}" data-default-assignee="{{ $office->default_assignee_id ?? '' }}" @selected((string) $officeDefault === (string) $office->id)>{{ $office->name }}</option>
-                  @endforeach
-                </select>
-                <p class="text-[11px] text-slate-500 mt-1 mb-0">The committee or office that handles this report</p>
-                <div class="text-[11px] text-blue-700 font-medium mt-1.5" data-routing-reason>
-                  @if($routingDecision)
-                    Rule: {{ $categories->firstWhere('id', $selectedCategoryId)?->name }} → {{ $routingDecision['office_name'] ?? 'No office' }}
-                  @else
-                    Select a category to see the routing recommendation.
-                  @endif
-                </div>
+            <div>
+              <label for="assigned_to" class="text-xs font-bold text-slate-700 flex items-center gap-2 mb-1">
+                <span>Assigned Staff Member</span>
+                <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200" data-suggested-badge @if(!$isSuggestedMatch) style="display:none;" @endif>
+                  <i class="fa-solid fa-check text-[9px]" aria-hidden="true"></i> Suggested
+                </span>
+              </label>
+              <select id="assigned_to" name="assigned_to" class="w-full h-11 text-xs rounded-lg border border-slate-300 bg-white px-2.5" data-assigned-select>
+                <option value="">Unassigned</option>
+                @foreach($staffUsers as $staffUser)
+                  <option value="{{ $staffUser->id }}" @selected((string) $assignedDefault === (string) $staffUser->id)>
+                    {{ $staffUser->name }}@if($staffUser->position_label) ({{ $staffUser->position_label }})@endif
+                  </option>
+                @endforeach
+              </select>
+              <p class="text-[11px] text-slate-500 mt-1 mb-0">The barangay staff member responsible for follow-through</p>
+              <div class="text-[11px] text-blue-700 font-medium mt-1.5" data-routing-reason>
+                @if($routingDecision)
+                  Rule: {{ $categories->firstWhere('id', $selectedCategoryId)?->name }} → {{ $routingDecision['default_assignee_name'] ?? 'Within barangay' }}
+                @else
+                  Select a category to see the routing recommendation.
+                @endif
               </div>
-
-              <div>
-                <label for="assigned_to" class="block text-xs font-bold text-slate-700 mb-1">Assigned to</label>
-                <select id="assigned_to" name="assigned_to" class="w-full h-11 text-xs rounded-lg border border-slate-300 bg-white px-2.5" data-assigned-select>
-                  <option value="">Unassigned</option>
-                  @foreach($staffUsers as $staffUser)
-                    <option value="{{ $staffUser->id }}" data-office-id="{{ $staffUser->office_id }}" @selected((string) $assignedDefault === (string) $staffUser->id)>{{-- committee membership --}}{{ $staffUser->name }}</option>
-                  @endforeach
-                </select>
-                <p class="text-[11px] text-slate-500 mt-1 mb-0">The committee member responsible for follow-through</p>
-                <div class="flex items-center gap-1.5 text-[11px] text-amber-700 font-medium mt-1.5" data-unassigned-note @if($assignedDefault) style="display:none;" @endif>
-                  <i class="fa-solid fa-circle-exclamation text-amber-600" aria-hidden="true"></i>
-                  <span>Optional — leaving Unassigned will not block routing.</span>
-                </div>
-                <input type="text" name="assign_reason" class="w-full h-9 text-xs rounded-lg border border-slate-300 bg-white px-2.5 mt-2" placeholder="Reason if replacing an existing assignee">
-                <p class="text-[11px] text-slate-500 mt-1 mb-0">Assignment is responsibility, not acceptance. Acceptance happens when the report is routed or referred.</p>
+              <div class="flex items-center gap-1.5 text-[11px] text-amber-700 font-medium mt-1.5" data-unassigned-note @if($assignedDefault) style="display:none;" @endif>
+                <i class="fa-solid fa-circle-exclamation text-amber-600" aria-hidden="true"></i>
+                <span>Optional — leaving Unassigned will not block routing.</span>
               </div>
+              <input type="text" name="assign_reason" class="w-full h-9 text-xs rounded-lg border border-slate-300 bg-white px-2.5 mt-2" placeholder="Reason if replacing an existing assignee">
+              <p class="text-[11px] text-slate-500 mt-1 mb-0">Assignment is responsibility, not acceptance. Acceptance happens when the report is routed or referred.</p>
             </div>
 
             <div>
@@ -179,7 +168,7 @@
                 <div class="space-y-1">
                   <div>
                     <span class="font-bold">Active Referral in Progress:</span>
-                    This report currently has an active referral (<strong class="font-mono text-amber-950">{{ $report->activeReferral->reference_no }}</strong>) to <strong>{{ $report->activeReferral->office?->name ?? 'External Agency' }}</strong> in status <span class="uppercase font-bold tracking-wide">{{ $report->activeReferral->status }}</span>.
+                    This report currently has an active referral (<strong class="font-mono text-amber-950">{{ $report->activeReferral->reference_no }}</strong>) to <strong>{{ $report->activeReferral->agencyDisplayName() }}</strong> in status <span class="uppercase font-bold tracking-wide">{{ $report->activeReferral->status }}</span>.
                   </div>
                   <p class="text-[11px] text-amber-800 m-0">
                     @if($report->activeReferral->status === 'prepared')
@@ -208,13 +197,13 @@
                 </div>
 
                 {{-- Hidden select kept for form submission & existing JS bindings --}}
-                <select id="agency_id" name="office_id" class="hidden" data-agency-select @disabled($isInitiallyWithin)>
+                <select id="agency_id" name="partner_agency_id" class="hidden" data-agency-select @disabled($isInitiallyWithin)>
                   <option value="" data-has-account="0">Select an agency</option>
-                  @foreach($externalOffices as $externalOffice)
-                    <option value="{{ $externalOffice->id }}"
-                            data-has-account="{{ $externalOffice->has_account ? '1' : '0' }}"
-                            @selected((string) $defaultAgencyId === (string) $externalOffice->id)>
-                      {{ $externalOffice->name }}
+                  @foreach($partnerAgencies as $partnerAgency)
+                    <option value="{{ $partnerAgency->id }}"
+                            data-has-account="{{ $partnerAgency->has_account ? '1' : '0' }}"
+                            @selected((string) $defaultAgencyId === (string) $partnerAgency->id)>
+                      {{ $partnerAgency->name }}
                     </option>
                   @endforeach
                 </select>
@@ -239,13 +228,13 @@
                 <div id="agency_combobox_menu"
                      class="absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg text-xs hidden">
                   <div class="p-1 space-y-0.5" id="agency_combobox_list">
-                    @foreach($externalOffices as $externalOffice)
+                    @foreach($partnerAgencies as $partnerAgency)
                       <div class="agency-option flex items-center justify-between px-3 py-2 rounded-md hover:bg-slate-50 cursor-pointer transition-colors"
-                           data-id="{{ $externalOffice->id }}"
-                           data-name="{{ $externalOffice->name }}"
-                           data-has-account="{{ $externalOffice->has_account ? '1' : '0' }}">
-                        <span class="font-medium text-slate-800">{{ $externalOffice->name }}</span>
-                        @if($externalOffice->has_account)
+                           data-id="{{ $partnerAgency->id }}"
+                           data-name="{{ $partnerAgency->name }}"
+                           data-has-account="{{ $partnerAgency->has_account ? '1' : '0' }}">
+                        <span class="font-medium text-slate-800">{{ $partnerAgency->name }}</span>
+                        @if($partnerAgency->has_account)
                           <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             <i class="fa-solid fa-circle-check text-[9px]"></i> Has account
                           </span>
@@ -331,7 +320,7 @@
               </button>
               <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1 text-xs font-bold" data-action-summary-text>
                 @if($isInitiallyWithin)
-                  Route to: {{ $officeDefault ? ($offices->firstWhere('id', $officeDefault)?->name ?? 'selected office') : 'selected office' }} · {{ $priorityLabel }}
+                  Route to: {{ $assignedDefault ? ($staffUsers->firstWhere('id', $assignedDefault)?->name ?? 'Unassigned') : 'Unassigned' }} · {{ $priorityLabel }}
                 @else
                   Refer to: {{ $defaultAgency?->name ?? 'external agency' }} · {{ $priorityLabel }}
                 @endif

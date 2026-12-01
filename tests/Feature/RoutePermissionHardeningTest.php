@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\DuplicateSuggestion;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Referral;
 use App\Models\Report;
@@ -20,7 +20,7 @@ class RoutePermissionHardeningTest extends TestCase
 
     private Category $category;
 
-    private Office $externalOffice;
+    private PartnerAgency $externalOffice;
 
     protected function setUp(): void
     {
@@ -29,7 +29,7 @@ class RoutePermissionHardeningTest extends TestCase
         $this->seed(RequiredDataSeeder::class);
         $this->category = Category::query()->where('is_active', true)->firstOrFail();
         $this->externalOffice = Office::query()->where('is_external', true)->first()
-            ?? Office::create(['name' => 'City Engineering', 'type' => 'city', 'is_internal' => false, 'is_active' => true]);
+            ?? PartnerAgency::create(['name' => 'City Engineering', 'type' => 'city', 'is_internal' => false, 'is_active' => true]);
     }
 
     public function test_bare_staff_without_permissions_receives_403_on_dashboard_reports_and_referrals(): void

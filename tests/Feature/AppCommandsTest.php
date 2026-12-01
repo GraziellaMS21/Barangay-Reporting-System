@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\BarangayCase;
 use App\Models\Permission;
-use App\Models\Position;
+use App\Models\SignatoryAssignment;
 use App\Models\User;
 use Tests\TestCase;
 
@@ -19,7 +19,7 @@ class AppCommandsTest extends TestCase
             ->expectsOutputToContain('Clean installation complete');
 
         $this->assertTrue(Permission::count() > 0);
-        $this->assertTrue(Position::count() > 0);
+        $this->assertTrue(SignatoryAssignment::count() > 0);
     }
 
     public function test_app_demo_command_runs_successfully(): void

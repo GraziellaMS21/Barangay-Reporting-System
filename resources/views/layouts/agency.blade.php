@@ -14,7 +14,7 @@
   @php
     $agencyUser = auth()->user();
     $internalAssignee = \App\Support\AssignmentWorkspace::appliesTo($agencyUser);
-    $agencyOffice = $agencyUser?->office;
+    $agencyOffice = $agencyUser?->partnerAgency;
     $isOfficeAdmin = (bool) ($agencyUser?->agencyRegistration?->is_office_admin ?? false);
     $agencyNav = config($internalAssignee ? 'navigation.admin' : 'navigation.agency', []);
     $positionTitle = $agencyUser?->agencyRegistration?->position_title ?? 'Representative';

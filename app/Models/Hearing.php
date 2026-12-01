@@ -18,7 +18,7 @@ class Hearing extends Model
         'sequence_no',
         'scheduled_at',
         'venue',
-        'presided_by_personnel_id',
+        'presided_by_user_id',
         'status',
         'complainant_attendance',
         'respondent_attendance',
@@ -52,6 +52,6 @@ class Hearing extends Model
 
     public function presidedBy(): BelongsTo
     {
-        return $this->belongsTo(Personnel::class, 'presided_by_personnel_id');
+        return $this->belongsTo(User::class, 'presided_by_user_id');
     }
 }

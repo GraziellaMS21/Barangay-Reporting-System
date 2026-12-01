@@ -3,7 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\EscalationDestination;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -17,7 +17,7 @@ class EscalationDestinationFactory extends Factory
     {
         return [
             'name' => fake()->randomElement(['City Prosecutor Office', 'Municipal Trial Court in Cities (MTCC)', 'PNP Station 8']),
-            'office_id' => Office::first()?->id ?? null,
+            'partner_agency_id' => PartnerAgency::first()?->id ?? null,
             'sort_order' => 1,
             'is_active' => true,
             'is_confirmed' => false,

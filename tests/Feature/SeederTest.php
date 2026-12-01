@@ -8,12 +8,11 @@ use App\Models\CaseType;
 use App\Models\EscalationDestination;
 use App\Models\FiscalYear;
 use App\Models\Permission;
-use App\Models\Personnel;
-use App\Models\Position;
 use App\Models\ReportTemplate;
 use App\Models\Setting;
 use App\Models\SignatoryAssignment;
 use App\Models\User;
+use App\Support\BarangayPosition;
 use Database\Seeders\DemoDataSeeder;
 use Database\Seeders\RequiredDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -31,10 +30,6 @@ class SeederTest extends TestCase
         $permCount = Permission::count();
         $this->assertSame(21, $permCount);
 
-        $posCount = Position::count();
-        $this->assertSame(5, $posCount);
-        $this->assertTrue(Position::where('is_confirmed', false)->exists());
-
         $caseTypeCount = CaseType::count();
         $this->assertSame(6, $caseTypeCount);
 
@@ -51,7 +46,6 @@ class SeederTest extends TestCase
         $this->seed(RequiredDataSeeder::class);
 
         $this->assertSame($permCount, Permission::count());
-        $this->assertSame($posCount, Position::count());
         $this->assertSame($caseTypeCount, CaseType::count());
         $this->assertSame($destCount, EscalationDestination::count());
         $this->assertSame($templateCount, ReportTemplate::count());
@@ -108,10 +102,10 @@ class SeederTest extends TestCase
         $this->assertSame('approved', $reg->status);
         $this->assertTrue($reg->is_office_admin);
 
-        // 4. Personnel
-        $this->assertTrue(Personnel::where('full_name', 'Hon. Eduardo V. Alvarez')->exists());
-        $this->assertTrue(Personnel::where('full_name', 'Maria Clara Delos Santos')->exists());
-        $this->assertTrue(Personnel::where('full_name', 'Rogelio B. Gutierrez')->exists());
+        // 4. Officials have positions directly on User accounts
+        $this->assertTrue(User::where('position', BarangayPosition::PUNONG_BARANGAY)->exists());
+        $this->assertTrue(User::where('position', BarangayPosition::BARANGAY_SECRETARY)->exists());
+        $this->assertTrue(User::where('position', BarangayPosition::BARANGAY_TANOD)->exists());
 
         // 5. Demo cases (1 filed, 1 mediation, 1 settled, 1 escalated)
         $this->assertTrue(BarangayCase::where('status', 'filed')->exists());

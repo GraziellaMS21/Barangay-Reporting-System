@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Mail\ReferralUpdateMail;
 use App\Models\Category;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Purok;
 use App\Models\Referral;
@@ -29,9 +29,9 @@ class ReferralAndProofWorkflowTest extends TestCase
 
     private Purok $purok;
 
-    private Office $internalOffice;
+    private PartnerAgency $internalOffice;
 
-    private Office $externalOffice;
+    private PartnerAgency $externalOffice;
 
     protected function setUp(): void
     {
@@ -48,13 +48,13 @@ class ReferralAndProofWorkflowTest extends TestCase
             'slug' => 'infrastructure',
             'is_active' => true,
         ]);
-        $this->internalOffice = Office::create([
+        $this->internalOffice = PartnerAgency::create([
             'name' => 'Barangay Infrastructure Office',
             'type' => 'barangay committee',
             'is_internal' => true,
             'is_external' => false,
         ]);
-        $this->externalOffice = Office::create([
+        $this->externalOffice = PartnerAgency::create([
             'name' => 'City Engineering Office',
             'type' => 'city',
             'is_internal' => false,

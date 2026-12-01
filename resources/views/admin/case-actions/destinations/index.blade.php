@@ -25,7 +25,7 @@
                     <tr>
                         <th class="py-3 px-4 w-[10%]">Order</th>
                         <th class="py-3 px-4 w-[35%]">Destination Name</th>
-                        <th class="py-3 px-4 w-[25%]">Linked Office</th>
+                        <th class="py-3 px-4 w-[25%]">Linked Partner Agency</th>
                         <th class="py-3 px-4 w-[15%]">Status</th>
                         <th class="py-3 px-4 w-[15%] text-right">Actions</th>
                     </tr>
@@ -35,7 +35,7 @@
                         <tr class="hover:bg-slate-50/70 transition-colors">
                             <td data-label="Order" class="py-3 px-4 font-mono text-slate-400">{{ $dest->sort_order }}</td>
                             <td data-label="Destination Name" class="py-3 px-4 font-bold text-slate-900">{{ $dest->name }}</td>
-                            <td data-label="Linked Office" class="py-3 px-4 text-slate-600">{{ $dest->office?->name ?? 'None' }}</td>
+                            <td data-label="Linked Partner Agency" class="py-3 px-4 text-slate-600">{{ $dest->partnerAgency?->name ?? 'None' }}</td>
                             <td data-label="Status" class="py-3 px-4">
                                 <span class="rounded px-2 py-0.5 text-[11px] font-semibold {{ $dest->is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600' }}">
                                     {{ $dest->is_active ? 'Active' : 'Inactive' }}

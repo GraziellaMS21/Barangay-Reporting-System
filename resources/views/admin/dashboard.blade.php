@@ -524,10 +524,7 @@
               @endif
             </td>
             <td data-label="Agency" class="py-3 px-3.5">
-              <div class="font-semibold text-xs text-slate-800">{{ $referral->office?->name }}</div>
-              @if($referral->office?->type)
-                <span class="inline-block text-[10px] font-medium uppercase px-1.5 py-0.2 bg-slate-100 text-slate-600 rounded mt-0.5">{{ $referral->office->type }}</span>
-              @endif
+              <div class="font-semibold text-xs text-slate-800">{{ $referral->agencyDisplayName() }}</div>
             </td>
             <td data-label="Status" class="py-3 px-3.5 whitespace-nowrap">
               @if($referral->status === 'prepared')

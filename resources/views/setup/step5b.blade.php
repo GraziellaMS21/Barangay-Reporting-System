@@ -92,16 +92,16 @@
             </x-ui.form-field>
         </div>
 
-        @if(!empty($positions) && $positions->isNotEmpty())
-            <x-ui.form-field label="Barangay Position (Optional)" name="position_id">
+        @if(!empty($positions))
+            <x-ui.form-field label="Barangay Position (Optional)" name="position">
                 <select
-                    name="position_id"
+                    name="position"
                     class="w-full text-xs rounded-lg border border-slate-300 p-2.5 bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                 >
                     <option value="">None / Unassigned Position</option>
-                    @foreach($positions as $pos)
-                        <option value="{{ $pos->id }}" @selected(old('position_id') == $pos->id)>
-                            {{ $pos->name }}
+                    @foreach($positions as $posCode => $posLabel)
+                        <option value="{{ $posCode }}" @selected(old('position') === $posCode)>
+                            {{ $posLabel }}
                         </option>
                     @endforeach
                 </select>

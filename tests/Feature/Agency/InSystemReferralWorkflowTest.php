@@ -4,7 +4,7 @@ namespace Tests\Feature\Agency;
 
 use App\Models\AgencyRegistration;
 use App\Models\FiscalYear;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Referral;
 use App\Models\Report;
@@ -19,11 +19,17 @@ class InSystemReferralWorkflowTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private User $staff;
-    private Office $externalOfficeWithAccount;
+
+    private PartnerAgency $externalOfficeWithAccount;
+
     private User $agencyUser1;
+
     private User $agencyUser2;
-    private Office $externalOfficeManual;
+
+    private PartnerAgency $externalOfficeManual;
+
     private Report $report;
 
     protected function setUp(): void
@@ -44,11 +50,8 @@ class InSystemReferralWorkflowTest extends TestCase
         ];
         $this->staff->permissions()->sync(collect($perms)->pluck('id'));
 
-        $this->externalOfficeWithAccount = Office::create([
+        $this->externalOfficeWithAccount = PartnerAgency::create([
             'name' => 'City Health Office',
-            'type' => 'external',
-            'is_external' => true,
-            'is_internal' => false,
             'is_active' => true,
         ]);
 
@@ -56,13 +59,13 @@ class InSystemReferralWorkflowTest extends TestCase
             'name' => 'Agency Officer One',
             'email' => 'cho_officer1@agency.gov.ph',
             'role' => 'agency',
-            'office_id' => $this->externalOfficeWithAccount->id,
+            'partner_agency_id' => $this->externalOfficeWithAccount->id,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
         AgencyRegistration::factory()->create([
             'user_id' => $this->agencyUser1->id,
-            'office_id' => $this->externalOfficeWithAccount->id,
+            'partner_agency_id' => $this->externalOfficeWithAccount->id,
             'status' => 'approved',
         ]);
 
@@ -70,21 +73,18 @@ class InSystemReferralWorkflowTest extends TestCase
             'name' => 'Agency Officer Two',
             'email' => 'cho_officer2@agency.gov.ph',
             'role' => 'agency',
-            'office_id' => $this->externalOfficeWithAccount->id,
+            'partner_agency_id' => $this->externalOfficeWithAccount->id,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
         AgencyRegistration::factory()->create([
             'user_id' => $this->agencyUser2->id,
-            'office_id' => $this->externalOfficeWithAccount->id,
+            'partner_agency_id' => $this->externalOfficeWithAccount->id,
             'status' => 'approved',
         ]);
 
-        $this->externalOfficeManual = Office::create([
+        $this->externalOfficeManual = PartnerAgency::create([
             'name' => 'DPWH District Office',
-            'type' => 'external',
-            'is_external' => true,
-            'is_internal' => false,
             'is_active' => true,
         ]);
 
@@ -100,7 +100,7 @@ class InSystemReferralWorkflowTest extends TestCase
     public function test_selecting_agency_with_account_dispatches_in_system_referral(): void
     {
         $response = $this->actingAs($this->staff)->patch(route('admin.reports.refer', $this->report), [
-            'office_id' => $this->externalOfficeWithAccount->id,
+            'partner_agency_id' => $this->externalOfficeWithAccount->id,
             'note' => 'Please investigate the drainage health hazard.',
             'referral_letter' => 'Formal endorsement letter to CHO.',
         ]);
@@ -136,7 +136,7 @@ class InSystemReferralWorkflowTest extends TestCase
     public function test_selecting_manual_or_unlisted_agency_sets_mode_manual_and_prepared(): void
     {
         $response = $this->actingAs($this->staff)->patch(route('admin.reports.refer', $this->report), [
-            'office_id' => $this->externalOfficeManual->id,
+            'partner_agency_id' => $this->externalOfficeManual->id,
             'note' => 'Manual letter generated for DPWH.',
             'referral_letter' => 'Endorsement letter for DPWH.',
         ]);
@@ -159,9 +159,8 @@ class InSystemReferralWorkflowTest extends TestCase
         ]);
 
         $response->assertRedirect();
-        $this->assertDatabaseHas('offices', [
+        $this->assertDatabaseHas('partner_agencies', [
             'name' => 'Bureau of Fire Protection - Substation',
-            'is_external' => true,
             'is_active' => true,
         ]);
 
@@ -175,7 +174,7 @@ class InSystemReferralWorkflowTest extends TestCase
     {
         // Refer to CHO
         $this->actingAs($this->staff)->patch(route('admin.reports.refer', $this->report), [
-            'office_id' => $this->externalOfficeWithAccount->id,
+            'partner_agency_id' => $this->externalOfficeWithAccount->id,
             'note' => 'Health investigation requested.',
         ]);
 
@@ -189,21 +188,19 @@ class InSystemReferralWorkflowTest extends TestCase
         $response->assertDontSee('09123456789');
 
         // Other agency user (create another agency)
-        $otherOffice = Office::create([
+        $otherOffice = PartnerAgency::create([
             'name' => 'CENRO Zamboanga',
-            'type' => 'external',
-            'is_external' => true,
             'is_active' => true,
         ]);
         $otherAgencyUser = User::factory()->create([
             'role' => 'agency',
-            'office_id' => $otherOffice->id,
+            'partner_agency_id' => $otherOffice->id,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
         AgencyRegistration::factory()->create([
             'user_id' => $otherAgencyUser->id,
-            'office_id' => $otherOffice->id,
+            'partner_agency_id' => $otherOffice->id,
             'status' => 'approved',
         ]);
 
@@ -215,7 +212,7 @@ class InSystemReferralWorkflowTest extends TestCase
     public function test_first_agency_user_to_acknowledge_becomes_handler(): void
     {
         $this->actingAs($this->staff)->patch(route('admin.reports.refer', $this->report), [
-            'office_id' => $this->externalOfficeWithAccount->id,
+            'partner_agency_id' => $this->externalOfficeWithAccount->id,
             'note' => 'Health referral.',
         ]);
 
@@ -236,7 +233,7 @@ class InSystemReferralWorkflowTest extends TestCase
     public function test_return_to_barangay_requires_reason_and_updates_status(): void
     {
         $this->actingAs($this->staff)->patch(route('admin.reports.refer', $this->report), [
-            'office_id' => $this->externalOfficeWithAccount->id,
+            'partner_agency_id' => $this->externalOfficeWithAccount->id,
             'note' => 'Health referral.',
         ]);
         $referral = Referral::where('report_id', $this->report->id)->firstOrFail();
@@ -266,7 +263,7 @@ class InSystemReferralWorkflowTest extends TestCase
     public function test_mark_resolved_requires_note_and_proof_photo(): void
     {
         $this->actingAs($this->staff)->patch(route('admin.reports.refer', $this->report), [
-            'office_id' => $this->externalOfficeWithAccount->id,
+            'partner_agency_id' => $this->externalOfficeWithAccount->id,
             'note' => 'Health referral.',
         ]);
         $referral = Referral::where('report_id', $this->report->id)->firstOrFail();
@@ -296,7 +293,7 @@ class InSystemReferralWorkflowTest extends TestCase
     public function test_staff_can_switch_in_system_referral_to_manual_tracking(): void
     {
         $this->actingAs($this->staff)->patch(route('admin.reports.refer', $this->report), [
-            'office_id' => $this->externalOfficeWithAccount->id,
+            'partner_agency_id' => $this->externalOfficeWithAccount->id,
             'note' => 'Health referral.',
         ]);
         $referral = Referral::where('report_id', $this->report->id)->firstOrFail();
@@ -314,7 +311,7 @@ class InSystemReferralWorkflowTest extends TestCase
     public function test_editing_endorsement_letter_stores_version_history(): void
     {
         $this->actingAs($this->staff)->patch(route('admin.reports.refer', $this->report), [
-            'office_id' => $this->externalOfficeWithAccount->id,
+            'partner_agency_id' => $this->externalOfficeWithAccount->id,
             'note' => 'Health referral.',
             'referral_letter' => 'Version 1 letter content.',
         ]);
@@ -336,7 +333,7 @@ class InSystemReferralWorkflowTest extends TestCase
     public function test_staff_can_withdraw_referral(): void
     {
         $this->actingAs($this->staff)->patch(route('admin.reports.refer', $this->report), [
-            'office_id' => $this->externalOfficeWithAccount->id,
+            'partner_agency_id' => $this->externalOfficeWithAccount->id,
             'note' => 'Health referral.',
         ]);
         $referral = Referral::where('report_id', $this->report->id)->firstOrFail();

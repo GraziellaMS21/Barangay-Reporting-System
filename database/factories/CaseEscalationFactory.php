@@ -21,7 +21,7 @@ class CaseEscalationFactory extends Factory
             'case_id' => BarangayCase::factory(),
             'escalation_destination_id' => EscalationDestination::factory(),
             'escalated_by' => User::factory(),
-            'decided_by_personnel_id' => null,
+            'decided_by_user_id' => null,
             'reason' => 'Parties failed to reach amicable settlement after multiple conciliation attempts.',
             'override_note' => null,
             'summons_count_at_time' => 3,

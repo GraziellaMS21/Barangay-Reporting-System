@@ -26,7 +26,7 @@ class SummonsFactory extends Factory
             'issued_by' => User::factory(),
             'hearing_at' => now()->addDays(5),
             'venue' => 'Barangay Hall Mediation Room',
-            'served_by_personnel_id' => null,
+            'served_by_user_id' => null,
             'served_on' => null,
             'service_result' => 'pending',
             'attendance' => 'pending',

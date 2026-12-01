@@ -4,7 +4,7 @@ namespace Tests\Feature\Agency;
 
 use App\Models\AgencyRegistration;
 use App\Models\FiscalYear;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Referral;
 use App\Models\Report;
@@ -18,11 +18,17 @@ class ReferralTransmissionAndInboxTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private User $staff;
-    private Office $officeA;
-    private Office $officeB;
+
+    private PartnerAgency $officeA;
+
+    private PartnerAgency $officeB;
+
     private User $agencyUserA;
+
     private User $agencyUserB;
+
     private ReferralService $referralService;
 
     protected function setUp(): void
@@ -39,32 +45,26 @@ class ReferralTransmissionAndInboxTest extends TestCase
         $p2 = Permission::firstOrCreate(['slug' => 'reports.view'], ['label' => 'View Reports', 'group' => 'reports']);
         $this->staff->permissions()->sync([$p1->id, $p2->id]);
 
-        $this->officeA = Office::create([
+        $this->officeA = PartnerAgency::create([
             'name' => 'City Health Office',
-            'type' => 'external',
-            'is_internal' => false,
-            'is_external' => true,
             'is_active' => true,
         ]);
 
-        $this->officeB = Office::create([
+        $this->officeB = PartnerAgency::create([
             'name' => 'Department of Social Welfare and Development',
-            'type' => 'external',
-            'is_internal' => false,
-            'is_external' => true,
             'is_active' => true,
         ]);
 
         $this->agencyUserA = User::factory()->create([
             'name' => 'Officer Health',
             'role' => 'agency',
-            'office_id' => $this->officeA->id,
+            'partner_agency_id' => $this->officeA->id,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
         AgencyRegistration::create([
             'user_id' => $this->agencyUserA->id,
-            'office_id' => $this->officeA->id,
+            'partner_agency_id' => $this->officeA->id,
             'agency_name_claimed' => $this->officeA->name,
             'position_title' => 'Liaison Officer',
             'contact_number' => '09171234567',
@@ -76,13 +76,13 @@ class ReferralTransmissionAndInboxTest extends TestCase
         $this->agencyUserB = User::factory()->create([
             'name' => 'Officer DSWD',
             'role' => 'agency',
-            'office_id' => $this->officeB->id,
+            'partner_agency_id' => $this->officeB->id,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
         AgencyRegistration::create([
             'user_id' => $this->agencyUserB->id,
-            'office_id' => $this->officeB->id,
+            'partner_agency_id' => $this->officeB->id,
             'agency_name_claimed' => $this->officeB->name,
             'position_title' => 'Liaison Officer',
             'contact_number' => '09171234567',

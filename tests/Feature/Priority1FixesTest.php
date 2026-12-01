@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\BarangayCase;
 use App\Models\Category;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Purok;
 use App\Models\Report;
 use App\Models\ResponseTemplate;
@@ -153,7 +153,7 @@ class Priority1FixesTest extends TestCase
         app(PermissionService::class)->applyPreset($staff, 'staff_full');
 
         $purok = Purok::factory()->create(['name' => 'Purok 1']);
-        $office = Office::create(['name' => 'Barangay Works', 'type' => 'barangay', 'is_internal' => true]);
+        $office = PartnerAgency::create(['name' => 'Barangay Works', 'type' => 'barangay', 'is_internal' => true]);
         $category = Category::create(['name' => 'Drainage Test', 'slug' => 'drainage-test', 'default_office_id' => $office->id, 'is_active' => true]);
 
         $report = Report::factory()->create([

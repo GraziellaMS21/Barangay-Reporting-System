@@ -45,7 +45,6 @@ class TrackController extends Controller
                 'tracking_code',
                 'report_type',
                 'category_id',
-                'office_id',
                 'purok_id',
                 'landmark',
                 'description',
@@ -63,14 +62,13 @@ class TrackController extends Controller
                 'photos:id,report_id,photo_path',
                 'purok:id,name',
                 'category:id,name,sla_hours',
-                'office:id,name',
-                'statusLogs' => fn ($query) => $query->with(['user:id,name,role', 'office:id,name'])->oldest(),
+                'statusLogs' => fn ($query) => $query->with(['user:id,name,role'])->oldest(),
                 'infoRequests' => fn ($query) => $query->with('requester:id,name')->latest(),
                 'resolutionProofs' => fn ($query) => $query->with('user:id,name')->latest(),
                 'proofPhotos' => fn ($query) => $query->oldest(),
                 'feedback',
                 // Referral tracking: only the plain-language data the resident may see.
-                'activeReferral.office:id,name',
+                'activeReferral.partnerAgency:id,name',
                 'activeReferral.updates' => fn ($query) => $query
                     ->where('visible_to_resident', true)
                     ->whereNotNull('occurred_at')
@@ -93,10 +91,10 @@ class TrackController extends Controller
         // If this concern is linked to a primary, mirror primary's public lifecycle outcome and timeline
         if ($report->primary_report_id) {
             $primary = Report::query()->with([
-                'statusLogs' => fn ($query) => $query->with(['user:id,name,role', 'office:id,name'])->oldest(),
+                'statusLogs' => fn ($query) => $query->with(['user:id,name,role'])->oldest(),
                 'resolutionProofs' => fn ($query) => $query->with('user:id,name')->latest(),
                 'proofPhotos' => fn ($query) => $query->oldest(),
-                'activeReferral.office:id,name',
+                'activeReferral.partnerAgency:id,name',
                 'activeReferral.updates' => fn ($query) => $query
                     ->where('visible_to_resident', true)
                     ->whereNotNull('occurred_at')

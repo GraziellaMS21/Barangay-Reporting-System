@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Events\ReportStatusChanged;
 use App\Events\ResolutionProposed;
 use App\Models\Category;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Purok;
 use App\Models\Referral;
@@ -270,7 +270,7 @@ class CanonicalResolutionProofTest extends TestCase
     {
         Storage::fake('public');
 
-        $externalOffice = Office::create([
+        $externalOffice = PartnerAgency::create([
             'name' => 'City Engineering',
             'type' => 'city',
             'is_internal' => false,

@@ -7,7 +7,7 @@ use App\Models\Blotter;
 use App\Models\ComplaintIntake;
 use App\Models\ComplaintNote;
 use App\Models\FiscalYear;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\RecordLink;
 use App\Models\Referral;
 use App\Models\Report;
@@ -175,10 +175,9 @@ class SharedReferralService
 
             $agencyName = trim($validated['agency_name']);
 
-            // Find matching Office if existing
-            $office = Office::query()
+            // Find matching PartnerAgency if existing
+            $partnerAgency = PartnerAgency::query()
                 ->where('name', $agencyName)
-                ->where('is_external', true)
                 ->first();
 
             $prefix = match ($recordClass) {
@@ -199,8 +198,7 @@ class SharedReferralService
                 'referralable_type' => $recordClass,
                 'referralable_id' => $record->id,
                 'report_id' => $record instanceof Report ? $record->id : null,
-                'office_id' => $office?->id,
-                'agency_id' => $office?->id,
+                'partner_agency_id' => $partnerAgency?->id,
                 'agency_name' => $agencyName,
                 'contact_person' => $validated['contact_person'] ?? null,
                 'reference_no' => $refNo,

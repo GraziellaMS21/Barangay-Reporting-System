@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Events\ResolutionProposed;
 use App\Listeners\Notifications\SendResolutionProposed;
 use App\Models\Category;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Purok;
 use App\Models\Referral;
@@ -36,9 +36,9 @@ class ConcernManagementLifecycleTest extends TestCase
 
     private Purok $purok;
 
-    private Office $internalOffice;
+    private PartnerAgency $internalOffice;
 
-    private Office $externalAgency;
+    private PartnerAgency $externalAgency;
 
     protected function setUp(): void
     {
@@ -60,7 +60,7 @@ class ConcernManagementLifecycleTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->internalOffice = Office::create([
+        $this->internalOffice = PartnerAgency::create([
             'name' => 'Barangay Tanod Executive Office',
             'type' => 'barangay committee',
             'is_internal' => true,
@@ -68,7 +68,7 @@ class ConcernManagementLifecycleTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->externalAgency = Office::create([
+        $this->externalAgency = PartnerAgency::create([
             'name' => 'Zamboanga City Water District (ZCWD)',
             'type' => 'external',
             'is_internal' => false,

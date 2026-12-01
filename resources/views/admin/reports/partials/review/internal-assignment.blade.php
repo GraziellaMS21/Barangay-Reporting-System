@@ -4,7 +4,7 @@
 <div data-assignment-monitor data-monitor-url="{{ route('admin.reports.assignment-monitor', $report) }}" class="space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 p-3.5">
         <div class="min-w-0 text-xs text-slate-800">
-            <div class="text-sm font-bold">{{ $report->office?->name ?? 'Committee not assigned' }}</div>
+            <div class="text-sm font-bold">{{ $report->assignee?->position_label ?? 'Barangay Staff' }}</div>
             <div>Assigned to <strong>{{ $report->status === 'returned_to_staff' ? 'No active assignee' : ($report->assignee?->name ?? 'Unassigned') }}</strong> · {{ $report->category?->name ?? 'Uncategorized' }} · {{ $report->urgency ?? 'Normal' }}</div>
         </div>
         @if($stages[1]['current'])

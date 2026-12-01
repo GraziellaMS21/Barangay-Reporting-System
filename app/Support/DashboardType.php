@@ -20,7 +20,7 @@ enum DashboardType: string
             $user->hasPermission('reports.assign') => self::Intake,
             $user->hasPermission('cases.summons') => self::Lupon,
             $user->hasPermission('cases.view_confidential'), $user->hasPermission('reports_center.view') => self::Oversight,
-            $user->office_id !== null && $user->hasPermission('reports.view') => self::Office,
+            $user->hasPermission('reports.view') => self::Office,
             default => self::Minimal,
         };
     }

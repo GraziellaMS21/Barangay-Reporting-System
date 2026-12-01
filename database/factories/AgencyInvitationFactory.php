@@ -3,7 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\AgencyInvitation;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -17,7 +17,7 @@ class AgencyInvitationFactory extends Factory
     public function definition(): array
     {
         return [
-            'office_id' => Office::factory(),
+            'partner_agency_id' => PartnerAgency::factory(),
             'email' => fake()->safeEmail(),
             'token_hash' => hash('sha256', fake()->uuid()),
             'invited_by' => User::factory(),

@@ -4,12 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\EmergencyContact;
 use App\Models\Permission;
-use App\Models\Personnel;
-use App\Models\Position;
 use App\Models\Purok;
 use App\Models\Setting;
+use App\Models\SignatoryAssignment;
 use App\Models\User;
 use App\Services\GeminiService;
+use App\Support\BarangayPosition;
 use App\Support\WorkingDays;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -98,14 +98,17 @@ class FirstRunImprovementsTest extends TestCase
         $admin = $this->adminUser();
 
         Setting::create(['key' => 'barangay.test_unconfirmed', 'value' => 'foo', 'is_confirmed' => false]);
-        Position::firstOrCreate(['code' => 'test_pos'], ['name' => 'Test Pos', 'is_confirmed' => false]);
+        SignatoryAssignment::firstOrCreate(
+            ['document_type' => 'summons', 'role_label' => 'Prepared by'],
+            ['position' => BarangayPosition::BARANGAY_SECRETARY, 'is_confirmed' => false]
+        );
 
         $this->actingAs($admin)
             ->post(route('admin.pending.confirm-all'))
             ->assertRedirect(route('admin.pending.index'));
 
         $this->assertSame(0, Setting::where('is_confirmed', false)->where('key', '!=', 'system.setup_completed')->count());
-        $this->assertSame(0, Position::where('is_confirmed', false)->count());
+        $this->assertSame(0, SignatoryAssignment::where('is_confirmed', false)->count());
     }
 
     public function test_setup_token_hotlines_and_auto_personnel_enrollment(): void
@@ -162,7 +165,8 @@ class FirstRunImprovementsTest extends TestCase
 
         $admin = User::where('email', 'pb.alvarez@calarian.gov.ph')->first();
         $this->assertNotNull($admin);
-        $this->assertTrue(Personnel::where('user_id', $admin->id)->where('is_signatory', true)->exists());
+        $this->assertSame(BarangayPosition::PUNONG_BARANGAY, $admin->position);
+        $this->assertTrue($admin->is_signatory);
         $this->assertNull(Setting::where('key', 'system.setup_token')->first());
     }
 }

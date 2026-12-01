@@ -66,14 +66,14 @@ class SummonsController extends Controller
         $validated = $request->validate([
             'service_result' => ['required', 'string', Rule::in(['received', 'refused', 'not_found', 'other'])],
             'served_on' => ['required', 'date'],
-            'served_by_personnel_id' => ['nullable', 'integer', Rule::exists('personnel', 'id')],
+            'served_by_user_id' => ['nullable', 'integer', Rule::exists('users', 'id')],
             'remarks' => ['nullable', 'string'],
         ]);
 
         $summons->update([
             'service_result' => $validated['service_result'],
             'served_on' => $validated['served_on'],
-            'served_by_personnel_id' => $validated['served_by_personnel_id'] ?? $summons->served_by_personnel_id,
+            'served_by_user_id' => $validated['served_by_user_id'] ?? $summons->served_by_user_id,
             'remarks' => $validated['remarks'] ?? $summons->remarks,
         ]);
 

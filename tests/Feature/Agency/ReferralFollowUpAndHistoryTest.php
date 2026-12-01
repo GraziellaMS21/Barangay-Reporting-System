@@ -5,10 +5,9 @@ namespace Tests\Feature\Agency;
 use App\Mail\ReferralUpdateMail;
 use App\Models\AgencyRegistration;
 use App\Models\FiscalYear;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Referral;
-use App\Models\ReferralUpdate;
 use App\Models\Report;
 use App\Models\User;
 use App\Services\ReferralService;
@@ -21,9 +20,13 @@ class ReferralFollowUpAndHistoryTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private User $staff;
-    private Office $office;
+
+    private PartnerAgency $office;
+
     private User $agencyUser;
+
     private ReferralService $referralService;
 
     protected function setUp(): void
@@ -42,24 +45,21 @@ class ReferralFollowUpAndHistoryTest extends TestCase
         ];
         $this->staff->permissions()->sync(collect($perms)->pluck('id'));
 
-        $this->office = Office::create([
+        $this->office = PartnerAgency::create([
             'name' => 'Department of Social Welfare and Development',
-            'type' => 'external',
-            'is_internal' => false,
-            'is_external' => true,
             'is_active' => true,
         ]);
 
         $this->agencyUser = User::factory()->create([
             'name' => 'Officer DSWD',
             'role' => 'agency',
-            'office_id' => $this->office->id,
+            'partner_agency_id' => $this->office->id,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
         AgencyRegistration::create([
             'user_id' => $this->agencyUser->id,
-            'office_id' => $this->office->id,
+            'partner_agency_id' => $this->office->id,
             'agency_name_claimed' => $this->office->name,
             'position_title' => 'Social Welfare Officer',
             'contact_number' => '09171112233',
@@ -127,11 +127,8 @@ class ReferralFollowUpAndHistoryTest extends TestCase
         $response->assertSee('Site inspection completed by social worker.');
 
         // Reopening / Preparing a new referral to another agency preserves referral1 in parent history
-        $office2 = Office::create([
+        $office2 = PartnerAgency::create([
             'name' => 'City Charity Foundation',
-            'type' => 'external',
-            'is_internal' => false,
-            'is_external' => true,
             'is_active' => true,
         ]);
 

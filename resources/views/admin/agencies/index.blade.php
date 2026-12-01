@@ -185,11 +185,11 @@
               <td data-label="Actions" class="py-4 px-5 text-right whitespace-nowrap">
                 <div class="flex items-center justify-end gap-2">
                   <button type="button"
-                          onclick="openEditAgencyModal({{ $agency->id }}, '{{ addslashes($agency->name) }}', '{{ addslashes($agency->code ?? '') }}', '{{ addslashes($agency->description ?? '') }}', '{{ addslashes($agency->email ?? '') }}', '{{ addslashes($agency->phone ?? '') }}', '{{ addslashes($agency->contact_person ?? '') }}', {{ $agency->is_active ? 'true' : 'false' }})"
+                          onclick="openEditAgencyModal({{ $agency->id }}, '{{ addslashes($agency->name) }}', '{{ addslashes($agency->code ?? '') }}', '{{ addslashes($agency->description ?? '') }}', '{{ addslashes($agency->contact_email ?? '') }}', '{{ addslashes($agency->contact_phone ?? '') }}', '{{ addslashes($agency->contact_person ?? '') }}', {{ $agency->is_active ? 'true' : 'false' }})"
                           class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 transition-colors">
                     <i class="fa-solid fa-pen text-[10px] mr-1"></i> Edit
                   </button>
-                  <form method="POST" action="{{ route('admin.agencies.offices.toggle', $agency) }}" class="inline">
+                  <form method="POST" action="{{ route('admin.agencies.partners.toggle', $agency) }}" class="inline">
                     @csrf
                     <button type="submit" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold {{ $agency->is_active ? 'text-rose-600 hover:bg-rose-50 border-rose-200' : 'text-emerald-600 hover:bg-emerald-50 border-emerald-200' }} border transition-colors">
                       {{ $agency->is_active ? 'Deactivate' : 'Activate' }}
@@ -230,8 +230,8 @@
                 <div class="text-sm font-semibold text-slate-800">{{ $reg->user?->name ?? 'N/A' }}</div>
                 <div class="text-[11px] text-slate-400 mt-0.5">{{ $reg->position_title }} · {{ $reg->contact_number }}</div>
               </td>
-              <td data-label="Office" class="py-3.5 px-5 text-xs text-slate-600">
-                {{ $reg->office?->name ?? 'Unassigned' }}
+              <td data-label="Partner Agency" class="py-3.5 px-5 text-xs text-slate-600">
+                {{ $reg->partnerAgency?->name ?? 'Unassigned' }}
               </td>
               <td data-label="Role" class="py-3.5 px-5">
                 @if($reg->is_office_admin)
@@ -293,7 +293,7 @@
         <i class="fa-solid fa-xmark text-lg"></i>
       </button>
     </div>
-    <form method="POST" action="{{ route('admin.agencies.offices.store') }}" class="space-y-4 mt-4">
+    <form method="POST" action="{{ route('admin.agencies.partners.store') }}" class="space-y-4 mt-4">
       @csrf
       <div>
         <label class="block text-xs font-semibold text-slate-700 mb-1">Agency Name *</label>
@@ -463,7 +463,7 @@
 
 <script>
   function openEditAgencyModal(id, name, code, description, email, phone, contactPerson, isActive) {
-    document.getElementById('editAgencyForm').action = "{{ url('admin/agencies/offices') }}/" + id;
+    document.getElementById('editAgencyForm').action = "{{ url('admin/agencies/partners') }}/" + id;
     document.getElementById('edit_agency_name').value = name;
     document.getElementById('edit_agency_code').value = code || '';
     document.getElementById('edit_agency_description').value = description || '';
@@ -475,7 +475,7 @@
   }
 
   function openAddUserModal(agencyId, agencyName) {
-    document.getElementById('addUserForm').action = "{{ url('admin/agencies/offices') }}/" + agencyId + "/users";
+    document.getElementById('addUserForm').action = "{{ url('admin/agencies/partners') }}/" + agencyId + "/users";
     document.getElementById('addUserAgencyName').textContent = 'For ' + agencyName;
     document.getElementById('addUserModal').showModal();
   }

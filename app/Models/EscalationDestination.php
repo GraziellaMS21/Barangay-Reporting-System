@@ -16,7 +16,7 @@ class EscalationDestination extends Model
 
     protected $fillable = [
         'name',
-        'office_id',
+        'partner_agency_id',
         'sort_order',
         'is_active',
         'is_confirmed',
@@ -31,9 +31,9 @@ class EscalationDestination extends Model
         ];
     }
 
-    public function office(): BelongsTo
+    public function partnerAgency(): BelongsTo
     {
-        return $this->belongsTo(Office::class);
+        return $this->belongsTo(PartnerAgency::class, 'partner_agency_id');
     }
 
     public function escalations(): HasMany

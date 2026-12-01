@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Report;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -38,7 +38,7 @@ class ReportReviewStepperTest extends TestCase
         $this->actingAsAdmin();
         $report = Report::factory()->create(['status' => 'submitted']);
         $payload = $this->payload($report);
-        $office = Office::create(['name' => 'Infrastructure', 'type' => 'internal', 'is_internal' => true, 'is_active' => true]);
+        $office = PartnerAgency::create(['name' => 'Infrastructure', 'type' => 'internal', 'is_internal' => true, 'is_active' => true]);
         $this->patch(route('admin.reports.review', $report), $payload)->assertSessionHasNoErrors();
         $this->get(route('admin.reports.show', $report))->assertSee('data-default-step="2"', false);
         $this->patch(route('admin.reports.review', $report), $payload)->assertUnprocessable();

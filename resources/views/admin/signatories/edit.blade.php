@@ -7,13 +7,13 @@
 <form method="POST" action="{{ route('admin.signatories.update') }}">
     @csrf
 
-    <x-ui.page-header title="Signatories Matrix Configuration" subtitle="Assign which barangay position signs Prepared by, Noted by, and Approved by blocks on each official document.">
+    <x-ui.page-header title="Signatories Matrix Configuration" subtitle="Assign which user account or barangay position signs Prepared by, Noted by, and Approved by blocks on each official document.">
         <x-slot:actions>
             @if($unconfirmedCount > 0)
                 <x-ui.pending-badge :count="$unconfirmedCount" />
             @endif
-            <x-ui.button variant="secondary" :href="route('admin.personnel.index')">
-                <i class="fa-solid fa-users"></i> Personnel
+            <x-ui.button variant="secondary" :href="route('admin.users.index')">
+                <i class="fa-solid fa-users-gear"></i> User Accounts
             </x-ui.button>
             <x-ui.button type="submit" variant="primary">
                 <i class="fa-solid fa-floppy-disk"></i> Save Signatories Matrix
@@ -47,17 +47,31 @@
                 @foreach(['prepared_by', 'noted_by', 'approved_by'] as $roleKey)
                     @php
                         $currentAssignment = $row['assignments'][$roleKey] ?? null;
+                        $currentValue = $currentAssignment?->user_id
+                            ? 'user:' . $currentAssignment->user_id
+                            : ($currentAssignment?->position ? 'pos:' . $currentAssignment->position : '');
                     @endphp
                     <td class="px-4 py-3">
                         <select name="assignments[{{ $docType }}][{{ $roleKey }}]"
                                 aria-label="{{ $row['label'] }} {{ $roleKey }}"
                                 class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm bg-white">
                             <option value="">— None —</option>
-                            @foreach($positions as $pos)
-                                <option value="{{ $pos->id }}" @selected($currentAssignment && (int) $currentAssignment->position_id === (int) $pos->id)>
-                                    {{ $pos->name }}
-                                </option>
-                            @endforeach
+                            <optgroup label="By Position (Auto-resolve active official)">
+                                @foreach($positions as $posCode => $posLabel)
+                                    <option value="pos:{{ $posCode }}" @selected($currentValue === 'pos:' . $posCode)>
+                                        {{ $posLabel }}
+                                    </option>
+                                @endforeach
+                            </optgroup>
+                            @if($signatoryUsers->isNotEmpty())
+                                <optgroup label="Specific User Account">
+                                    @foreach($signatoryUsers as $sigUser)
+                                        <option value="user:{{ $sigUser->id }}" @selected($currentValue === 'user:' . $sigUser->id)>
+                                            {{ $sigUser->name }}{{ $sigUser->position_label ? ' (' . $sigUser->position_label . ')' : '' }}
+                                        </option>
+                                    @endforeach
+                                </optgroup>
+                            @endif
                         </select>
                     </td>
                 @endforeach

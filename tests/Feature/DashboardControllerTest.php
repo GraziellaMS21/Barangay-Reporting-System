@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\DuplicateSuggestion;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Purok;
 use App\Models\Referral;
@@ -58,7 +58,7 @@ class DashboardControllerTest extends TestCase
         $unreviewedReport = Report::factory()->create(['status' => 'submitted']);
         $candidateReport = Report::factory()->create(['status' => 'under_review']);
         $emergencyReport = Report::factory()->create(['status' => 'emergency_flagged']);
-        $office = Office::create([
+        $office = PartnerAgency::create([
             'name' => 'City Engineering',
             'type' => 'city',
             'is_internal' => false,
@@ -108,7 +108,7 @@ class DashboardControllerTest extends TestCase
             'status' => 'in_progress',
             'urgency' => 'High',
         ]);
-        $office = Office::create([
+        $office = PartnerAgency::create([
             'name' => 'Private Referral Office',
             'type' => 'city',
             'is_internal' => false,
@@ -317,7 +317,7 @@ class DashboardControllerTest extends TestCase
             'risk_weight' => 1,
             'is_active' => true,
         ]);
-        $office = Office::create([
+        $office = PartnerAgency::create([
             'name' => 'Public Works',
             'type' => 'barangay',
             'is_internal' => true,

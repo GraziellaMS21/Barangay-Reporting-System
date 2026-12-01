@@ -26,7 +26,11 @@
       $unconfirmedCount = 0;
       if ($currentUser->hasPermission('settings.manage')) {
           try {
-              $unconfirmedCount = app(\App\Services\SettingsService::class)->unconfirmed()->count();
+              $unconfirmedCount = \App\Models\Setting::where('is_confirmed', false)->where('key', '!=', 'system.setup_completed')->count()
+                  + \App\Models\SignatoryAssignment::where('is_confirmed', false)->count()
+                  + \App\Models\CaseType::where('is_confirmed', false)->count()
+                  + \App\Models\EscalationDestination::where('is_confirmed', false)->count()
+                  + \App\Models\ReportTemplate::where('is_confirmed', false)->count();
           } catch (\Throwable) {}
       }
     @endphp

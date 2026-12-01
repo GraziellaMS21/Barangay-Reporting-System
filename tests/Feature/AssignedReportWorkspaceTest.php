@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\InfoRequest;
-use App\Models\Office;
 use App\Models\Permission;
 use App\Models\Report;
 use App\Models\ReportThreadMessage;
@@ -50,9 +49,9 @@ class AssignedReportWorkspaceTest extends TestCase
             'from_status' => 'routed', 'to_status' => 'routed', 'expected_completion_date' => now()->subDay()->toDateString(),
         ]);
         $otherReport->update(['due_at' => now()->subDay()]);
-        $pending = Report::factory()->create(['assigned_to' => $worker->id, 'office_id' => $worker->office_id, 'status' => 'in_progress']);
+        $pending = Report::factory()->create(['assigned_to' => $worker->id, 'status' => 'in_progress']);
         $finished = Report::factory()->create([
-            'assigned_to' => $worker->id, 'office_id' => $worker->office_id, 'status' => 'resolved', 'resolved_at' => now(),
+            'assigned_to' => $worker->id, 'status' => 'resolved', 'resolved_at' => now(),
         ]);
         foreach ([$overdue, $finished, $otherReport] as $report) {
             DB::table('report_assignment_history')->insert([
@@ -111,11 +110,11 @@ class AssignedReportWorkspaceTest extends TestCase
         $this->get(route('assignments.index', ['q' => $otherReport->tracking_code]))
             ->assertOk()->assertSee('No reports match your filters.')->assertDontSee('View concern');
         Report::factory()->count(16)->create([
-            'assigned_to' => $worker->id, 'office_id' => $worker->office_id, 'status' => 'routed',
+            'assigned_to' => $worker->id, 'status' => 'routed',
             'description' => 'Scoped pagination sample.',
         ]);
         $resolved = Report::factory()->create([
-            'assigned_to' => $worker->id, 'office_id' => $worker->office_id,
+            'assigned_to' => $worker->id,
             'status' => 'resolved', 'description' => 'Scoped pagination sample.',
         ]);
         $this->get(route('assignments.index', ['status' => 'routed', 'q' => 'pagination']))
@@ -175,7 +174,7 @@ class AssignedReportWorkspaceTest extends TestCase
         $this->assertDatabaseMissing('report_assignment_history', ['active_report_id' => $report->id, 'in_progress_at' => null]);
         $this->assertDatabaseMissing('report_assignment_history', ['active_report_id' => $report->id, 'resolved_at' => null]);
 
-        $otherAssignment = Report::factory()->create(['assigned_to' => $worker->id, 'office_id' => $worker->office_id, 'status' => 'routed']);
+        $otherAssignment = Report::factory()->create(['assigned_to' => $worker->id, 'status' => 'routed']);
         $this->post(route('assignments.return', $otherAssignment))->assertSessionHasErrors('reason');
         $this->post(route('assignments.return', $otherAssignment), ['reason' => 'Wrong destination.'])->assertSessionHasNoErrors();
         $this->assertSame('returned_to_staff', $otherAssignment->fresh()->status);
@@ -203,7 +202,7 @@ class AssignedReportWorkspaceTest extends TestCase
         $this->get(route('admin.reports.index'))->assertOk();
         $this->patch(route('admin.reports.review', $report), [
             'intent' => 'route', 'category_id' => $report->category_id, 'staff_description' => 'Garbage collection needed.',
-            'urgency' => 'Low', 'office_id' => $health->office_id, 'assigned_to' => $health->id,
+            'urgency' => 'Low', 'assigned_to' => $health->id,
             'authority_mode' => 'within', 'assignee_instruction' => 'Inspect the collection site.',
         ])->assertSessionHasNoErrors()->assertSessionHas('success');
         $this->assertSame('routed', $report->fresh()->status);
@@ -249,7 +248,7 @@ class AssignedReportWorkspaceTest extends TestCase
         $this->actingAs($peace)->get(route('admin.reports.index'))->assertOk();
         $this->post(route('admin.reports.thread.store', $report), ['body' => 'Oversight message.'])->assertForbidden();
         $this->get(route('assignments.index'))->assertForbidden();
-        foreach (['pangkat', 'bhw', 'maintenance'] as $account) {
+        foreach (['bhw', 'maintenance'] as $account) {
             $this->actingAs(User::where('email', $account.'@calarian.gov.ph')->firstOrFail())
                 ->get(route('assignments.index'))->assertOk();
         }
@@ -262,7 +261,7 @@ class AssignedReportWorkspaceTest extends TestCase
         config(['reports.assignee_committee_visibility' => true]);
         app(SettingsService::class)->set('closure_mode', 'staff_verification');
 
-        $this->actingAs($worker)->get(route('assignments.show', $otherReport))->assertOk()->assertDontSee('Post update');
+        $this->actingAs($worker)->get(route('assignments.show', $otherReport))->assertNotFound();
         $this->post(route('assignments.return', $otherReport), ['reason' => 'Wrong destination.'])->assertForbidden();
         $this->post(route('assignments.resolve', $report), [
             'note' => 'Work completed.',
@@ -397,17 +396,16 @@ class AssignedReportWorkspaceTest extends TestCase
 
     private function assignments(): array
     {
-        $office = Office::create(['name' => 'Sanitation', 'type' => 'internal', 'is_internal' => true]);
-        $worker = User::factory()->create(['role' => 'staff', 'office_id' => $office->id]);
-        $other = User::factory()->create(['role' => 'staff', 'office_id' => $office->id]);
+        $worker = User::factory()->create(['role' => 'staff']);
+        $other = User::factory()->create(['role' => 'staff']);
         Permission::firstOrCreate(['slug' => 'reports.view'], ['label' => 'View concerns', 'group' => 'reports']);
         foreach ([$worker, $other] as $user) {
             app(PermissionService::class)->sync($user, ['reports.view']);
         }
 
         return [$worker, $other,
-            Report::factory()->create(['assigned_to' => $worker->id, 'office_id' => $office->id, 'status' => 'routed']),
-            Report::factory()->create(['assigned_to' => $other->id, 'office_id' => $office->id, 'status' => 'routed']),
+            Report::factory()->create(['assigned_to' => $worker->id, 'status' => 'routed']),
+            Report::factory()->create(['assigned_to' => $other->id, 'status' => 'routed']),
         ];
     }
 }

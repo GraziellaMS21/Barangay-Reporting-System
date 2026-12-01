@@ -7,7 +7,7 @@ use App\Models\BarangayCase;
 use App\Models\CaseParty;
 use App\Models\EscalationDestination;
 use App\Models\FiscalYear;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Party;
 use App\Models\Permission;
 use App\Models\Referral;
@@ -35,13 +35,13 @@ class AgencyReferralActionsTest extends TestCase
 
     public function test_due_for_follow_up_returns_only_open_overdue_referrals(): void
     {
-        $office = Office::create(['name' => 'City Social Welfare', 'type' => 'external', 'is_external' => true, 'is_active' => true]);
+        $office = PartnerAgency::create(['name' => 'City Social Welfare', 'is_active' => true]);
         $report = Report::factory()->create();
 
         // 1. Open and past follow-up (due)
         $due1 = Referral::create([
             'report_id' => $report->id,
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'status' => 'sent',
             'follow_up_at' => now()->subDay(),
             'referral_text' => 'Due referral 1',
@@ -50,7 +50,7 @@ class AgencyReferralActionsTest extends TestCase
         // 2. Open and today's follow-up (due)
         $due2 = Referral::create([
             'report_id' => $report->id,
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'status' => 'acknowledged',
             'follow_up_at' => today(),
             'referral_text' => 'Due referral 2',
@@ -59,7 +59,7 @@ class AgencyReferralActionsTest extends TestCase
         // 3. Open and future follow-up (not due)
         Referral::create([
             'report_id' => $report->id,
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'status' => 'sent',
             'follow_up_at' => now()->addDays(3),
             'referral_text' => 'Future referral',
@@ -68,7 +68,7 @@ class AgencyReferralActionsTest extends TestCase
         // 4. Closed referral (even if follow_up_at is past, it is not due)
         Referral::create([
             'report_id' => $report->id,
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'status' => 'closed',
             'follow_up_at' => now()->subDays(5),
             'referral_text' => 'Closed referral',
@@ -80,7 +80,7 @@ class AgencyReferralActionsTest extends TestCase
         $this->assertTrue($dueReferrals->contains('id', $due1->id));
         $this->assertTrue($dueReferrals->contains('id', $due2->id));
         $this->assertCount(2, $dueReferrals);
-        $this->assertTrue($dueReferrals->first()->relationLoaded('office'));
+        $this->assertTrue($dueReferrals->first()->relationLoaded('partnerAgency'));
     }
 
     public function test_create_from_case_creates_referral_and_dossier_attachment(): void
@@ -139,23 +139,23 @@ class AgencyReferralActionsTest extends TestCase
 
     public function test_agency_user_can_upload_and_download_attachment(): void
     {
-        $office = Office::create(['name' => 'PNP Maritime', 'type' => 'external', 'is_external' => true, 'is_active' => true]);
+        $office = PartnerAgency::create(['name' => 'PNP Maritime', 'is_active' => true]);
         $agencyUser = User::factory()->create([
             'role' => 'agency',
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
         AgencyRegistration::factory()->create([
             'user_id' => $agencyUser->id,
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'status' => 'approved',
         ]);
 
         $report = Report::factory()->create();
         $referral = Referral::create([
             'report_id' => $report->id,
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'reference_no' => 'REF-PNP-001',
             'status' => 'sent',
             'referral_text' => 'Incident investigation',
@@ -190,25 +190,25 @@ class AgencyReferralActionsTest extends TestCase
 
     public function test_agency_user_cannot_access_attachments_of_other_office_referrals(): void
     {
-        $officeA = Office::create(['name' => 'Office A', 'type' => 'external', 'is_external' => true, 'is_active' => true]);
-        $officeB = Office::create(['name' => 'Office B', 'type' => 'external', 'is_external' => true, 'is_active' => true]);
+        $officeA = PartnerAgency::create(['name' => 'Office A', 'is_active' => true]);
+        $officeB = PartnerAgency::create(['name' => 'Office B', 'is_active' => true]);
 
         $agencyUserA = User::factory()->create([
             'role' => 'agency',
-            'office_id' => $officeA->id,
+            'partner_agency_id' => $officeA->id,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
         AgencyRegistration::factory()->create([
             'user_id' => $agencyUserA->id,
-            'office_id' => $officeA->id,
+            'partner_agency_id' => $officeA->id,
             'status' => 'approved',
         ]);
 
         $report = Report::factory()->create();
         $referralB = Referral::create([
             'report_id' => $report->id,
-            'office_id' => $officeB->id,
+            'partner_agency_id' => $officeB->id,
             'reference_no' => 'REF-OFFICE-B',
             'status' => 'sent',
             'referral_text' => 'Confidential investigation',
@@ -247,12 +247,12 @@ class AgencyReferralActionsTest extends TestCase
         $permission = Permission::firstOrCreate(['slug' => 'referrals.manage'], ['label' => 'Manage Referrals', 'group' => 'referrals']);
         $staff->permissions()->attach($permission);
 
-        $office = Office::create(['name' => 'City Health', 'type' => 'external', 'is_external' => true, 'is_active' => true]);
+        $office = PartnerAgency::create(['name' => 'City Health', 'is_active' => true]);
         $report = Report::factory()->create();
 
         $referral = Referral::create([
             'report_id' => $report->id,
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'reference_no' => 'REF-HLTH-001',
             'status' => 'prepared',
             'referral_text' => 'Health inspection requested',
@@ -281,12 +281,12 @@ class AgencyReferralActionsTest extends TestCase
     public function test_printable_referral_letter_renders_correctly(): void
     {
         $staff = User::factory()->create(['role' => 'admin']);
-        $office = Office::create(['name' => 'DSWD Field Office', 'type' => 'external', 'is_external' => true, 'is_active' => true]);
+        $office = PartnerAgency::create(['name' => 'DSWD Field Office', 'is_active' => true]);
         $report = Report::factory()->create();
 
         $referral = Referral::create([
             'report_id' => $report->id,
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'reference_no' => 'REF-DSWD-2026-009',
             'status' => 'sent',
             'referral_text' => 'Emergency shelter assistance required for family.',
@@ -302,7 +302,7 @@ class AgencyReferralActionsTest extends TestCase
     public function test_admin_dashboard_and_referral_index_handle_case_referrals_without_report(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        $office = Office::create(['name' => 'Prosecutor Office', 'type' => 'external', 'is_external' => true, 'is_active' => true]);
+        $office = PartnerAgency::create(['name' => 'Prosecutor Office', 'is_active' => true]);
         $case = BarangayCase::create([
             'fiscal_year_id' => $this->fy->id,
             'case_number' => 'CASE-2026-9999',
@@ -317,7 +317,7 @@ class AgencyReferralActionsTest extends TestCase
         $referral = Referral::create([
             'report_id' => null,
             'case_id' => $case->id,
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'reference_no' => 'REF-CASE-9999',
             'status' => 'prepared',
             'referral_text' => 'Prosecution escalation',

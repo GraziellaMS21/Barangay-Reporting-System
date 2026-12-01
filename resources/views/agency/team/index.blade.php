@@ -7,8 +7,8 @@
 <div class="space-y-6">
   <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
     <div>
-      <h2 class="text-lg font-bold text-slate-900">{{ auth()->user()->office?->name }} Portal Team</h2>
-      <p class="text-sm text-slate-500">Manage user access and colleague invitations for your department.</p>
+      <h2 class="text-lg font-bold text-slate-900">{{ auth()->user()->partnerAgency?->name }} Portal Team</h2>
+      <p class="text-sm text-slate-500">Manage user access and colleague invitations for your agency.</p>
     </div>
   </div>
 
@@ -18,7 +18,7 @@
       <x-ui.card>
         <div class="border-b border-slate-200 pb-3 mb-4">
           <h3 class="text-sm font-bold text-slate-900">Current Team Members</h3>
-          <p class="text-xs text-slate-500">Colleagues with active access to {{ auth()->user()->office?->name }} referrals.</p>
+          <p class="text-xs text-slate-500">Colleagues with active access to {{ auth()->user()->partnerAgency?->name }} referrals.</p>
         </div>
 
         <x-ui.table>

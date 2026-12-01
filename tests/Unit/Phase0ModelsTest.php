@@ -6,9 +6,10 @@ use App\Models\BarangayCase;
 use App\Models\CaseType;
 use App\Models\FiscalYear;
 use App\Models\Permission;
-use App\Models\Position;
 use App\Models\Report;
+use App\Models\SignatoryAssignment;
 use App\Models\User;
+use App\Support\BarangayPosition;
 use App\Support\CaseStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -20,17 +21,18 @@ class Phase0ModelsTest extends TestCase
     public function test_has_confirmation_trait_works(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        $position = Position::create([
-            'name' => 'Lupon Member',
-            'code' => 'lupon_member',
+        $signatory = SignatoryAssignment::create([
+            'document_type' => 'summons',
+            'role_label' => 'Prepared by',
+            'position' => BarangayPosition::BARANGAY_SECRETARY,
             'is_confirmed' => false,
         ]);
 
-        $this->assertCount(1, Position::unconfirmed()->get());
+        $this->assertCount(1, SignatoryAssignment::unconfirmed()->get());
 
-        $position->markConfirmed($admin);
-        $this->assertTrue($position->fresh()->is_confirmed);
-        $this->assertCount(0, Position::unconfirmed()->get());
+        $signatory->markConfirmed($admin);
+        $this->assertTrue($signatory->fresh()->is_confirmed);
+        $this->assertCount(0, SignatoryAssignment::unconfirmed()->get());
     }
 
     public function test_belongs_to_fiscal_year_trait_works(): void

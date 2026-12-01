@@ -3,11 +3,16 @@
 namespace Tests\Feature\CaseActions;
 
 use App\Models\BarangayCase;
+use App\Models\CaseParty;
+use App\Models\CaseType;
 use App\Models\Hearing;
+use App\Models\Party;
+use App\Models\Summons;
 use App\Models\User;
 use App\Services\OverdueService;
 use App\Support\CaseStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class CaseProceduralComplianceTest extends TestCase
@@ -23,33 +28,172 @@ class CaseProceduralComplianceTest extends TestCase
         $this->user = User::factory()->admin()->create();
     }
 
-    public function test_pre_summons_eligibility_screening_checklist_can_be_saved(): void
+    public function test_kp_eligibility_screening_is_persisted_on_docketing_and_standalone_route_is_removed(): void
     {
+        $this->assertFalse(Route::has('admin.cases.eligibility'));
+
+        $caseType = CaseType::factory()->create();
+        $otherUser = User::factory()->create(['name' => 'Spoofed User']);
+
         $case = BarangayCase::factory()->create([
-            'status' => CaseStatus::FILED,
+            'status' => CaseStatus::FOR_DOCKETING,
+            'case_number' => null,
+            'blotter_record_number' => null,
+            'eligibility_checklist' => null,
         ]);
 
-        $response = $this->actingAs($this->user)->post(route('admin.cases.eligibility', $case), [
-            'same_barangay' => '1',
-            'kp_matter' => '1',
-            'non_confidential' => '1',
-            'residency_verified' => '1',
+        $response = $this->actingAs($this->user)->post(route('admin.cases.docket', $case), [
+            'case_type_id' => $caseType->id,
+            'kp_eligibility' => [
+                'same_barangay' => '1',
+                'kp_matter' => '1',
+                'non_confidential' => '1',
+                'residency_verification_method' => 'other',
+                'residency_verification_other' => 'Purok Leader Certification',
+                'screened_by' => $otherUser->id,
+                'screened_at' => '1999-01-01T00:00:00Z',
+            ],
         ]);
 
         $response->assertRedirect(route('admin.cases.show', $case));
 
         $case->refresh();
+        $this->assertEquals(CaseStatus::FILED, $case->status);
         $this->assertNotNull($case->eligibility_checklist);
         $this->assertTrue($case->eligibility_checklist['same_barangay']);
         $this->assertTrue($case->eligibility_checklist['kp_matter']);
         $this->assertTrue($case->eligibility_checklist['non_confidential']);
-        $this->assertTrue($case->eligibility_checklist['residency_verified']);
+        $this->assertEquals('other', $case->eligibility_checklist['residency_verification_method']);
+        $this->assertEquals('Purok Leader Certification', $case->eligibility_checklist['residency_verification_other']);
+        $this->assertEquals($this->user->id, $case->eligibility_checklist['screened_by']);
+        $this->assertNotEquals('1999-01-01T00:00:00Z', $case->eligibility_checklist['screened_at']);
 
-        // Assert rendered card displays 'Eligible'
         $viewResponse = $this->actingAs($this->user)->get(route('admin.cases.show', $case));
         $viewResponse->assertOk()
-            ->assertSeeText('Pre-Summons KP Eligibility Screening')
-            ->assertSeeText('Eligible');
+            ->assertSeeText('KP Screening Record')
+            ->assertSeeText('Eligible')
+            ->assertSeeText('Other: Purok Leader Certification')
+            ->assertSeeText($this->user->name)
+            ->assertDontSeeText('Save Screening Checklist');
+    }
+
+    public function test_docketing_validates_kp_criteria_residency_method_and_case_type(): void
+    {
+        $caseType = CaseType::factory()->create();
+        $case = BarangayCase::factory()->create([
+            'status' => CaseStatus::FOR_DOCKETING,
+            'case_number' => null,
+            'blotter_record_number' => null,
+        ]);
+
+        $res = $this->actingAs($this->user)->post(route('admin.cases.docket', $case), [
+            'kp_eligibility' => [
+                'same_barangay' => '1',
+                'residency_verification_method' => 'other',
+            ],
+        ]);
+
+        $res->assertSessionHasErrors([
+            'case_type_id',
+            'kp_eligibility.kp_matter',
+            'kp_eligibility.non_confidential',
+            'kp_eligibility.residency_verification_other',
+        ]);
+
+        $resMissingMethod = $this->actingAs($this->user)->post(route('admin.cases.docket', $case), [
+            'case_type_id' => $caseType->id,
+            'kp_eligibility' => [
+                'same_barangay' => '1',
+                'kp_matter' => '1',
+                'non_confidential' => '1',
+            ],
+        ]);
+
+        $resMissingMethod->assertSessionHasErrors(['kp_eligibility.residency_verification_method']);
+    }
+
+    public function test_legacy_deleted_screener_and_unscreened_cases_render_gracefully(): void
+    {
+        $legacyCase = BarangayCase::factory()->create([
+            'status' => CaseStatus::FILED,
+            'eligibility_checklist' => [
+                'same_barangay' => true,
+                'kp_matter' => true,
+                'non_confidential' => true,
+                'residency_verified' => true,
+            ],
+        ]);
+
+        $this->actingAs($this->user)->get(route('admin.cases.show', $legacyCase))
+            ->assertOk()
+            ->assertSeeText('Screened (legacy record)');
+
+        $deletedScreenerCase = BarangayCase::factory()->create([
+            'status' => CaseStatus::FILED,
+            'eligibility_checklist' => [
+                'same_barangay' => true,
+                'kp_matter' => true,
+                'non_confidential' => true,
+                'residency_verification_method' => 'valid_id',
+                'screened_by' => 999999,
+                'screened_at' => now()->toIso8601String(),
+            ],
+        ]);
+
+        $this->actingAs($this->user)->get(route('admin.cases.show', $deletedScreenerCase))
+            ->assertOk()
+            ->assertSeeText('Eligible')
+            ->assertSeeText('Unknown user');
+
+        $unscreenedDocketedCase = BarangayCase::factory()->create([
+            'status' => CaseStatus::FILED,
+            'eligibility_checklist' => null,
+        ]);
+
+        $this->actingAs($this->user)->get(route('admin.cases.show', $unscreenedDocketedCase))
+            ->assertOk()
+            ->assertSeeText('Not Recorded');
+    }
+
+    public function test_future_hearing_date_does_not_lock_mediation_primary_action(): void
+    {
+        $case = BarangayCase::factory()->create([
+            'status' => CaseStatus::IN_MEDIATION,
+            'complaint_printed_at' => now()->subDays(2),
+            'complaint_signed_received_at' => now()->subDays(2),
+        ]);
+
+        $hearing = Hearing::create([
+            'case_id' => $case->id,
+            'sequence_no' => 1,
+            'scheduled_at' => now()->addDays(2)->setTime(9, 0),
+            'venue' => 'Barangay Calarian Hall',
+            'status' => 'scheduled',
+        ]);
+
+        $party = Party::create(['full_name' => 'Respondent Test']);
+        $respondentCaseParty = CaseParty::create([
+            'case_id' => $case->id,
+            'party_id' => $party->id,
+            'role' => 'respondent',
+        ]);
+
+        Summons::create([
+            'case_id' => $case->id,
+            'hearing_id' => $hearing->id,
+            'respondent_case_party_id' => $respondentCaseParty->id,
+            'sequence_no' => 1,
+            'issued_on' => now()->toDateString(),
+            'issued_by' => $this->user->id,
+            'served_on' => now()->toDateString(),
+            'service_result' => 'received',
+            'service_method' => 'personal',
+        ]);
+
+        $this->actingAs($this->user)->get(route('admin.cases.show', $case))
+            ->assertOk()
+            ->assertSeeText('2 days until hearing')
+            ->assertSeeText('Record Hearing Outcome');
     }
 
     public function test_statutory_15_working_day_clock_starts_from_first_meeting_on(): void

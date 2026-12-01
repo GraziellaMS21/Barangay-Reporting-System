@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToFiscalYear;
+use App\Support\CaseStatus;
+use Carbon\Carbon;
 use Database\Factories\BarangayCaseFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -19,6 +21,13 @@ class BarangayCase extends Model
     use BelongsToFiscalYear, HasFactory;
 
     protected $table = 'cases';
+
+    public const RESIDENCY_VERIFICATION_METHODS = [
+        'barangay_record' => 'Barangay record / registry',
+        'valid_id' => 'Valid ID',
+        'sworn_declaration' => 'Sworn declaration',
+        'other' => 'Other (specify)',
+    ];
 
     protected $fillable = [
         'case_number',
@@ -248,5 +257,87 @@ class BarangayCase extends Model
                 });
             }
         });
+    }
+
+    /**
+     * Determine the KP eligibility screening state for this case.
+     *
+     * @return 'screened'|'legacy'|'not_recorded'|'pending'
+     */
+    public function kpScreeningState(): string
+    {
+        $checklist = $this->eligibility_checklist ?? [];
+
+        $hasCoreCriteria = ! empty($checklist['same_barangay'])
+            && ! empty($checklist['kp_matter'])
+            && ! empty($checklist['non_confidential']);
+
+        $method = $checklist['residency_verification_method'] ?? null;
+        if ($hasCoreCriteria && is_string($method) && array_key_exists($method, self::RESIDENCY_VERIFICATION_METHODS)) {
+            if ($method !== 'other' || trim((string) ($checklist['residency_verification_other'] ?? '')) !== '') {
+                return 'screened';
+            }
+        }
+
+        if ($hasCoreCriteria && ! empty($checklist['residency_verified'])) {
+            return 'legacy';
+        }
+
+        return $this->status === CaseStatus::FOR_DOCKETING ? 'pending' : 'not_recorded';
+    }
+
+    /**
+     * Resolve the human-readable residency verification label, if recorded.
+     */
+    public function residencyVerificationLabel(): ?string
+    {
+        $checklist = $this->eligibility_checklist ?? [];
+        $method = $checklist['residency_verification_method'] ?? null;
+
+        if (! is_string($method) || ! array_key_exists($method, self::RESIDENCY_VERIFICATION_METHODS)) {
+            return null;
+        }
+
+        $label = self::RESIDENCY_VERIFICATION_METHODS[$method];
+
+        if ($method === 'other') {
+            $other = trim((string) ($checklist['residency_verification_other'] ?? ''));
+
+            return $other !== '' ? "Other: {$other}" : $label;
+        }
+
+        return $label;
+    }
+
+    /**
+     * Safely resolve the name of the user who performed KP screening.
+     */
+    public function kpScreenerName(): string
+    {
+        $screenerId = $this->eligibility_checklist['screened_by'] ?? null;
+
+        if (! $screenerId) {
+            return 'Unknown user';
+        }
+
+        return User::query()->whereKey($screenerId)->value('name') ?? 'Unknown user';
+    }
+
+    /**
+     * Safely parse the screening timestamp, if recorded.
+     */
+    public function kpScreenedAt(): ?Carbon
+    {
+        $raw = $this->eligibility_checklist['screened_at'] ?? null;
+
+        if (! is_string($raw) || trim($raw) === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($raw);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 }

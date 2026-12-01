@@ -423,17 +423,21 @@
 
     <!-- Convert to Complaint Modal -->
     @if(!$blotter->complaint)
-        <div id="convertToComplaintModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
-            <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
-                <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+        @php
+            $hasConvertErrors = $errors->hasAny(['complainant_name', 'complainant_contact', 'complainant_address', 'respondent_name', 'narrative']);
+        @endphp
+        <div id="convertToComplaintModal" style="margin: 0;" class="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 {{ $hasConvertErrors ? '' : 'hidden' }}">
+            <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col overflow-hidden">
+                <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0">
                     <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
                         <i class="fa-solid fa-share-from-square text-blue-600"></i>
                         <span>Convert Blotter to Formal Complaint</span>
                     </h3>
-                    <button type="button" onclick="closeConvertToComplaintModal()" class="text-slate-400 hover:text-slate-600">
+                    <button type="button" onclick="closeConvertToComplaintModal()" class="text-slate-400 hover:text-slate-600" aria-label="Close modal">
                         <i class="fa-solid fa-xmark text-lg"></i>
                     </button>
                 </div>
+                <div class="p-6 overflow-y-auto min-h-0 flex-1">
 
                 @if(!empty($missingComplaintFields))
                     <div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 mb-4 space-y-1">
@@ -542,18 +546,31 @@
                         </button>
                     </div>
                 </form>
+                </div>
             </div>
         </div>
 
         <script>
             function openConvertToComplaintModal() {
                 const modal = document.getElementById('convertToComplaintModal');
-                if (modal) modal.classList.remove('hidden');
+                if (modal) {
+                    modal.classList.remove('hidden');
+                    document.body.style.overflow = 'hidden';
+                }
             }
             function closeConvertToComplaintModal() {
                 const modal = document.getElementById('convertToComplaintModal');
-                if (modal) modal.classList.add('hidden');
+                if (modal) {
+                    modal.classList.add('hidden');
+                    document.body.style.overflow = '';
+                }
             }
+            document.getElementById('convertToComplaintModal')?.addEventListener('click', (e) => {
+                if (e.target.id === 'convertToComplaintModal') closeConvertToComplaintModal();
+            });
+            document.addEventListener('turbo:before-cache', () => {
+                document.body.style.overflow = '';
+            });
         </script>
     @endif
 

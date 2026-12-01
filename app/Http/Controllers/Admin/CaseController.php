@@ -27,6 +27,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -330,7 +331,7 @@ class CaseController extends Controller
                 ->with('info', "This case is already docketed as {$case->case_number}.");
         }
 
-        // 2. Validate KP eligibility (all 4 criteria required) and docket inputs
+        // 2. Validate KP eligibility (3 criteria + residency verification method) and docket inputs
         $validated = $request->validate([
             'case_type_id' => ['required', 'exists:case_types,id'],
             'purok_id' => ['nullable', 'exists:puroks,id'],
@@ -338,19 +339,36 @@ class CaseController extends Controller
             'message_to_complainant' => ['nullable', 'string', 'max:500'],
             'is_confidential' => ['nullable', 'boolean'],
             'kp_eligibility' => ['required', 'array'],
-            'kp_eligibility.same_barangay' => ['required'],
-            'kp_eligibility.kp_matter' => ['required'],
-            'kp_eligibility.non_confidential' => ['required'],
-            'kp_eligibility.residency_verified' => ['required'],
+            'kp_eligibility.same_barangay' => ['accepted'],
+            'kp_eligibility.kp_matter' => ['accepted'],
+            'kp_eligibility.non_confidential' => ['accepted'],
+            'kp_eligibility.residency_verification_method' => ['required', 'string', Rule::in(array_keys(BarangayCase::RESIDENCY_VERIFICATION_METHODS))],
+            'kp_eligibility.residency_verification_other' => ['nullable', 'required_if:kp_eligibility.residency_verification_method,other', 'string', 'max:255'],
         ], [
             'case_type_id.required' => 'Official Case Type is required before docketing.',
-            'kp_eligibility.same_barangay.required' => 'KP eligibility requires confirming both parties reside in Barangay Calarian or adjacent areas.',
-            'kp_eligibility.kp_matter.required' => 'KP eligibility requires confirming the dispute falls under Lupon jurisdiction.',
-            'kp_eligibility.non_confidential.required' => 'Disputes involving VAWC or child protection cannot be docketed under KP.',
-            'kp_eligibility.residency_verified.required' => 'Please confirm complainant residency verification before docketing.',
+            'kp_eligibility.required' => 'KP eligibility screening must be completed before docketing.',
+            'kp_eligibility.same_barangay.accepted' => 'KP eligibility requires confirming territorial jurisdiction and complainant residency.',
+            'kp_eligibility.kp_matter.accepted' => 'KP eligibility requires confirming the dispute falls under Lupon jurisdiction.',
+            'kp_eligibility.non_confidential.accepted' => 'Disputes involving VAWC, child abuse, or urgent police matters cannot be docketed under KP.',
+            'kp_eligibility.residency_verification_method.required' => 'Please select how complainant residency was verified.',
+            'kp_eligibility.residency_verification_method.in' => 'Selected residency verification method is invalid.',
+            'kp_eligibility.residency_verification_other.required_if' => 'Please specify the residency verification method when "Other" is selected.',
         ]);
 
-        $docketedCase = DB::transaction(function () use ($case, $validated, $request) {
+        $method = $validated['kp_eligibility']['residency_verification_method'];
+        $eligibilityChecklist = [
+            'same_barangay' => true,
+            'kp_matter' => true,
+            'non_confidential' => true,
+            'residency_verification_method' => $method,
+            'residency_verification_other' => $method === 'other'
+                ? trim((string) ($validated['kp_eligibility']['residency_verification_other'] ?? ''))
+                : null,
+            'screened_by' => $request->user()->id,
+            'screened_at' => now()->toIso8601String(),
+        ];
+
+        $docketedCase = DB::transaction(function () use ($case, $validated, $eligibilityChecklist, $request) {
             $locked = BarangayCase::where('id', $case->id)->lockForUpdate()->first();
             if (! $locked) {
                 throw new \DomainException('Case record not found.');
@@ -373,7 +391,7 @@ class CaseController extends Controller
                 'assigned_to' => $validated['assigned_to'] ?? $locked->assigned_to,
                 'title' => substr($updatedTitle, 0, 150),
                 'is_confidential' => (bool) ($validated['is_confidential'] ?? false),
-                'eligibility_checklist' => $validated['kp_eligibility'],
+                'eligibility_checklist' => $eligibilityChecklist,
                 'status' => CaseStatus::FILED,
                 'filed_on' => now()->toDateString(),
             ]);
@@ -635,36 +653,6 @@ class CaseController extends Controller
         ]);
 
         return view('admin.cases.print', compact('case'));
-    }
-
-    /**
-     * Update pre-summons statutory KP eligibility screening checklist.
-     */
-    public function updateEligibility(Request $request, BarangayCase $case): RedirectResponse
-    {
-        $this->fiscalYearGuard->assertWritable($case);
-
-        $validated = $request->validate([
-            'same_barangay' => ['nullable', 'boolean'],
-            'kp_matter' => ['nullable', 'boolean'],
-            'non_confidential' => ['nullable', 'boolean'],
-            'residency_verified' => ['nullable', 'boolean'],
-        ]);
-
-        $checklist = [
-            'same_barangay' => (bool) ($request->has('same_barangay')),
-            'kp_matter' => (bool) ($request->has('kp_matter')),
-            'non_confidential' => (bool) ($request->has('non_confidential')),
-            'residency_verified' => (bool) ($request->has('residency_verified')),
-        ];
-
-        $old = $case->eligibility_checklist ?? [];
-        $case->update(['eligibility_checklist' => $checklist]);
-
-        $this->audit->log($request->user(), 'case.eligibility_updated', $case, $old, $checklist);
-
-        return redirect()->route('admin.cases.show', $case)
-            ->with('success', 'Pre-summons eligibility screening checklist updated.');
     }
 
     /**

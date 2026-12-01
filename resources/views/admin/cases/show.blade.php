@@ -19,7 +19,10 @@
     $currentColor = $statusColors[$case->status] ?? 'slate';
 
     $checklist = $case->eligibility_checklist ?? [];
-    $isAllChecked = !empty($checklist['same_barangay']) && !empty($checklist['kp_matter']) && !empty($checklist['non_confidential']) && !empty($checklist['residency_verified']);
+    $screeningState = $case->kpScreeningState();
+    $residencyVerificationLabel = $case->residencyVerificationLabel();
+    $screenerName = $case->kpScreenerName();
+    $screenedAt = $case->kpScreenedAt();
 
     $overdue = app(\App\Services\OverdueService::class)->forCase($case);
     $nextHearing = $case->hearings->whereNull('superseded_at')->where('scheduled_at', '>=', now())->sortBy('scheduled_at')->first();
@@ -240,7 +243,7 @@
 
                 @if($case->status === \App\Support\CaseStatus::FOR_DOCKETING)
                     <!-- Step 1: Docket This Case Action Station -->
-                    <div class="bg-white rounded-2xl border-2 border-blue-500 shadow-md p-6 space-y-6">
+                    <div id="step-1-docketing-card" class="bg-white rounded-2xl border-2 border-blue-500 shadow-md p-6 space-y-6">
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
                             <div>
                                 <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-200">
@@ -265,28 +268,43 @@
                         <form action="{{ route('admin.cases.docket', $case) }}" method="POST" id="confirmDocketForm" class="space-y-6">
                             @csrf
 
-                            <!-- 1. KP Eligibility Checklist (4 existing checks) -->
+                            <!-- 1. KP Eligibility Checklist (3 criteria + residency verification method) -->
                             <div class="space-y-3">
                                 <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
                                     <i class="fa-solid fa-clipboard-check text-emerald-600"></i>
                                     <span>Katarungang Pambarangay (KP) Eligibility Criteria</span>
                                 </h3>
                                 <div class="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs">
-                                    <label class="flex items-start gap-2.5 cursor-pointer">
-                                        <input type="checkbox" name="kp_eligibility[same_barangay]" id="kp_case_same_barangay" value="1" onchange="checkCaseDocketReady()" class="mt-0.5 rounded text-blue-600 focus:ring-blue-500">
-                                        <span class="text-slate-800 font-medium">Parties reside in Barangay Calarian (or adjacent barangays without territorial conflict).</span>
+                                    <label for="kp_case_same_barangay" class="flex items-start gap-2.5 cursor-pointer">
+                                        <input type="checkbox" name="kp_eligibility[same_barangay]" id="kp_case_same_barangay" value="1" @checked(old('kp_eligibility.same_barangay', !empty($checklist['same_barangay']))) onchange="checkCaseDocketReady()" class="mt-0.5 rounded text-blue-600 focus:ring-blue-500">
+                                        <span class="text-slate-800 font-medium">Territorial jurisdiction: parties reside in Barangay Calarian (or adjacent barangays without territorial conflict) [RA 7160 Sec. 408/409].</span>
                                     </label>
-                                    <label class="flex items-start gap-2.5 cursor-pointer">
-                                        <input type="checkbox" name="kp_eligibility[kp_matter]" id="kp_case_kp_matter" value="1" onchange="checkCaseDocketReady()" class="mt-0.5 rounded text-blue-600 focus:ring-blue-500">
-                                        <span class="text-slate-800 font-medium">Dispute falls under Lupon jurisdiction (punishable by imprisonment not exceeding 1 year or fine not exceeding ₱5,000).</span>
+                                    <div id="kp-residency-verification-wrap" class="pl-6 space-y-2 border-l-2 border-slate-200">
+                                        <div>
+                                            <label for="kp_case_residency_method" class="block text-[11px] font-bold text-slate-700 mb-1">
+                                                Residency verified via <span class="text-red-600">*</span>
+                                            </label>
+                                            <select name="kp_eligibility[residency_verification_method]" id="kp_case_residency_method" onchange="checkCaseDocketReady()" class="w-full sm:w-80 text-xs rounded-lg border-slate-300 focus:ring-blue-500 p-2 bg-white border">
+                                                <option value="">-- Select verification method --</option>
+                                                @foreach(\App\Models\BarangayCase::RESIDENCY_VERIFICATION_METHODS as $methodKey => $methodLabel)
+                                                    <option value="{{ $methodKey }}" @selected(old('kp_eligibility.residency_verification_method', $checklist['residency_verification_method'] ?? '') === $methodKey)>{{ $methodLabel }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div id="kp_case_residency_other_wrap" class="{{ old('kp_eligibility.residency_verification_method', $checklist['residency_verification_method'] ?? '') === 'other' ? '' : 'hidden' }}">
+                                            <label for="kp_case_residency_other" class="block text-[11px] font-bold text-slate-700 mb-1">
+                                                Specify verification method <span class="text-red-600">*</span>
+                                            </label>
+                                            <input type="text" name="kp_eligibility[residency_verification_other]" id="kp_case_residency_other" value="{{ old('kp_eligibility.residency_verification_other', $checklist['residency_verification_other'] ?? '') }}" oninput="checkCaseDocketReady()" placeholder="e.g. Purok leader certification" class="w-full sm:w-80 text-xs rounded-lg border-slate-300 focus:ring-blue-500 p-2 bg-white border text-slate-800" />
+                                        </div>
+                                    </div>
+                                    <label for="kp_case_kp_matter" class="flex items-start gap-2.5 cursor-pointer">
+                                        <input type="checkbox" name="kp_eligibility[kp_matter]" id="kp_case_kp_matter" value="1" @checked(old('kp_eligibility.kp_matter', !empty($checklist['kp_matter']))) onchange="checkCaseDocketReady()" class="mt-0.5 rounded text-blue-600 focus:ring-blue-500">
+                                        <span class="text-slate-800 font-medium">KP-covered subject matter: dispute falls under Lupon jurisdiction (punishable by imprisonment not exceeding 1 year or fine not exceeding ₱5,000) [RA 7160 Sec. 408].</span>
                                     </label>
-                                    <label class="flex items-start gap-2.5 cursor-pointer">
-                                        <input type="checkbox" name="kp_eligibility[non_confidential]" id="kp_case_non_confidential" value="1" onchange="checkCaseDocketReady()" class="mt-0.5 rounded text-blue-600 focus:ring-blue-500">
-                                        <span class="text-slate-800 font-medium">Screened against exempt matters (does NOT involve VAWC RA 9262, Child Abuse RA 7610, or urgent police matters).</span>
-                                    </label>
-                                    <label class="flex items-start gap-2.5 cursor-pointer">
-                                        <input type="checkbox" name="kp_eligibility[residency_verified]" id="kp_case_residency_verified" value="1" onchange="checkCaseDocketReady()" class="mt-0.5 rounded text-blue-600 focus:ring-blue-500">
-                                        <span class="text-slate-800 font-medium">Complainant residency status confirmed by official records or verified declaration.</span>
+                                    <label for="kp_case_non_confidential" class="flex items-start gap-2.5 cursor-pointer">
+                                        <input type="checkbox" name="kp_eligibility[non_confidential]" id="kp_case_non_confidential" value="1" @checked(old('kp_eligibility.non_confidential', !empty($checklist['non_confidential']))) onchange="checkCaseDocketReady()" class="mt-0.5 rounded text-blue-600 focus:ring-blue-500">
+                                        <span class="text-slate-800 font-medium">Not an exempt/confidential matter: screened against VAWC (RA 9262), child abuse (RA 7610), or urgent police matters [RA 7160 Sec. 412].</span>
                                     </label>
                                 </div>
                             </div>
@@ -368,7 +386,8 @@
                                 </div>
                                 <ul class="list-disc list-inside text-[11px] text-amber-800 space-y-0.5 ml-1">
                                     <li id="hint-case-type" class="text-amber-800">Select an Official Case Type</li>
-                                    <li id="hint-checklist" class="text-amber-800">Confirm all 4 KP Eligibility checklist criteria</li>
+                                    <li id="hint-checklist" class="text-amber-800">Confirm all 3 KP Eligibility criteria</li>
+                                    <li id="hint-residency-method" class="text-amber-800">Select how complainant residency was verified</li>
                                 </ul>
                             </div>
                         </form>
@@ -639,16 +658,16 @@
                     </dl>
                 </x-ui.card>
 
-                <!-- Full Screening Checklist Inline Card -->
+                <!-- Read-Only KP Screening Record -->
                 <x-ui.card id="screening-checklist-card" class="p-6 border border-slate-200 bg-white shadow-sm space-y-4">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
                         <div class="flex items-center gap-2">
                             <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
-                                <i class="fa-solid fa-scale-balanced text-sm"></i>
+                                <i class="fa-solid fa-scale-balanced text-sm" aria-hidden="true"></i>
                             </span>
                             <div>
                                 <h3 class="text-xs font-bold uppercase tracking-wider text-slate-900">
-                                    Pre-Summons KP Eligibility Screening
+                                    KP Screening Record
                                 </h3>
                                 <p class="text-[11px] text-slate-500">
                                     Statutory screening under RA 7160 (Katarungang Pambarangay)
@@ -656,99 +675,92 @@
                             </div>
                         </div>
 
-                        @if($isAllChecked)
+                        @if($screeningState === 'screened')
                             <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200">
-                                <i class="fa-solid fa-circle-check text-emerald-600"></i> Eligible ✓
+                                <i class="fa-solid fa-circle-check text-emerald-600" aria-hidden="true"></i> Eligible ✓
+                            </span>
+                        @elseif($screeningState === 'legacy')
+                            <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200">
+                                <i class="fa-solid fa-circle-check text-emerald-600" aria-hidden="true"></i> Screened (legacy record)
+                            </span>
+                        @elseif($screeningState === 'not_recorded')
+                            <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 border border-slate-200">
+                                <i class="fa-solid fa-circle-minus text-slate-500" aria-hidden="true"></i> Not Recorded
                             </span>
                         @else
                             <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 border border-amber-200">
-                                <i class="fa-solid fa-triangle-exclamation text-amber-600"></i> Pending Review
+                                <i class="fa-solid fa-triangle-exclamation text-amber-600" aria-hidden="true"></i> Pending Review
                             </span>
                         @endif
                     </div>
 
-                    @if($isAllChecked)
-                        <!-- Collapsible State for Complete Checklist -->
-                        <details class="text-xs">
-                            <summary class="cursor-pointer font-semibold text-blue-700 hover:text-blue-900 py-1 flex items-center gap-1.5">
-                                <span>View / Edit Statutory Criteria</span>
-                                <i class="fa-solid fa-chevron-down text-[10px]"></i>
-                            </summary>
-                            <form method="POST" action="{{ route('admin.cases.eligibility', $case) }}" class="space-y-2.5 text-xs mt-3 pt-3 border-t border-slate-100">
-                                @csrf
-                                <label class="flex items-start gap-2.5 p-2 rounded-lg hover:bg-slate-50 cursor-pointer border border-transparent hover:border-slate-200">
-                                    <input type="checkbox" name="same_barangay" value="1" @checked(!empty($checklist['same_barangay'])) class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                                    <div class="space-y-0.5">
-                                        <span class="font-medium text-slate-900">Territorial Jurisdiction</span>
-                                        <p class="text-[11px] text-slate-500">Parties reside in Barangay Calarian (or adjacent barangays per RA 7160 Sec. 408).</p>
-                                    </div>
-                                </label>
-                                <label class="flex items-start gap-2.5 p-2 rounded-lg hover:bg-slate-50 cursor-pointer border border-transparent hover:border-slate-200">
-                                    <input type="checkbox" name="kp_matter" value="1" @checked(!empty($checklist['kp_matter'])) class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                                    <div class="space-y-0.5">
-                                        <span class="font-medium text-slate-900">KP Covered Subject Matter</span>
-                                        <p class="text-[11px] text-slate-500">Civil dispute or petty offense punishable by &le; 1 year imprisonment or &le; 5,000 PHP fine.</p>
-                                    </div>
-                                </label>
-                                <label class="flex items-start gap-2.5 p-2 rounded-lg hover:bg-slate-50 cursor-pointer border border-transparent hover:border-slate-200">
-                                    <input type="checkbox" name="non_confidential" value="1" @checked(!empty($checklist['non_confidential'])) class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                                    <div class="space-y-0.5">
-                                        <span class="font-medium text-slate-900">Non-Confidential Matter</span>
-                                        <p class="text-[11px] text-slate-500">Matter does NOT involve domestic violence (VAWC), child abuse, or statutory exclusions.</p>
-                                    </div>
-                                </label>
-                                <label class="flex items-start gap-2.5 p-2 rounded-lg hover:bg-slate-50 cursor-pointer border border-transparent hover:border-slate-200">
-                                    <input type="checkbox" name="residency_verified" value="1" @checked(!empty($checklist['residency_verified'])) class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                                    <div class="space-y-0.5">
-                                        <span class="font-medium text-slate-900">Parties' Residency Verified</span>
-                                        <p class="text-[11px] text-slate-500">Parties' identities and barangay residence checked against registry records.</p>
-                                    </div>
-                                </label>
-                                <div class="flex justify-end pt-2 border-t border-slate-100">
-                                    <button type="submit" class="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-slate-800">
-                                        Update Screening
-                                    </button>
-                                </div>
-                            </form>
-                        </details>
-                    @else
-                        <!-- Form Open for Pending Screening -->
-                        <form method="POST" action="{{ route('admin.cases.eligibility', $case) }}" class="space-y-2.5 text-xs">
-                            @csrf
-                            <label class="flex items-start gap-2.5 p-2 rounded-lg hover:bg-slate-50 cursor-pointer border border-transparent hover:border-slate-200">
-                                <input type="checkbox" name="same_barangay" value="1" @checked(!empty($checklist['same_barangay'])) class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                                <div class="space-y-0.5">
-                                    <span class="font-medium text-slate-900">Territorial Jurisdiction</span>
-                                    <p class="text-[11px] text-slate-500">Parties reside in Barangay Calarian (or adjacent barangays per RA 7160 Sec. 408).</p>
-                                </div>
-                            </label>
-                            <label class="flex items-start gap-2.5 p-2 rounded-lg hover:bg-slate-50 cursor-pointer border border-transparent hover:border-slate-200">
-                                <input type="checkbox" name="kp_matter" value="1" @checked(!empty($checklist['kp_matter'])) class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                                <div class="space-y-0.5">
-                                    <span class="font-medium text-slate-900">KP Covered Subject Matter</span>
-                                    <p class="text-[11px] text-slate-500">Civil dispute or petty offense punishable by &le; 1 year imprisonment or &le; 5,000 PHP fine.</p>
-                                </div>
-                            </label>
-                            <label class="flex items-start gap-2.5 p-2 rounded-lg hover:bg-slate-50 cursor-pointer border border-transparent hover:border-slate-200">
-                                <input type="checkbox" name="non_confidential" value="1" @checked(!empty($checklist['non_confidential'])) class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                                <div class="space-y-0.5">
-                                    <span class="font-medium text-slate-900">Non-Confidential Matter</span>
-                                    <p class="text-[11px] text-slate-500">Matter does NOT involve domestic violence (VAWC), child abuse, or statutory exclusions.</p>
-                                </div>
-                            </label>
-                            <label class="flex items-start gap-2.5 p-2 rounded-lg hover:bg-slate-50 cursor-pointer border border-transparent hover:border-slate-200">
-                                <input type="checkbox" name="residency_verified" value="1" @checked(!empty($checklist['residency_verified'])) class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                                <div class="space-y-0.5">
-                                    <span class="font-medium text-slate-900">Parties' Residency Verified</span>
-                                    <p class="text-[11px] text-slate-500">Parties' identities and barangay residence checked against registry records.</p>
-                                </div>
-                            </label>
-                            <div class="flex justify-end pt-2 border-t border-slate-100">
-                                <button type="submit" class="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-slate-800">
-                                    Save Screening Checklist
-                                </button>
+                    @if($screeningState === 'pending')
+                        <div class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="space-y-0.5">
+                                <p class="font-semibold text-amber-900">KP eligibility screening has not been completed yet.</p>
+                                <p class="text-[11px] text-amber-800">Complete the checklist in Step 1 above when docketing this case.</p>
                             </div>
-                        </form>
+                            <a href="#step-1-docketing-card"
+                               onclick="event.preventDefault(); document.getElementById('step-1-docketing-card')?.scrollIntoView({behavior:'smooth'});"
+                               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shrink-0 transition-colors">
+                                <i class="fa-solid fa-arrow-up text-[10px]" aria-hidden="true"></i>
+                                <span>Go to Step 1</span>
+                            </a>
+                        </div>
+                    @elseif($screeningState === 'not_recorded')
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
+                            <p class="font-medium text-slate-800">This case was docketed without a KP eligibility screening record.</p>
+                        </div>
+                    @else
+                        <ul class="space-y-2.5 text-xs" aria-label="KP Eligibility Screening Criteria">
+                            <li class="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                                <i class="fa-solid {{ !empty($checklist['same_barangay']) ? 'fa-circle-check text-emerald-600' : 'fa-circle-xmark text-slate-400' }} mt-0.5" aria-hidden="true"></i>
+                                <div class="space-y-0.5">
+                                    <span class="font-medium text-slate-900">Territorial Jurisdiction <span class="sr-only">({{ !empty($checklist['same_barangay']) ? 'Confirmed' : 'Unchecked' }})</span></span>
+                                    <p class="text-[11px] text-slate-500">Parties reside in Barangay Calarian (or adjacent barangays without territorial conflict) [RA 7160 Sec. 408/409].</p>
+                                </div>
+                            </li>
+                            <li class="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                                <i class="fa-solid {{ !empty($checklist['kp_matter']) ? 'fa-circle-check text-emerald-600' : 'fa-circle-xmark text-slate-400' }} mt-0.5" aria-hidden="true"></i>
+                                <div class="space-y-0.5">
+                                    <span class="font-medium text-slate-900">KP-Covered Subject Matter <span class="sr-only">({{ !empty($checklist['kp_matter']) ? 'Confirmed' : 'Unchecked' }})</span></span>
+                                    <p class="text-[11px] text-slate-500">Civil dispute or petty offense punishable by &le; 1 year imprisonment or &le; ₱5,000 fine [RA 7160 Sec. 408].</p>
+                                </div>
+                            </li>
+                            <li class="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                                <i class="fa-solid {{ !empty($checklist['non_confidential']) ? 'fa-circle-check text-emerald-600' : 'fa-circle-xmark text-slate-400' }} mt-0.5" aria-hidden="true"></i>
+                                <div class="space-y-0.5">
+                                    <span class="font-medium text-slate-900">Not an Exempt / Confidential Matter <span class="sr-only">({{ !empty($checklist['non_confidential']) ? 'Confirmed' : 'Unchecked' }})</span></span>
+                                    <p class="text-[11px] text-slate-500">Screened against VAWC (RA 9262), child abuse (RA 7610), or urgent police matters [RA 7160 Sec. 412].</p>
+                                </div>
+                            </li>
+                            @if($screeningState === 'legacy')
+                                <li class="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                                    <i class="fa-solid {{ !empty($checklist['residency_verified']) ? 'fa-circle-check text-emerald-600' : 'fa-circle-xmark text-slate-400' }} mt-0.5" aria-hidden="true"></i>
+                                    <div class="space-y-0.5">
+                                        <span class="font-medium text-slate-900">Parties' Residency Verified <span class="sr-only">({{ !empty($checklist['residency_verified']) ? 'Confirmed' : 'Unchecked' }})</span></span>
+                                        <p class="text-[11px] text-slate-500">Recorded under legacy 4-criteria KP screening format.</p>
+                                    </div>
+                                </li>
+                            @endif
+                        </ul>
+
+                        @if($screeningState === 'screened')
+                            <dl class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-100 text-xs">
+                                <div>
+                                    <dt class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Residency Verified Via</dt>
+                                    <dd class="mt-0.5 font-medium text-slate-900">{{ $residencyVerificationLabel ?? 'Not specified' }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Screened By</dt>
+                                    <dd class="mt-0.5 font-medium text-slate-900">{{ $screenerName }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Screened At</dt>
+                                    <dd class="mt-0.5 font-medium text-slate-900">{{ $screenedAt ? $screenedAt->format('M j, Y g:i A') : 'Not recorded' }}</dd>
+                                </div>
+                            </dl>
+                        @endif
                     @endif
                 </x-ui.card>
             </div>
@@ -989,20 +1001,34 @@
                 <!-- Screening Status -->
                 <div class="space-y-1.5 pb-3 border-b border-slate-100">
                     <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Statutory Screening</span>
-                    <div class="flex items-center justify-between pt-0.5">
-                        @if($isAllChecked)
+                    <div class="flex items-center justify-between pt-0.5 gap-2">
+                        @if($screeningState === 'screened')
                             <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200">
-                                <i class="fa-solid fa-circle-check text-emerald-600"></i> Eligible ✓
+                                <i class="fa-solid fa-circle-check text-emerald-600" aria-hidden="true"></i> Eligible ✓
                             </span>
                             <button type="button" onclick="switchCaseTab('overview'); document.getElementById('screening-checklist-card')?.scrollIntoView({behavior:'smooth'});" class="text-xs font-medium text-blue-600 hover:underline">
-                                Edit
+                                View record
+                            </button>
+                        @elseif($screeningState === 'legacy')
+                            <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200">
+                                <i class="fa-solid fa-circle-check text-emerald-600" aria-hidden="true"></i> Screened (legacy record)
+                            </span>
+                            <button type="button" onclick="switchCaseTab('overview'); document.getElementById('screening-checklist-card')?.scrollIntoView({behavior:'smooth'});" class="text-xs font-medium text-blue-600 hover:underline">
+                                View record
+                            </button>
+                        @elseif($screeningState === 'not_recorded')
+                            <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 border border-slate-200">
+                                <i class="fa-solid fa-circle-minus text-slate-500" aria-hidden="true"></i> Not Recorded
+                            </span>
+                            <button type="button" onclick="switchCaseTab('overview'); document.getElementById('screening-checklist-card')?.scrollIntoView({behavior:'smooth'});" class="text-xs font-medium text-blue-600 hover:underline">
+                                View record
                             </button>
                         @else
                             <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 border border-amber-200">
-                                <i class="fa-solid fa-triangle-exclamation text-amber-600"></i> Pending Review
+                                <i class="fa-solid fa-triangle-exclamation text-amber-600" aria-hidden="true"></i> Pending Review
                             </span>
-                            <button type="button" onclick="switchCaseTab('overview'); document.getElementById('screening-checklist-card')?.scrollIntoView({behavior:'smooth'});" class="text-xs font-medium text-blue-600 hover:underline">
-                                View checklist
+                            <button type="button" onclick="switchCaseTab('overview'); (document.getElementById('step-1-docketing-card') || document.getElementById('screening-checklist-card'))?.scrollIntoView({behavior:'smooth'});" class="text-xs font-medium text-blue-600 hover:underline">
+                                Complete in Step 1
                             </button>
                         @endif
                     </div>
@@ -1483,15 +1509,27 @@
         const sameBrgy = document.getElementById('kp_case_same_barangay')?.checked;
         const kpMatter = document.getElementById('kp_case_kp_matter')?.checked;
         const nonConf = document.getElementById('kp_case_non_confidential')?.checked;
-        const resVer = document.getElementById('kp_case_residency_verified')?.checked;
+        const methodSelect = document.getElementById('kp_case_residency_method');
+        const method = methodSelect?.value || '';
+        const otherWrap = document.getElementById('kp_case_residency_other_wrap');
+        const otherInput = document.getElementById('kp_case_residency_other');
 
-        const allChecked = sameBrgy && kpMatter && nonConf && resVer;
-        const isReady = caseType && allChecked;
+        if (otherWrap) {
+            otherWrap.classList.toggle('hidden', method !== 'other');
+        }
+        if (otherInput) {
+            otherInput.required = (method === 'other');
+        }
+
+        const methodValid = method !== '' && (method !== 'other' || (otherInput?.value.trim() ?? '') !== '');
+        const allCriteriaChecked = Boolean(sameBrgy && kpMatter && nonConf);
+        const isReady = Boolean(caseType && allCriteriaChecked && methodValid);
 
         const btn = document.getElementById('btn-confirm-case-docket');
         const hint = document.getElementById('case-docket-validation-hint');
         const hintType = document.getElementById('hint-case-type');
         const hintChecklist = document.getElementById('hint-checklist');
+        const hintResidency = document.getElementById('hint-residency-method');
 
         if (btn) {
             if (isReady) {
@@ -1503,10 +1541,13 @@
                 btn.className = "px-6 py-2.5 rounded-xl font-bold text-xs text-white bg-slate-300 cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-xs";
                 if (hint) hint.classList.remove('hidden');
                 if (hintType) hintType.className = caseType ? 'text-slate-400 line-through' : 'text-amber-800 font-semibold';
-                if (hintChecklist) hintChecklist.className = allChecked ? 'text-slate-400 line-through' : 'text-amber-800 font-semibold';
+                if (hintChecklist) hintChecklist.className = allCriteriaChecked ? 'text-slate-400 line-through' : 'text-amber-800 font-semibold';
+                if (hintResidency) hintResidency.className = methodValid ? 'text-slate-400 line-through' : 'text-amber-800 font-semibold';
             }
         }
     }
+
+    document.addEventListener('DOMContentLoaded', checkCaseDocketReady);
 
     function openDocketReferModal() { document.getElementById('docketReferModal')?.classList.remove('hidden'); }
     function closeDocketReferModal() { document.getElementById('docketReferModal')?.classList.add('hidden'); }

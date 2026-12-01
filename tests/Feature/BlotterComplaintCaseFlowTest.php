@@ -382,7 +382,7 @@ class BlotterComplaintCaseFlowTest extends TestCase
                 'same_barangay' => '1',
                 'kp_matter' => '1',
                 'non_confidential' => '1',
-                'residency_verified' => '1',
+                'residency_verification_method' => 'barangay_record',
             ],
         ]);
 

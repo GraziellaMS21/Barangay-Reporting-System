@@ -431,7 +431,12 @@ class KatarungangPambarangayService
                 'step_number' => 4,
                 'title' => "Hearing on {$latestHearing->scheduled_at->format('M d, Y · g:i A')}",
                 'description' => "Summons #{$currentAttemptNo} is served. {$waitLabel} at {$latestHearing->venue}.",
-                'primary_action' => null,
+                'primary_action' => [
+                    'label' => 'Record Hearing Outcome',
+                    'icon' => 'fa-solid fa-gavel',
+                    'modal' => 'modal-record-hearing-outcome',
+                    'hearing_id' => $latestHearing->id,
+                ],
                 'status_pill' => $waitLabel,
                 'more_actions' => [
                     [
@@ -451,12 +456,6 @@ class KatarungangPambarangayService
                         'icon' => 'fa-solid fa-arrows-rotate',
                         'modal' => 'modal-schedule-and-issue-summons',
                         'reschedule_hearing_id' => $latestHearing->id,
-                    ],
-                    [
-                        'label' => 'Record Hearing Outcome',
-                        'icon' => 'fa-solid fa-gavel',
-                        'modal' => 'modal-record-hearing-outcome',
-                        'hearing_id' => $latestHearing->id,
                     ],
                 ],
                 'milestones' => $milestones,

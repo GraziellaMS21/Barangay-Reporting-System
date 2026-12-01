@@ -918,6 +918,8 @@ Used for: Official Summons, Case Endorsements, Referral Letters, Amicable Settle
   *(Columns sum: 12 + 9 + 13 + 17 + 17 + 9 + 8 + 9 + 6 = 100%)*
 
 #### 4.21a Pending Complaint Intake Tab (Planned, [DECIDED, D4])
+
+The current `/admin/complaints/{id}` detail includes an AI status and confidence bar, reviewed-field count, and Accept all AI suggestions. For available suggestions, each field shows Resident original, AI suggestion, and the editable final value. View-only staff see the analysis without apply buttons. Use original and either AI action update the form. Save Complaint Particulars is the only action that persists those final values. Requests are non-blocking, with Retry after failure and Re-analyze when narrative edits make a result stale.
 - **ID & Route**: `WS3-P01b` | `GET /admin/cases?tab=pending_intake` | **Pattern A** | **Owner: WS3**
 - **Description**: Displays citizen complaint requests submitted via the online public form awaiting official staff docketing.
 - **Table Columns Table**:

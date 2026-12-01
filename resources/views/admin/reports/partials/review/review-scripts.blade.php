@@ -491,6 +491,8 @@
     });
   });
 
+  @include('components.review.apply-ai-value')
+
   rows.forEach((row) => {
     updateRow(row);
     renderDescriptionDiff(row);
@@ -510,8 +512,7 @@
     row.querySelector('[data-accept-row]')?.addEventListener('click', () => {
       snapshotUndo(row);
       if (control) {
-        control.value = row.dataset.aiValue || '';
-        control.dispatchEvent(new Event('change', { bubbles: true }));
+        applyReviewValue(control, row.dataset.aiValue);
         setFinalState(row, 'Accepted');
         row.dataset.finalTouched = 'false';
         if (row.dataset.field === 'urgency') syncUrgencyPills();
@@ -521,8 +522,7 @@
     row.querySelector('[data-use-ai]')?.addEventListener('click', () => {
       if (!control || !row.dataset.aiValue) return;
       snapshotUndo(row);
-      control.value = row.dataset.aiValue;
-      control.dispatchEvent(new Event('change', { bubbles: true }));
+      applyReviewValue(control, row.dataset.aiValue);
       setFinalState(row, 'Accepted');
       row.dataset.finalTouched = 'false';
       if (row.dataset.field === 'urgency') syncUrgencyPills();
@@ -531,8 +531,7 @@
     row.querySelector('[data-use-resident]')?.addEventListener('click', () => {
       if (!control) return;
       snapshotUndo(row);
-      control.value = row.dataset.residentValue || '';
-      control.dispatchEvent(new Event('change', { bubbles: true }));
+      applyReviewValue(control, row.dataset.residentValue);
       setFinalState(row, 'Resident');
       row.dataset.finalTouched = 'false';
       updateGate();
@@ -540,8 +539,7 @@
     row.querySelector('[data-use-original]')?.addEventListener('click', () => {
       if (!control) return;
       snapshotUndo(row);
-      control.value = row.dataset.residentValue || '';
-      control.dispatchEvent(new Event('input', { bubbles: true }));
+      applyReviewValue(control, row.dataset.residentValue, 'input');
       setFinalState(row, 'Resident');
       row.dataset.finalTouched = 'false';
       updateGate();
@@ -570,8 +568,7 @@
       snapshotUndo(row);
       const control = row.querySelector('[data-final-control]');
       if (!control) return;
-      control.value = row.dataset.aiValue;
-      control.dispatchEvent(new Event('change', { bubbles: true }));
+      applyReviewValue(control, row.dataset.aiValue);
       setFinalState(row, 'Accepted');
       row.dataset.finalTouched = 'false';
     });

@@ -195,9 +195,9 @@ class ComplaintController extends Controller
         }
 
         try {
-            app(GeminiService::class)->analyzeComplaint($intake);
+            app(GeminiService::class)->analyzeComplaint($intake, draft: $narrative);
         } catch (\Throwable $e) {
-            Log::warning('Complaint AI analysis exception in controller: '.$e->getMessage());
+            Log::warning('Complaint AI analysis exception in controller.', ['intake_id' => $intake->id, 'exception' => $e::class]);
         }
 
         // Persist tracking code in resident session with timestamp (15-min validity)

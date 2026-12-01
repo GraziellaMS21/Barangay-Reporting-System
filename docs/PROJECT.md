@@ -96,6 +96,8 @@ The application is structured into **two distinct operational modules joined by 
   - *Voice Intake (`POST /report/voice/analyze`)*: Synchronous audio transcription and field prefill `[IMPLEMENTED]`.
 
 ### 2.2 Module 2: Formal Records — Blotter, Complaints & Barangay Cases (`TR5`)
+
+- Complaint review supports optional Gemini suggestions for summary, persons involved, incident date/time, incident location, and remedy. It sends redacted narrative and relief text. Staff save the final particulars through the existing complaint edit permission and keep the source submission available for reference.
 - **Intended Architecture (`BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md` Part 2-B & `TR5`, `[APPROVED DESIGN — TR5.1 [AUDIT FIRST]]`)**:
   - **Blotter Entry**, **Complaint**, and **Barangay Case** are **three distinct official records** with separate identifiers, statuses, permissions, and audit histories.
   - None is created automatically from a general concern submission, and AI outputs remain strictly advisory across all formal records.

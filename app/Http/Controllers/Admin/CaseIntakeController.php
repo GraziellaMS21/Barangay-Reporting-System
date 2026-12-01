@@ -52,9 +52,13 @@ class CaseIntakeController extends Controller
     /**
      * Re-trigger AI extraction for this complaint intake.
      */
-    public function retryAi(ComplaintIntake $intake): RedirectResponse
+    public function retryAi(Request $request, ComplaintIntake $intake): RedirectResponse
     {
-        $this->gemini->analyzeComplaint($intake);
+        if ($intake->isParticularsReadOnly()) {
+            return back()->with('error', 'This complaint is read-only.');
+        }
+
+        $this->gemini->analyzeComplaint($intake, $request->user(), retry: true);
 
         return back()->with('status', 'AI analysis was re-triggered for this complaint intake.');
     }

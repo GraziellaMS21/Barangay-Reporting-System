@@ -1362,6 +1362,8 @@ Report a Concern / File a Complaint / Office walk-in
 
 ### TR5.5 — Complaint Management Implementation
 
+**Complaint particulars AI review:** Staff may compare advisory suggestions against the submitted narrative, incident details, and relief. The analysis stores suggestions separately. Authorized staff choose or edit final particulars and save them explicitly. Original text remains available. AI output covers factual particulars only and carries no authority over intake outcomes, jurisdiction, referrals, or case creation.
+
 **Build scope**
 - Implement intake from all approved sources: resident-side File a Complaint, staff-created complaints for residents who come to the office (**Create Complaint**, including oral complaints recorded by staff), and endorsed concerns. Record the source on each complaint.
 - Preserve source submission and link it to the complaint.

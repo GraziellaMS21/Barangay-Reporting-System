@@ -180,6 +180,10 @@ When an incident falls outside barangay authority (Mode B), the system routes it
 
 ## 8. Formal Records Lifecycle: Blotter, Complaint & Barangay Case (`TR5`)
 
+### Complaint particulars AI review
+
+The online complaint submission path requests analysis automatically. Authorized staff can also request it during complaint review, including walk-in and blotter handoffs. The comparison covers five factual fields. Staff may use the original, apply an AI suggestion, or edit the final value. Accept all fills pending fields. Save Complaint Particulars persists the final values and the action audit together. The previous analysis is flagged when review text changes. Failed or unavailable analysis leaves manual review available.
+
 > [!IMPORTANT]
 > **Master Specification Architecture (`BARANGAY_WORKFLOW_MASTER_SPEC_EXPANDED.md` Part 2-B & `TR5`) vs. Current Codebase**:
 > 1. **Three Distinct Official Records (Target Architecture — Gated on `TR5.1 [AUDIT FIRST]`)**:

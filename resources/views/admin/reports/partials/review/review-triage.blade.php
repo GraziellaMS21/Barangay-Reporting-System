@@ -61,10 +61,7 @@
                   <i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Try again
                 </button>
               @endif
-              <button type="button" class="inline-flex min-h-6 items-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-2.5 py-1 shadow-xs transition"
-                      data-accept-all @if(! $aiReady) hidden disabled @endif>
-                <i class="fa-solid fa-check-double" aria-hidden="true"></i> Accept all AI suggestions
-              </button>
+              <x-review.triage-accept-all :ready="$aiReady" />
             @endif
           </div>
         </div>
@@ -243,12 +240,7 @@
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-3 text-xs font-bold">
-            <button type="button" class="text-slate-600 hover:text-blue-700" data-use-original @disabled($emergencyActionOnly)>Use original</button>
-            <button type="button" class="text-blue-600 hover:underline" data-use-ai @disabled($emergencyActionOnly) @if(! $aiDescriptionPresent) hidden @endif>Use AI suggestion</button>
-            <button type="button" class="text-emerald-600 hover:underline" data-accept-row @disabled($emergencyActionOnly) @if(! $aiDescriptionPresent) hidden @endif>Accept AI suggestion</button>
-            <button type="button" class="text-slate-500 hover:underline" data-undo-row hidden>Undo</button>
-          </div>
+          <x-review.triage-ai-actions :disabled="$emergencyActionOnly" :ai-present="$aiDescriptionPresent" undo />
 
           <div>
             <label for="final-description" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">

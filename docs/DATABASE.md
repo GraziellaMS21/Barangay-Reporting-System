@@ -703,6 +703,18 @@ Stores voice recording files, technical audio metadata, transcription state, and
 
 ## 7. Complaint Intake Schema (`dev` Baseline) & `TR5` Three-Record Reconciliation Note
 
+### Complaint AI review
+
+The additive `2026_12_11_000003_add_complaint_ai_review_metadata.php` migration adds three nullable JSON columns. Existing rows retain their values.
+
+| Column | Content |
+| --- | --- |
+| `ai_analysis_metadata` | Model, analysis ID, narrative fingerprint, request and completion timestamps, failure notice, and in-flight expiry. |
+| `original_particulars` | Available pre-edit evidence for the five comparison fields, captured on the first particulars save. The raw submitted narrative and relief columns remain preserved separately. |
+| `ai_review_decisions` | Latest saved source, responsible staff user, timestamp, and applicable analysis ID per field. Historical actions and saves are in `audit_logs`. |
+
+`ai_suggestions`, `ai_status`, `ai_confidence`, and `detected_language` hold advisory results. Gemini only writes these analysis fields and metadata. Older records with prior AI-populated fields retain those values. A previously lost original cannot be recovered from this migration.
+
 > [!IMPORTANT]
 > **Migrated Baseline vs. Master Specification (`TR5.1 [AUDIT FIRST]`)**:
 > - `complaint_intakes` (`2026_12_01_300002_create_complaint_intakes_table.php` and `2026_12_05_000001_add_ai_and_narrative_fields_to_complaint_intakes_table.php`) is **already migrated on `dev`**.

@@ -520,6 +520,17 @@ Protected by `auth`, `role:staff`, `permission:imports.manage`.
 
 ## 14. Complaint Intake & Formal-Record Endpoints (Current `dev` Baseline vs. `TR5` Reconciliation)
 
+### Complaint particulars AI review
+
+| Method and path | Permission | Behavior |
+| --- | --- | --- |
+| `GET /admin/complaints/{complaint}/ai-analysis` | `cases.view` | Returns the current status, stale indicator, confidence, available suggestions, and analysis ID. |
+| `POST /admin/complaints/{complaint}/analyze-ai` | `cases.edit` | Accepts optional draft `narrative` text and requests suggestions without saving the draft. Repeated requests for the same completed narrative reuse the result. |
+| `POST /admin/complaints/{complaint}/retry-ai` | `cases.edit` | Reuses the analysis handler and requests a fresh result, including after failure. |
+| `PUT /admin/complaints/{complaint}/update-fields` | `cases.edit` | Saves the approved particulars and accepts optional JSON `ai_actions` from the form. The existing POST alias uses the same handler. |
+
+Analyze and retry use the Concern Intake limit of ten requests per minute, reject read-only complaints, and return JSON for requests with `Accept: application/json`. Save verifies suggestion provenance against the current result and persists the final field sources and audit trail in one transaction.
+
 > [!IMPORTANT]
 > **Read-only baseline verification (`dev` at `ae365cd`, 2026-11-29; not the TR5.1 audit):**
 > - Resident complaint intake is registered at `GET /complaint`, `POST /complaint`, and `GET /complaint/received`.
@@ -563,7 +574,7 @@ Protected by `auth`, `role:staff`, `permission:imports.manage`.
   - `relief_requested` (string, nullable)
   - `case_type_suggestion` (string, nullable)
   - `consent` (accepted, required; RA 10173 data privacy consent)
-- **Behavior**: Persists a `ComplaintIntake` in `pending` status. Submission alone does not create a `BarangayCase` or party records. The separate legacy docket action is described below.
+- **Behavior**: Persists a `ComplaintIntake` in `pending` status and requests advisory analysis of the redacted narrative and relief. Submission alone does not create a `BarangayCase` or party records. The separate legacy docket action is described below.
 - **Response**: Redirects to `/complaint/received`.
 
 #### `GET /complaint/received`

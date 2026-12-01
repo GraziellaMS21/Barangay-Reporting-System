@@ -3,13 +3,17 @@
 @section('title', 'Record Blotter Entry')
 
 @section('content')
+@php
+    $backNav = \App\Support\BackNavigation::resolve(request(), route('admin.blotter.index'), '← Back to Blotter Registry');
+    $infoData = $infoRequest?->submitted_data ?? [];
+@endphp
 <div class="max-w-4xl mx-auto space-y-6">
 
     <!-- Breadcrumb & Header -->
     <div>
         <nav class="flex text-xs text-slate-500 mb-2" aria-label="Breadcrumb">
             <ol class="flex items-center space-x-2">
-                <li><a href="{{ route('admin.blotter.index') }}" class="hover:text-slate-800 transition-colors font-medium">← Back to Blotter Registry</a></li>
+                <li><x-ui.back-link :fallback="route('admin.blotter.index')" fallback-label="← Back to Blotter Registry" :resolved="$backNav" class="hover:text-slate-800 transition-colors font-medium" /></li>
                 <li><span class="text-slate-400">/</span></li>
                 <li class="font-semibold text-slate-800">New Blotter Entry</li>
             </ol>
@@ -47,12 +51,18 @@
 
     <form method="POST" action="{{ route('admin.blotter.store') }}" enctype="multipart/form-data" class="space-y-6">
         @csrf
+        @if($backNav['returnTo'])
+            <input type="hidden" name="_return_to" value="{{ $backNav['returnTo'] }}">
+        @endif
 
         @if($sourceReport)
             <input type="hidden" name="source" value="concern_handoff">
             <input type="hidden" name="source_report_id" value="{{ $sourceReport->id }}">
         @else
             <input type="hidden" name="source" value="walk_in">
+        @endif
+        @if($infoRequest)
+            <input type="hidden" name="info_request_id" value="{{ $infoRequest->id }}">
         @endif
 
         <!-- Card: Incident Details -->
@@ -69,7 +79,7 @@
                         type="date"
                         name="incident_date"
                         id="incident_date"
-                        value="{{ old('incident_date', now()->toDateString()) }}"
+                        value="{{ old('incident_date', $infoData['incident_date'] ?? now()->toDateString()) }}"
                         max="{{ now()->toDateString() }}"
                         required
                         class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-slate-800"
@@ -85,7 +95,7 @@
                         type="text"
                         name="incident_time"
                         id="incident_time"
-                        value="{{ old('incident_time') }}"
+                        value="{{ old('incident_time', $infoData['incident_time'] ?? null) }}"
                         placeholder="e.g. 10:30 AM or Evening"
                         class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-slate-800"
                     />
@@ -100,7 +110,7 @@
                         type="text"
                         name="incident_type"
                         id="incident_type"
-                        value="{{ old('incident_type', $sourceReport?->category?->name ?? 'Neighborhood Dispute') }}"
+                        value="{{ old('incident_type', $infoData['incident_type'] ?? $sourceReport?->category?->name ?? 'Neighborhood Dispute') }}"
                         placeholder="e.g. Boundary Dispute, Noise Disturbance"
                         class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-slate-800"
                     />
@@ -116,7 +126,7 @@
                     <select name="purok_id" id="purok_id" class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800">
                         <option value="">Select Purok (optional)</option>
                         @foreach($puroks as $pk)
-                            <option value="{{ $pk->id }}" @selected(old('purok_id', $sourceReport?->purok_id) == $pk->id)>{{ $pk->name }}</option>
+                            <option value="{{ $pk->id }}" @selected(old('purok_id', $infoData['purok_id'] ?? $sourceReport?->purok_id) == $pk->id)>{{ $pk->name }}</option>
                         @endforeach
                     </select>
                     @error('purok_id')
@@ -130,7 +140,7 @@
                         type="text"
                         name="incident_location"
                         id="incident_location"
-                        value="{{ old('incident_location', $sourceReport?->location_details ?? $sourceReport?->address) }}"
+                        value="{{ old('incident_location', $infoData['incident_location'] ?? $sourceReport?->location_details ?? $sourceReport?->address) }}"
                         placeholder="e.g. Near San Jose Chapel, Main Road"
                         class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-slate-800"
                     />
@@ -158,7 +168,7 @@
                             type="text"
                             name="reporter_name"
                             id="reporter_name"
-                            value="{{ old('reporter_name', $sourceReport?->reporter_name) }}"
+                            value="{{ old('reporter_name', $infoData['reporter_name'] ?? $sourceReport?->reporter_name) }}"
                             required
                             placeholder="Full name of reporter"
                             class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
@@ -174,7 +184,7 @@
                             type="text"
                             name="reporter_contact"
                             id="reporter_contact"
-                            value="{{ old('reporter_contact', $sourceReport?->contact_number) }}"
+                            value="{{ old('reporter_contact', $infoData['reporter_contact'] ?? $sourceReport?->contact_number) }}"
                             placeholder="e.g. 0917-123-4567"
                             class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
                         />
@@ -189,7 +199,7 @@
                             type="text"
                             name="reporter_address"
                             id="reporter_address"
-                            value="{{ old('reporter_address') }}"
+                            value="{{ old('reporter_address', $infoData['reporter_address'] ?? null) }}"
                             placeholder="Residence / Address"
                             class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
                         />
@@ -210,7 +220,7 @@
                             type="text"
                             name="respondent_name"
                             id="respondent_name"
-                            value="{{ old('respondent_name') }}"
+                            value="{{ old('respondent_name', $infoData['respondent_name'] ?? null) }}"
                             placeholder="Name or alias of person involved"
                             class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
                         />
@@ -225,7 +235,7 @@
                             type="text"
                             name="respondent_details"
                             id="respondent_details"
-                            value="{{ old('respondent_details') }}"
+                            value="{{ old('respondent_details', $infoData['respondent_details'] ?? null) }}"
                             placeholder="Address, contact, or identifying description"
                             class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
                         />
@@ -253,7 +263,7 @@
                     required
                     placeholder="Record the chronological narrative of what occurred as reported by the reporting person..."
                     class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
-                >{{ old('narrative', $sourceReport?->description) }}</textarea>
+                >{{ old('narrative', $infoData['narrative'] ?? $sourceReport?->effectiveDescription()) }}</textarea>
                 <p class="text-[11px] text-slate-400 mt-1">Minimum 10 characters. Record factual statements neutrally.</p>
                 @error('narrative')
                     <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
@@ -295,9 +305,9 @@
 
         <!-- Form Actions -->
         <div class="flex items-center justify-end gap-3 pt-2">
-            <a href="{{ route('admin.blotter.index') }}" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors">
+            <x-ui.back-link :fallback="route('admin.blotter.index')" fallback-label="← Back to Blotter Registry" :resolved="$backNav" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors">
                 Cancel
-            </a>
+            </x-ui.back-link>
             <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors shadow-sm inline-flex items-center gap-1.5">
                 <i class="fa-solid fa-check"></i>
                 <span>Save Blotter Entry</span>

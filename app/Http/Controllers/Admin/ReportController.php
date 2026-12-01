@@ -847,6 +847,31 @@ class ReportController extends Controller
         return back()->with('success', $changed ? 'Review information updated.' : 'No information changed.');
     }
 
+    public function saveDescriptionDecision(Request $request, Report $report, ReportReviewService $service): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && $user->isStaff(), 403);
+
+        $validated = $request->validate([
+            'staff_description' => ['required', 'string', 'max:2000'],
+            'provenance' => ['required', Rule::in(['ai', 'original', 'staff_edited'])],
+        ]);
+
+        $updated = $service->saveDescriptionDecision(
+            $report,
+            $validated['staff_description'],
+            $validated['provenance'],
+            $user
+        );
+
+        return response()->json([
+            'ok' => true,
+            'staff_description' => $updated->staff_description,
+            'provenance' => $updated->description_provenance,
+            'effective_description' => $updated->effectiveDescription(),
+        ]);
+    }
+
     public function saveReview(
         Request $request,
         Report $report,

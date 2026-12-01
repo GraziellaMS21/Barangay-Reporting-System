@@ -3,13 +3,17 @@
 @section('title', 'Create Formal Complaint')
 
 @section('content')
+@php
+    $backNav = \App\Support\BackNavigation::resolve(request(), route('admin.complaints.index'), '← Back to Complaints Intake');
+    $infoData = $infoRequest?->submitted_data ?? [];
+@endphp
 <div class="max-w-4xl mx-auto space-y-6">
 
     <!-- Breadcrumb & Header -->
     <div>
         <nav class="flex text-xs text-slate-500 mb-2" aria-label="Breadcrumb">
             <ol class="flex items-center space-x-2">
-                <li><a href="{{ route('admin.complaints.index') }}" class="hover:text-slate-800 transition-colors font-medium">← Back to Complaints Intake</a></li>
+                <li><x-ui.back-link :fallback="route('admin.complaints.index')" fallback-label="← Back to Complaints Intake" :resolved="$backNav" class="hover:text-slate-800 transition-colors font-medium" /></li>
                 <li><span class="text-slate-400">/</span></li>
                 <li class="font-semibold text-slate-800">New Complaint Intake</li>
             </ol>
@@ -46,12 +50,18 @@
 
     <form method="POST" action="{{ route('admin.complaints.store') }}" class="space-y-6">
         @csrf
+        @if($backNav['returnTo'])
+            <input type="hidden" name="_return_to" value="{{ $backNav['returnTo'] }}">
+        @endif
 
         @if($sourceReport)
             <input type="hidden" name="source" value="concern_handoff">
             <input type="hidden" name="source_report_id" value="{{ $sourceReport->id }}">
         @else
             <input type="hidden" name="source" value="walk_in">
+        @endif
+        @if($infoRequest)
+            <input type="hidden" name="info_request_id" value="{{ $infoRequest->id }}">
         @endif
 
         <!-- Card 1: Complainant Information -->
@@ -68,7 +78,7 @@
                         type="text"
                         name="complainant_name"
                         id="complainant_name"
-                        value="{{ old('complainant_name', $sourceReport?->reporter_name) }}"
+                        value="{{ old('complainant_name', $infoData['complainant_name'] ?? $sourceReport?->reporter_name) }}"
                         required
                         placeholder="Juan Dela Cruz"
                         class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
@@ -84,7 +94,7 @@
                         type="text"
                         name="complainant_alias"
                         id="complainant_alias"
-                        value="{{ old('complainant_alias') }}"
+                        value="{{ old('complainant_alias', $infoData['complainant_alias'] ?? null) }}"
                         placeholder="e.g. Johnny"
                         class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
                     />
@@ -99,7 +109,7 @@
                         type="text"
                         name="complainant_contact"
                         id="complainant_contact"
-                        value="{{ old('complainant_contact', $sourceReport?->contact_number) }}"
+                        value="{{ old('complainant_contact', $infoData['complainant_contact'] ?? $sourceReport?->contact_number) }}"
                         required
                         placeholder="0917-123-4567"
                         class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
@@ -117,7 +127,7 @@
                         type="text"
                         name="complainant_address"
                         id="complainant_address"
-                        value="{{ old('complainant_address', $sourceReport?->address) }}"
+                        value="{{ old('complainant_address', $infoData['complainant_address'] ?? $sourceReport?->address) }}"
                         required
                         placeholder="House No., Street, Purok, Barangay Calarian"
                         class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
@@ -130,8 +140,8 @@
                 <div>
                     <label for="complainant_residency_claim" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Residency Status <span class="text-red-500">*</span></label>
                     <select name="complainant_residency_claim" id="complainant_residency_claim" required class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800">
-                        <option value="resident" @selected(old('complainant_residency_claim') === 'resident' || !old('complainant_residency_claim'))>Calarian Resident</option>
-                        <option value="non_resident" @selected(old('complainant_residency_claim') === 'non_resident')>Non-Resident</option>
+                        <option value="resident" @selected(old('complainant_residency_claim', $infoData['complainant_residency_claim'] ?? 'resident') === 'resident')>Calarian Resident</option>
+                        <option value="non_resident" @selected(old('complainant_residency_claim', $infoData['complainant_residency_claim'] ?? 'resident') === 'non_resident')>Non-Resident</option>
                     </select>
                     @error('complainant_residency_claim')
                         <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
@@ -154,7 +164,7 @@
                         type="text"
                         name="respondent_name"
                         id="respondent_name"
-                        value="{{ old('respondent_name') }}"
+                        value="{{ old('respondent_name', $infoData['respondent_name'] ?? null) }}"
                         required
                         placeholder="Pedro Penduko"
                         class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
@@ -170,7 +180,7 @@
                         type="text"
                         name="respondent_alias"
                         id="respondent_alias"
-                        value="{{ old('respondent_alias') }}"
+                        value="{{ old('respondent_alias', $infoData['respondent_alias'] ?? null) }}"
                         placeholder="e.g. Pete"
                         class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
                     />
@@ -185,7 +195,7 @@
                         type="text"
                         name="respondent_contact"
                         id="respondent_contact"
-                        value="{{ old('respondent_contact') }}"
+                        value="{{ old('respondent_contact', $infoData['respondent_contact'] ?? null) }}"
                         placeholder="e.g. 0918-987-6543"
                         class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
                     />
@@ -201,7 +211,7 @@
                     type="text"
                     name="respondent_address"
                     id="respondent_address"
-                    value="{{ old('respondent_address') }}"
+                    value="{{ old('respondent_address', $infoData['respondent_address'] ?? null) }}"
                     required
                     placeholder="Residential address or where respondent can be served notices"
                     class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
@@ -228,7 +238,7 @@
                     required
                     placeholder="Describe what occurred clearly and chronologically..."
                     class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
-                >{{ old('what_happened', $sourceReport?->description) }}</textarea>
+                >{{ old('what_happened', $infoData['what_happened'] ?? $sourceReport?->effectiveDescription()) }}</textarea>
                 @error('what_happened')
                     <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
                 @enderror
@@ -241,7 +251,7 @@
                         type="date"
                         name="when_happened"
                         id="when_happened"
-                        value="{{ old('when_happened', now()->toDateString()) }}"
+                        value="{{ old('when_happened', $infoData['when_happened'] ?? now()->toDateString()) }}"
                         class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
                     />
                     @error('when_happened')
@@ -255,7 +265,7 @@
                         type="text"
                         name="where_happened"
                         id="where_happened"
-                        value="{{ old('where_happened', $sourceReport?->location_details ?? $sourceReport?->address ?? 'Barangay Calarian') }}"
+                        value="{{ old('where_happened', $infoData['where_happened'] ?? $sourceReport?->location_details ?? $sourceReport?->address ?? 'Barangay Calarian') }}"
                         placeholder="Specific place or landmark"
                         class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
                     />
@@ -274,7 +284,7 @@
                         rows="2"
                         placeholder="e.g. Property rights violated by encroachment, peaceful enjoyment disturbed..."
                         class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
-                    >{{ old('rights_violated') }}</textarea>
+                    >{{ old('rights_violated', $infoData['rights_violated'] ?? null) }}</textarea>
                 </div>
 
                 <div>
@@ -285,7 +295,7 @@
                         rows="2"
                         placeholder="e.g. Remove fence from complainant's boundary, pay damages of 5,000 PHP..."
                         class="block w-full py-2 px-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-slate-800"
-                    >{{ old('relief_requested') }}</textarea>
+                    >{{ old('relief_requested', $infoData['relief_requested'] ?? null) }}</textarea>
                 </div>
             </div>
 
@@ -302,9 +312,9 @@
 
         <!-- Form Actions -->
         <div class="flex items-center justify-end gap-3 pt-2">
-            <a href="{{ route('admin.complaints.index') }}" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors">
+            <x-ui.back-link :fallback="route('admin.complaints.index')" fallback-label="← Back to Complaints Intake" :resolved="$backNav" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors">
                 Cancel
-            </a>
+            </x-ui.back-link>
             <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors shadow-sm inline-flex items-center gap-1.5">
                 <i class="fa-solid fa-check"></i>
                 <span>Submit Complaint Intake</span>

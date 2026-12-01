@@ -28,8 +28,10 @@
     <form class="chat-modal-composer" data-chat-form>
       <div class="chat-modal-templates" aria-label="Message templates">
         <span class="chat-template-label">Use template:</span>
-        <button type="button" class="chat-chip chat-template-chip" data-chat-template="blotter">Record in Blotter</button>
-        <button type="button" class="chat-chip chat-template-chip" data-chat-template="complaint">File a Formal Complaint</button>
+        <button type="button" class="chat-chip chat-template-chip" data-chat-template="blotter_form">Blotter info form</button>
+        <button type="button" class="chat-chip chat-template-chip" data-chat-template="complaint_form">Complaint info form</button>
+        <button type="button" class="chat-chip" data-chat-template="blotter">Plain text: Blotter</button>
+        <button type="button" class="chat-chip" data-chat-template="complaint">Plain text: Complaint</button>
         <button type="button" class="chat-chip chat-clear-btn" data-chat-clear hidden>Clear</button>
       </div>
       <div class="chat-modal-chips" aria-label="Quick replies">
@@ -294,7 +296,7 @@
   });
 
   modal.querySelectorAll('[data-chat-template]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const templates = window.askMoreInfoTemplates || [];
       const template = templates.find((item) => item.id === btn.dataset.chatTemplate);
       if (!template || typeof window.formatAskMoreInfoTemplate !== 'function') return;
@@ -303,9 +305,41 @@
         return;
       }
 
+      errorLine.hidden = true;
+      let formLink = '';
+
+      if (template.formType) {
+        if (!reportId) return;
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Generating link\u2026';
+        try {
+          const response = await fetch('/admin/reports/' + reportId + '/info-links', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              'X-CSRF-TOKEN': csrfToken,
+            },
+            body: JSON.stringify({ form_type: template.formType }),
+          });
+          if (!response.ok) throw new Error('Could not generate the secure form link. Please try again.');
+          const payload = await response.json();
+          formLink = payload.url || '';
+        } catch (err) {
+          errorLine.textContent = err.message || 'Could not generate the secure form link.';
+          errorLine.hidden = false;
+          return;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = origText;
+        }
+      }
+
       input.value = window.formatAskMoreInfoTemplate(template, {
         reporterName,
         concernCode,
+        formLink,
       });
       autoGrow();
       updateSendState();

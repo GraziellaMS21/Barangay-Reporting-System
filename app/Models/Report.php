@@ -184,6 +184,9 @@ class Report extends Model
         'no_action_reason',
         'description',
         'staff_description',
+        'description_provenance',
+        'description_decided_by',
+        'description_decided_at',
         'photo_mismatch',
         'reviewed_by',
         'reviewed_at',
@@ -239,6 +242,7 @@ class Report extends Model
             'lng' => 'float',
             'resolved_at' => 'datetime',
             'reviewed_at' => 'datetime',
+            'description_decided_at' => 'datetime',
             'jurisdiction_assessed_at' => 'datetime',
             'answers' => 'array',
             'is_ongoing' => 'boolean',
@@ -543,6 +547,11 @@ class Report extends Model
         return $this->hasMany(InfoRequest::class);
     }
 
+    public function concernInfoRequests(): HasMany
+    {
+        return $this->hasMany(ConcernInfoRequest::class)->orderByDesc('created_at');
+    }
+
     public function resolutionProofs(): HasMany
     {
         return $this->hasMany(ResolutionProof::class);
@@ -803,6 +812,36 @@ class Report extends Model
                 'due_tone' => $dueTone,
             ],
         };
+    }
+
+    /**
+     * Single source of truth for the staff-decided working description,
+     * falling back to the immutable resident-submitted description.
+     */
+    public function effectiveDescription(): string
+    {
+        $staff = trim((string) ($this->staff_description ?? ''));
+
+        return $staff !== '' ? (string) $this->staff_description : (string) $this->description;
+    }
+
+    /**
+     * Determine provenance ('ai', 'original', or 'staff_edited') for a decided description.
+     */
+    public function resolveDescriptionProvenance(string $text, ?string $hint = null): string
+    {
+        $aiSummary = $this->aiResult?->summary;
+        if ($hint === 'ai' && is_string($aiSummary) && trim($aiSummary) !== '' && trim($text) === trim($aiSummary)) {
+            return 'ai';
+        }
+        if ($hint === 'original' || trim($text) === trim((string) $this->description)) {
+            return 'original';
+        }
+        if (is_string($aiSummary) && trim($aiSummary) !== '' && trim($text) === trim($aiSummary)) {
+            return 'ai';
+        }
+
+        return 'staff_edited';
     }
 
     public static function generateTrackingCode(): string

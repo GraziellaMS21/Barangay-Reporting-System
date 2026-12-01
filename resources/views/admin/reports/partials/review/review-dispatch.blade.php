@@ -56,12 +56,14 @@
                     </p>
                   </div>
                   <div class="flex flex-wrap items-center gap-2 pt-1">
-                    <a href="{{ route('admin.blotter.create', ['source_report_id' => $report->id]) }}"
+                    <a href="{{ route('admin.blotter.create', ['source_report_id' => $report->id, 'returnTo' => request()->getRequestUri()]) }}"
+                       data-handoff-link
                        class="inline-flex items-center gap-1.5 rounded-lg bg-amber-700 px-3 py-1.5 font-bold text-white shadow-xs hover:bg-amber-800 transition">
                       <i class="fa-solid fa-book-open text-[11px]"></i>
                       <span>Create Blotter Handoff</span>
                     </a>
-                    <a href="{{ route('admin.complaints.create', ['source_report_id' => $report->id]) }}"
+                    <a href="{{ route('admin.complaints.create', ['source_report_id' => $report->id, 'returnTo' => request()->getRequestUri()]) }}"
+                       data-handoff-link
                        class="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 font-bold text-white shadow-xs hover:bg-slate-900 transition">
                       <i class="fa-solid fa-file-signature text-[11px]"></i>
                       <span>Endorse as Formal Complaint</span>

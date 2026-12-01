@@ -250,10 +250,11 @@ class ReportQueueAndInfoThreadTest extends TestCase
             ->get(route('admin.reports.show', $report))
             ->assertOk()
             ->assertSee('Use template:')
+            ->assertSee('data-chat-template="blotter_form"', false)
+            ->assertSee('Blotter info form')
+            ->assertSee('data-chat-template="complaint_form"', false)
+            ->assertSee('Complaint info form')
             ->assertSee('data-chat-template="blotter"', false)
-            ->assertSee('Record in Blotter')
-            ->assertSee('data-chat-template="complaint"', false)
-            ->assertSee('File a Formal Complaint')
             ->assertSee('data-chat-clear', false)
             ->assertSee('data-chat-reporter="Juan Dela Cruz"', false);
     }

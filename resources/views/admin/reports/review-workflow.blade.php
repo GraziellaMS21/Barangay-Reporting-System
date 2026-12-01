@@ -31,7 +31,7 @@
   $questionSchema = $residentCategory?->question_schema ?? [];
   $finalCategoryId = old('category_id', $report->category_id);
   $finalUrgency = old('urgency', $report->urgency);
-  $finalDescription = old('staff_description', $report->staff_description ?? $report->description);
+  $finalDescription = old('staff_description', $report->effectiveDescription());
   $finalPurokId = old('purok_id', $report->purok_id);
   $finalLandmark = old('landmark', $report->landmark);
   $categoryFinalState = $alreadyReviewed
@@ -40,16 +40,21 @@
   $urgencyFinalState = $alreadyReviewed
       ? ($aiUrgencyPresent && $report->urgency === $aiUrgency ? 'Accepted' : ($aiReady ? 'Edited' : 'Resident'))
       : ($aiUrgencyPresent ? 'AI suggested' : 'Resident');
-  $descriptionFinalState = $alreadyReviewed
-      ? ($aiDescriptionPresent && $report->staff_description === $aiDescription ? 'Accepted' : ($aiReady ? 'Edited' : 'Resident'))
-      : ($aiDescriptionPresent ? 'AI suggested' : 'Resident');
+  $descriptionFinalState = match ($report->description_provenance) {
+      'ai' => 'Accepted',
+      'original' => 'Resident',
+      'staff_edited' => 'Edited',
+      default => $alreadyReviewed
+          ? ($aiDescriptionPresent && $report->staff_description === $aiDescription ? 'Accepted' : ($aiReady ? 'Edited' : 'Resident'))
+          : ($aiDescriptionPresent ? 'AI suggested' : 'Resident'),
+  };
   $aiConfigured = filled(config('services.gemini.key'));
   $aiFailed = $report->ai_status === 'failed';
   $categoryReviewRequired = true;
   $urgencyReviewRequired = true;
   $descriptionReviewRequired = true;
   $requiredFieldsCount = 3;
-  $descriptionReviewed = $alreadyReviewed || ! $aiDescriptionPresent || $descriptionFinalState === 'Accepted' || $descriptionFinalState === 'Edited';
+  $descriptionReviewed = $alreadyReviewed || $report->description_provenance !== null || ! $aiDescriptionPresent || $descriptionFinalState === 'Accepted' || $descriptionFinalState === 'Edited';
   $reviewedInitialCount = ($finalCategoryId ? 1 : 0) + ($finalUrgency ? 1 : 0) + ($descriptionReviewed ? 1 : 0);
   $selectedCategoryId = (int) $finalCategoryId;
   $routingDecision = $routingDecisions[$selectedCategoryId] ?? null;
@@ -144,6 +149,7 @@
      data-has-unverified-audio="{{ $report->hasUnverifiedAudio() ? 'true' : 'false' }}"
      data-ai-state="{{ $aiReady ? 'ready' : ($aiPending ? 'pending' : 'unavailable') }}"
      data-ai-poll-url="{{ route('admin.reports.review-ai', $report) }}"
+     data-description-save-url="{{ route('admin.reports.review-description', $report) }}"
      data-confidence-high="{{ $highConfidenceThreshold }}"
      data-confidence-low="{{ $lowConfidenceThreshold }}"
      data-default-step="{{ $defaultWorkspaceStep }}">

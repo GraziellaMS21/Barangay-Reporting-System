@@ -3,11 +3,14 @@
 namespace App\Services;
 
 use App\Models\BarangayCase;
+use App\Models\DocumentType;
+use App\Models\DocumentTypeSignatory;
 use App\Models\SignatoryAssignment;
 use App\Models\User;
 use App\Support\BarangayPosition;
 use App\Support\UserRole;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class SignatoryResolver
@@ -36,15 +39,17 @@ class SignatoryResolver
             default => $documentType,
         };
 
-        $assignments = SignatoryAssignment::query()
+        $date = ($asOf ?? now())->toDateString();
+
+        $legacyAssignments = SignatoryAssignment::query()
             ->with('user')
             ->where('document_type', $normalizedType)
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get();
 
-        if ($assignments->isEmpty() && $normalizedType !== $documentType) {
-            $assignments = SignatoryAssignment::query()
+        if ($legacyAssignments->isEmpty() && $normalizedType !== $documentType) {
+            $legacyAssignments = SignatoryAssignment::query()
                 ->with('user')
                 ->where('document_type', $documentType)
                 ->orderBy('sort_order')
@@ -52,11 +57,58 @@ class SignatoryResolver
                 ->get();
         }
 
+        if (Schema::hasTable('document_types')) {
+            $docType = DocumentType::query()
+                ->with('signatories.user')
+                ->where('key', $normalizedType)
+                ->first();
+
+            if ($docType && $docType->signatories->isNotEmpty()) {
+                $resolved = [];
+                foreach ($docType->signatories as $sig) {
+                    $label = self::ROLE_LABELS[strtolower($sig->role)] ?? DocumentTypeSignatory::ROLES[$sig->role] ?? $sig->role;
+                    $legacyMatch = $legacyAssignments->first(fn ($a) => strtolower($a->role_label) === strtolower($label) || strtolower($a->role_label) === strtolower($sig->role));
+
+                    $effectivePosition = $legacyMatch?->position ?? $sig->assigned_position;
+                    $effectiveUserId = $legacyMatch?->user_id ?? $sig->user_id;
+                    $effectiveUser = $legacyMatch?->user ?? $sig->user;
+                    $effectiveConfirmed = (bool) ($sig->is_confirmed || ($legacyMatch?->is_confirmed ?? false));
+
+                    $proxy = new SignatoryAssignment([
+                        'role_label' => $label,
+                        'position' => $effectivePosition,
+                        'user_id' => $effectiveUserId,
+                    ]);
+                    if ($effectiveUser) {
+                        $proxy->setRelation('user', $effectiveUser);
+                    }
+
+                    $signer = $this->resolveUserForAssignment($normalizedType, $proxy, $date, $case);
+                    $signatureDataUri = ($signer && ! empty($signer->signature_path))
+                        ? $this->encodeSignatureBase64($signer->signature_path)
+                        : null;
+                    $positionTitle = BarangayPosition::label($signer?->position ?? $effectivePosition) ?? 'Barangay Official';
+
+                    $resolved[] = [
+                        'label' => $label,
+                        'name' => $signer?->name ?? '____________________',
+                        'position' => $positionTitle,
+                        'signature_path' => $signer?->signature_path,
+                        'signature_data_uri' => $signatureDataUri,
+                        'is_confirmed' => $effectiveConfirmed,
+                    ];
+                }
+
+                return $resolved;
+            }
+        }
+
+        $assignments = $legacyAssignments;
+
         if ($assignments->isEmpty()) {
             return [];
         }
 
-        $date = ($asOf ?? now())->toDateString();
         $resolved = [];
 
         foreach ($assignments as $assignment) {

@@ -19,20 +19,23 @@
     </div>
 
     <nav aria-label="Setup Guide Steps" class="overflow-x-auto pb-1">
-      <ol class="flex items-center gap-2 min-w-max">
+      <ol class="flex flex-wrap sm:flex-nowrap items-center gap-2">
         @foreach($steps as $num => $st)
           @php
             $isCurrent = $num === $stepNumber;
             $isDone = $st['done'];
+            $isSkipped = $st['skipped'] ?? false;
           @endphp
           <li>
             <a href="{{ route('admin.setup-guide.step', ['step' => $num]) }}"
                class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors
-                 {{ $isCurrent ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : ($isDone ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100') }}">
+                 {{ $isCurrent ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : ($isDone ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100' : ($isSkipped ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100')) }}">
               <span class="w-4 h-4 rounded-full inline-flex items-center justify-center text-[10px] font-bold
-                {{ $isCurrent ? 'bg-white text-blue-700' : ($isDone ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700') }}">
+                {{ $isCurrent ? 'bg-white text-blue-700' : ($isDone ? 'bg-emerald-600 text-white' : ($isSkipped ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-700')) }}">
                 @if($isDone && ! $isCurrent)
                   <i class="fa-solid fa-check"></i>
+                @elseif($isSkipped && ! $isCurrent)
+                  <i class="fa-solid fa-forward"></i>
                 @else
                   {{ $num }}
                 @endif
@@ -111,6 +114,14 @@
           @if($currentStep['done'])
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800">
               <i class="fa-solid fa-circle-check"></i> Configured
+            </span>
+          @elseif($currentStep['skipped'] ?? false)
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-800">
+              <i class="fa-solid fa-forward"></i> Skipped
+            </span>
+          @else
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-600">
+              Not started
             </span>
           @endif
         </div>

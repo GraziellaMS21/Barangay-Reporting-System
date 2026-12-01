@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\PartnerAgencyRequest;
 use App\Models\AgencyRegistration;
 use App\Models\PartnerAgency;
 use App\Models\User;
@@ -215,20 +216,10 @@ class AgencyManagementController extends Controller
         return Storage::disk('private')->response($registration->id_document_path);
     }
 
-    public function storeAgency(Request $request): RedirectResponse
+    public function storeAgency(PartnerAgencyRequest $request): RedirectResponse
     {
         abort_unless($request->user()->isAdmin(), 403);
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('partner_agencies', 'name')],
-            'code' => ['nullable', 'string', 'max:60', Rule::unique('partner_agencies', 'code')],
-            'contact_person' => ['nullable', 'string', 'max:255'],
-            'contact_email' => ['nullable', 'email', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255'],
-            'contact_phone' => ['nullable', 'string', 'max:50'],
-            'phone' => ['nullable', 'string', 'max:50'],
-            'address' => ['nullable', 'string', 'max:500'],
-            'description' => ['nullable', 'string', 'max:500'],
-        ]);
+        $validated = $request->validated();
 
         PartnerAgency::create([
             'name' => $validated['name'],
@@ -244,21 +235,10 @@ class AgencyManagementController extends Controller
         return back()->with('success', 'Partner agency added successfully.');
     }
 
-    public function updateAgency(Request $request, PartnerAgency $agency): RedirectResponse
+    public function updateAgency(PartnerAgencyRequest $request, PartnerAgency $agency): RedirectResponse
     {
         abort_unless($request->user()->isAdmin(), 403);
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('partner_agencies', 'name')->ignore($agency->id)],
-            'code' => ['nullable', 'string', 'max:60', Rule::unique('partner_agencies', 'code')->ignore($agency->id)],
-            'contact_person' => ['nullable', 'string', 'max:255'],
-            'contact_email' => ['nullable', 'email', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255'],
-            'contact_phone' => ['nullable', 'string', 'max:50'],
-            'phone' => ['nullable', 'string', 'max:50'],
-            'address' => ['nullable', 'string', 'max:500'],
-            'description' => ['nullable', 'string', 'max:500'],
-            'is_active' => ['nullable', 'boolean'],
-        ]);
+        $validated = $request->validated();
 
         $agency->update([
             'name' => $validated['name'],

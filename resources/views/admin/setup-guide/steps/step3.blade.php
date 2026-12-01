@@ -1,56 +1,61 @@
-<form id="setup-guide-step-form" method="POST" action="{{ route('admin.setup-guide.store', ['step' => 3]) }}" class="space-y-4">
+<form id="setup-guide-step-form" method="POST" action="{{ route('admin.setup-guide.store', ['step' => 3]) }}">
   @csrf
+</form>
 
-  <div class="flex items-center justify-between">
-    <p class="text-xs text-slate-600">Confirm who handles each concern category: either an internal barangay staff assignee or an external partner agency.</p>
-    <a href="{{ route('admin.settings.routing-rules.index') }}" class="text-xs font-semibold text-blue-700 hover:underline shrink-0 ml-3">
-      Open full Routing Rules &rarr;
+<div class="space-y-4">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+    <p class="text-xs text-slate-600">
+      Add real external partner agencies that handle referrals outside barangay authority. Leave optional contact fields blank if unknown — never enter placeholders.
+    </p>
+    <a href="{{ route('admin.agencies.index') }}" class="text-xs font-semibold text-blue-700 hover:underline shrink-0">
+      Invite agency accounts &rarr;
     </a>
   </div>
 
-  <div class="overflow-x-auto border border-slate-200 rounded-xl">
-    <table class="min-w-full text-xs divide-y divide-slate-200">
-      <thead class="bg-slate-50 text-slate-600 uppercase">
-        <tr>
-          <th class="px-3 py-2 text-left">Category</th>
-          <th class="px-3 py-2 text-left">Handling Mode</th>
-          <th class="px-3 py-2 text-left">Default Staff Assignee</th>
-          <th class="px-3 py-2 text-left">Partner Agency (if External)</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-slate-100">
-        @foreach($routingRules as $rule)
-          <tr>
-            <td class="px-3 py-2 font-semibold text-slate-900">{{ $rule->category?->name ?? 'Category #'.$rule->category_id }}</td>
-            <td class="px-3 py-2">
-              <select name="rules[{{ $rule->id }}][within_authority]" class="rounded-lg border-slate-300 text-xs">
-                <option value="1" @selected((string) old("rules.{$rule->id}.within_authority", $rule->within_authority ? '1' : '0') === '1')>Internal (Barangay)</option>
-                <option value="0" @selected((string) old("rules.{$rule->id}.within_authority", $rule->within_authority ? '1' : '0') === '0')>External (Partner Agency)</option>
-              </select>
-            </td>
-            <td class="px-3 py-2">
-              <select name="rules[{{ $rule->id }}][default_assignee_id]" class="rounded-lg border-slate-300 text-xs w-full">
-                <option value="">-- Select staff assignee --</option>
-                @foreach($staffUsers as $staff)
-                  <option value="{{ $staff->id }}" @selected((string) old("rules.{$rule->id}.default_assignee_id", $rule->default_assignee_id) === (string) $staff->id)>
-                    {{ $staff->name }}
-                  </option>
-                @endforeach
-              </select>
-            </td>
-            <td class="px-3 py-2">
-              <select name="rules[{{ $rule->id }}][partner_agency_id]" class="rounded-lg border-slate-300 text-xs w-full">
-                <option value="">-- Select partner agency --</option>
-                @foreach($partnerAgencies as $agency)
-                  <option value="{{ $agency->id }}" @selected((string) old("rules.{$rule->id}.partner_agency_id", $rule->partner_agency_id) === (string) $agency->id)>
-                    {{ $agency->name }}
-                  </option>
-                @endforeach
-              </select>
-            </td>
-          </tr>
-        @endforeach
-      </tbody>
-    </table>
+  {{-- One-click Suggested Agencies chips (prefill only; nothing created until Add is pressed) --}}
+  <div class="flex flex-wrap items-center gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50">
+    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Suggested agencies:</span>
+    @foreach(['City Engineering Office', 'City Health Office', 'CSWDO', 'Public Utility Office'] as $suggestedName)
+      <button type="button"
+              data-suggest-agency="{{ $suggestedName }}"
+              class="px-2.5 py-1 rounded-full text-xs font-semibold border border-slate-300 bg-white hover:bg-blue-50 hover:border-blue-300 text-slate-700 cursor-pointer">
+        + {{ $suggestedName }}
+      </button>
+    @endforeach
   </div>
-</form>
+
+  <x-setup.add-row-table
+    id="setup-agencies-table"
+    title="Partner Agencies"
+    :columns="[
+        ['key' => 'name', 'label' => 'Agency Name', 'type' => 'text', 'required' => true, 'placeholder' => 'e.g. City Engineering Office'],
+        ['key' => 'contact_person', 'label' => 'Contact Person', 'type' => 'text', 'placeholder' => 'Optional'],
+        ['key' => 'contact_phone', 'label' => 'Phone', 'type' => 'text', 'placeholder' => 'Optional'],
+        ['key' => 'contact_email', 'label' => 'Email', 'type' => 'email', 'placeholder' => 'Optional'],
+        ['key' => 'portal_accounts', 'label' => 'Portal Accounts', 'type' => 'readonly', 'addable' => false, 'editable' => false],
+    ]"
+    :rows="$agencyRows ?? []"
+    :store-route="route('admin.setup-guide.agencies.store')"
+    update-route-template="/admin/setup-guide/agencies/__ID__"
+    toggle-route-template="/admin/setup-guide/agencies/__ID__/toggle"
+    delete-route-template="/admin/setup-guide/agencies/__ID__"
+    empty-text="No partner agencies added yet. Add one below or skip this step if all concerns are handled internally."
+    add-button-label="Add Agency"
+  />
+</div>
+
+<script>
+(function() {
+    document.querySelectorAll('[data-suggest-agency]').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            const tableRoot = document.getElementById('setup-agencies-table');
+            if (!tableRoot) return;
+            const nameInput = tableRoot.querySelector('[data-add-input="name"]');
+            if (nameInput) {
+                nameInput.value = btn.getAttribute('data-suggest-agency');
+                nameInput.focus();
+            }
+        });
+    });
+})();
+</script>

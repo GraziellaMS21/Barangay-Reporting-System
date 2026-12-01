@@ -89,18 +89,49 @@ class SetupGuideTest extends TestCase
                 ->assertSee('What this unlocks')
                 ->assertSee('If you skip this');
         }
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.setup-guide.step', ['step' => 1]))
+            ->assertOk()
+            ->assertSee('Allowed Permissions')
+            ->assertSee('name="permissions[]"', false);
+    }
+
+    public function test_step1_accepts_explicit_permission_checkboxes(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('admin.setup-guide.store', ['step' => 1]), [
+                'name' => 'Custom Clerk',
+                'email' => 'clerk@calarian.test',
+                'password' => 'Password123!',
+                'position' => BarangayPosition::BARANGAY_SECRETARY,
+                'permissions' => ['reports.view', 'cases.view'],
+            ])
+            ->assertRedirect(route('admin.setup-guide.step', ['step' => 2]));
+
+        $clerk = User::where('email', 'clerk@calarian.test')->firstOrFail();
+        $this->assertTrue($clerk->hasPermission('reports.view'));
+        $this->assertTrue($clerk->hasPermission('cases.view'));
+        $this->assertFalse($clerk->hasPermission('settings.manage'));
     }
 
     public function test_required_steps_cannot_be_skipped_and_optional_steps_leave_items_pending(): void
     {
-        $this->actingAs($this->admin)
-            ->post(route('admin.setup-guide.skip', ['step' => 1]))
-            ->assertSessionHasErrors('skip');
+        $guide = app(SetupGuideService::class);
+        $this->assertSame('not_started', $guide->steps()[7]['status']);
+
+        foreach ([1, 2, 4] as $requiredStep) {
+            $this->actingAs($this->admin)
+                ->post(route('admin.setup-guide.skip', ['step' => $requiredStep]))
+                ->assertSessionHasErrors('skip');
+        }
 
         $this->actingAs($this->admin)
             ->post(route('admin.setup-guide.skip', ['step' => 7]))
             ->assertRedirect(route('admin.setup-guide.step', ['step' => 8]));
 
+        $this->assertSame('skipped', $guide->steps()[7]['status']);
+        $this->assertFalse($guide->steps()[7]['done']);
         $this->assertFalse(
             (bool) Setting::where('key', 'calendar.holidays')->value('is_confirmed')
         );
@@ -126,8 +157,8 @@ class SetupGuideTest extends TestCase
             ->assertRedirect(route('admin.setup-guide.step', ['step' => 2]));
 
         $sec = User::where('email', 'sec@calarian.test')->firstOrFail();
-        $this->assertTrue($guide->isTeamDone());
-        $this->assertFalse($guide->isSignatoriesDone());
+        $this->assertSame('configured', $guide->steps()[1]['status']);
+        $this->assertFalse($guide->steps()[2]['done']);
         $this->assertFalse($guide->readiness()['reports']['ready']);
 
         // Step 2: Assign & confirm signatories (only signatory_assignments become confirmed)
@@ -138,7 +169,7 @@ class SetupGuideTest extends TestCase
             ])
             ->assertRedirect(route('admin.setup-guide.step', ['step' => 3]));
 
-        $this->assertTrue($guide->isSignatoriesDone());
+        $this->assertSame('configured', $guide->steps()[2]['status']);
         $this->assertEquals(0, SignatoryAssignment::where('is_confirmed', false)->count());
         $this->assertTrue(CaseType::where('is_confirmed', false)->exists());
 
@@ -146,7 +177,13 @@ class SetupGuideTest extends TestCase
         Setting::whereIn('key', ['barangay.name', 'barangay.hall_address'])->update(['is_confirmed' => true]);
         $this->assertTrue($guide->readiness()['documents']['ready']);
 
-        // Step 3: Confirm routing rules -> reports ready
+        // Step 3: Partner Agencies (skip or save -> moves to Step 4 Routing)
+        $this->actingAs($this->admin)
+            ->post(route('admin.setup-guide.skip', ['step' => 3]))
+            ->assertRedirect(route('admin.setup-guide.step', ['step' => 4]));
+        $this->assertSame('skipped', $guide->steps()[3]['status']);
+
+        // Step 4: Confirm routing rules -> reports ready
         $rulesPayload = [];
         foreach (RoutingRule::all() as $rule) {
             $rulesPayload[$rule->id] = [
@@ -156,10 +193,10 @@ class SetupGuideTest extends TestCase
             ];
         }
         $this->actingAs($this->admin)
-            ->post(route('admin.setup-guide.store', ['step' => 3]), ['rules' => $rulesPayload])
-            ->assertRedirect(route('admin.setup-guide.step', ['step' => 4]));
+            ->post(route('admin.setup-guide.store', ['step' => 4]), ['rules' => $rulesPayload])
+            ->assertRedirect(route('admin.setup-guide.step', ['step' => 5]));
 
-        $this->assertTrue($guide->isRoutingDone());
+        $this->assertSame('configured', $guide->steps()[4]['status']);
         $this->assertTrue($guide->readiness()['reports']['ready']);
         $this->assertFalse($guide->readiness()['cases']['ready']);
 
@@ -168,6 +205,7 @@ class SetupGuideTest extends TestCase
             ->post(route('admin.setup-guide.store', ['step' => 7]))
             ->assertRedirect(route('admin.setup-guide.step', ['step' => 8]));
 
+        $this->assertSame('configured', $guide->steps()[7]['status']);
         $this->assertTrue($guide->isCalendarDone());
         $this->assertTrue(CaseType::where('is_confirmed', false)->exists());
 
@@ -176,7 +214,7 @@ class SetupGuideTest extends TestCase
             ->post(route('admin.setup-guide.store', ['step' => 8]), ['confirm_kp_items' => '1'])
             ->assertRedirect(route('admin.setup-guide.step', ['step' => 9]));
 
-        $this->assertTrue($guide->isKpDone());
+        $this->assertSame('configured', $guide->steps()[8]['status']);
         $this->assertTrue($guide->readiness()['cases']['ready']);
         $this->assertEquals(0, CaseType::where('is_confirmed', false)->count());
         $this->assertEquals(0, EscalationDestination::where('is_confirmed', false)->count());
@@ -232,7 +270,10 @@ class SetupGuideTest extends TestCase
         // 4. Referral letter draft watermark depends on signatory & barangay confirmation
         $purok = Purok::firstOrFail();
         $category = Category::firstOrFail();
-        $agency = PartnerAgency::firstOrFail();
+        $agency = PartnerAgency::firstOrCreate(
+            ['name' => 'City Engineering Office'],
+            ['code' => 'city-engineering', 'is_active' => true]
+        );
         $report = Report::create([
             'tracking_code' => 'BRG-TEST1',
             'description' => 'Test drainage issue in Purok 1',

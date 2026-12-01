@@ -24,29 +24,29 @@
   </div>
 
   <div class="border border-slate-200 rounded-xl p-4 space-y-3">
-    <h4 class="text-sm font-bold text-slate-900">Remaining Checklist Items</h4>
-    @php
-      $incompleteSteps = collect($steps)->filter(fn ($s, $n) => $n < 9 && ! $s['done']);
-    @endphp
-    @if($incompleteSteps->isEmpty())
-      <p class="text-xs text-emerald-800 font-semibold">All 8 configuration steps are complete.</p>
-    @else
-      <ul class="divide-y divide-slate-100 text-xs">
-        @foreach($incompleteSteps as $num => $st)
-          <li class="py-2 flex items-center justify-between gap-3">
-            <div>
-              <span class="font-bold text-slate-900">Step {{ $num }}: {{ $st['title'] }}</span>
-              @if($st['required'])
-                <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">Required</span>
-              @endif
-            </div>
-            <a href="{{ route('admin.setup-guide.step', ['step' => $num]) }}" class="font-semibold text-blue-700 hover:underline shrink-0">
-              Complete Step {{ $num }} &rarr;
-            </a>
-          </li>
-        @endforeach
-      </ul>
-    @endif
+    <h4 class="text-sm font-bold text-slate-900">Step-by-Step Checklist Status</h4>
+    <ul class="divide-y divide-slate-100 text-xs">
+      @foreach(collect($steps)->take(8) as $num => $st)
+        <li class="py-2 flex items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-bold text-slate-900">Step {{ $num }}: {{ $st['title'] }}</span>
+            @if($st['required'])
+              <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">Required</span>
+            @endif
+            @if($st['status'] === 'configured')
+              <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">Configured</span>
+            @elseif($st['status'] === 'skipped')
+              <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">Skipped</span>
+            @else
+              <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">Not started</span>
+            @endif
+          </div>
+          <a href="{{ route('admin.setup-guide.step', ['step' => $num]) }}" class="font-semibold text-blue-700 hover:underline shrink-0">
+            {{ $st['done'] ? 'Review' : 'Open Step ' . $num }} &rarr;
+          </a>
+        </li>
+      @endforeach
+    </ul>
   </div>
 
   <div class="border border-slate-200 rounded-xl p-4 bg-slate-50 space-y-2">

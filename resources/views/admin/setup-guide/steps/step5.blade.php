@@ -1,42 +1,51 @@
-<form id="setup-guide-step-form" method="POST" action="{{ route('admin.setup-guide.store', ['step' => 5]) }}" class="space-y-4">
+<form id="setup-guide-step-form" method="POST" action="{{ route('admin.setup-guide.store', ['step' => 5]) }}" class="space-y-5">
   @csrf
 
-  <div class="flex items-center justify-between">
-    <p class="text-xs text-slate-600">Provide real contact details for each active partner agency. Leave blank if unknown — never enter placeholders.</p>
-    <a href="{{ route('admin.agencies.index') }}" class="text-xs font-semibold text-blue-700 hover:underline shrink-0 ml-3">
-      Invite agency accounts &rarr;
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3.5 rounded-xl border border-slate-200 bg-slate-50">
+    <div>
+      <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Boundary Dataset Status:</span>
+      <span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded text-xs font-bold
+        {{ $boundaryStatus === 'official' ? 'bg-emerald-100 text-emerald-800' : ($boundaryStatus === 'provisional' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800') }}">
+        {{ ucfirst($boundaryStatus) }}
+      </span>
+      <p class="text-xs text-slate-500 mt-1">Boundary polygons are optional; puroks can be confirmed without uploading geometry.</p>
+    </div>
+    <a href="{{ route('admin.puroks.index') }}" class="text-xs font-semibold text-blue-700 hover:underline shrink-0">
+      Manage &amp; upload boundary datasets &rarr;
     </a>
   </div>
 
-  <div class="overflow-x-auto border border-slate-200 rounded-xl">
+  <div class="border border-slate-200 rounded-xl overflow-hidden">
     <table class="min-w-full text-xs divide-y divide-slate-200">
-      <thead class="bg-slate-50 text-slate-600 uppercase">
+      <thead class="bg-slate-50 text-slate-600 uppercase hidden sm:table-header-group">
         <tr>
-          <th class="px-3 py-2 text-left">Agency</th>
-          <th class="px-3 py-2 text-left">Contact Person</th>
-          <th class="px-3 py-2 text-left">Phone</th>
-          <th class="px-3 py-2 text-left">Email</th>
-          <th class="px-3 py-2 text-left">Portal Accounts</th>
+          <th class="px-3 py-2 text-left">Purok Name</th>
+          <th class="px-3 py-2 text-left">Active</th>
+          <th class="px-3 py-2 text-left">Boundary</th>
         </tr>
       </thead>
       <tbody class="divide-y divide-slate-100">
-        @foreach($agencies as $agency)
-          <tr>
-            <td class="px-3 py-2 font-semibold text-slate-900">{{ $agency->name }}</td>
-            <td class="px-3 py-2">
-              <input type="text" name="agencies[{{ $agency->id }}][contact_person]" value="{{ old("agencies.{$agency->id}.contact_person", $agency->contact_person) }}" class="rounded-lg border-slate-300 text-xs w-full" placeholder="e.g. Engr. Juan Reyes">
+        @forelse($puroks as $purok)
+          <tr class="flex flex-col sm:table-row p-3 sm:p-0 gap-2">
+            <td class="sm:px-3 sm:py-2">
+              <input type="text" name="puroks[{{ $purok->id }}][name]" value="{{ old("puroks.{$purok->id}.name", $purok->name) }}" required class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs w-full max-w-xs shadow-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
             </td>
-            <td class="px-3 py-2">
-              <input type="text" name="agencies[{{ $agency->id }}][contact_phone]" value="{{ old("agencies.{$agency->id}.contact_phone", $agency->contact_phone) }}" class="rounded-lg border-slate-300 text-xs w-full" placeholder="e.g. (062) 991-0000">
+            <td class="sm:px-3 sm:py-2">
+              <input type="hidden" name="puroks[{{ $purok->id }}][is_active]" value="0">
+              <label class="inline-flex items-center gap-1.5">
+                <input type="checkbox" name="puroks[{{ $purok->id }}][is_active]" value="1" @checked(old("puroks.{$purok->id}.is_active", $purok->is_active))>
+                <span>Active</span>
+              </label>
             </td>
-            <td class="px-3 py-2">
-              <input type="email" name="agencies[{{ $agency->id }}][contact_email]" value="{{ old("agencies.{$agency->id}.contact_email", $agency->contact_email) }}" class="rounded-lg border-slate-300 text-xs w-full" placeholder="office@agency.gov.ph">
-            </td>
-            <td class="px-3 py-2 text-slate-600">
-              {{ $agency->users_count }} active
+            <td class="sm:px-3 sm:py-2 text-slate-500">
+              {{ $purok->boundary_geometry ? 'Polygon loaded' : 'None' }}
             </td>
           </tr>
-        @endforeach
+        @empty
+          <tr>
+            <td colspan="3" class="px-3 py-4 text-center text-slate-500">No puroks configured yet.</td>
+          </tr>
+        @endforelse
       </tbody>
     </table>
   </div>

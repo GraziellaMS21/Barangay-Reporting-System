@@ -54,6 +54,10 @@ class SetupController extends Controller
         }
 
         if ($normalizedStep === '5b') {
+            if (Permission::count() === 0) {
+                app(RequiredDataSeeder::class)->run();
+            }
+
             return view('setup.step5b', [
                 'currentStep' => '5b',
                 'steps' => [
@@ -66,6 +70,7 @@ class SetupController extends Controller
                 ],
                 'positions' => BarangayPosition::options(),
                 'presets' => config('permission_presets.presets', []),
+                'permissionGroups' => Permission::query()->orderBy('group')->orderBy('label')->get()->groupBy('group'),
                 'staffMembers' => User::where('role', 'staff')->get(),
             ]);
         }
@@ -268,8 +273,10 @@ class SetupController extends Controller
                 'name' => ['required', 'string', 'max:255'],
                 'email' => ['required', 'email', 'max:255', 'unique:users,email'],
                 'password' => ['required', 'string', 'min:8'],
-                'position' => ['nullable', 'string', Rule::in(BarangayPosition::values())],
+                'position' => ['nullable', 'string', BarangayPosition::validationRule()],
                 'preset' => ['nullable', 'string', 'in:'.implode(',', array_keys(config('permission_presets.presets', [])))],
+                'permissions' => ['nullable', 'array'],
+                'permissions.*' => ['string', 'exists:permissions,slug'],
             ]);
 
             $staff = User::create([
@@ -282,7 +289,10 @@ class SetupController extends Controller
                 'must_change_password' => true,
             ]);
 
-            if (! empty($validated['preset'])) {
+            if (! empty($validated['permissions'])) {
+                $permissions = Permission::whereIn('slug', $validated['permissions'])->get();
+                $staff->permissions()->sync($permissions);
+            } elseif (! empty($validated['preset'])) {
                 $presetConfig = config("permission_presets.presets.{$validated['preset']}");
                 if (! empty($presetConfig['permissions'])) {
                     $permissions = Permission::whereIn('slug', $presetConfig['permissions'])->get();

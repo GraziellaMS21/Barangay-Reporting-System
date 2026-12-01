@@ -4,7 +4,7 @@
   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
     <div>
       <label for="pb-user" class="block text-xs font-bold text-slate-700 mb-1">Who is the Punong Barangay?</label>
-      <select id="pb-user" name="punong_barangay_user_id" required class="w-full rounded-lg border-slate-300 text-sm">
+      <select id="pb-user" name="punong_barangay_user_id" required class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
         <option value="">-- Select active official --</option>
         @foreach($activeOfficials as $official)
           <option value="{{ $official->id }}" @selected((string) old('punong_barangay_user_id', $currentPunongBarangayId) === (string) $official->id)>
@@ -16,7 +16,7 @@
 
     <div>
       <label for="sec-user" class="block text-xs font-bold text-slate-700 mb-1">Who is the Barangay Secretary?</label>
-      <select id="sec-user" name="barangay_secretary_user_id" required class="w-full rounded-lg border-slate-300 text-sm">
+      <select id="sec-user" name="barangay_secretary_user_id" required class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
         <option value="">-- Select active official --</option>
         @foreach($activeOfficials as $official)
           <option value="{{ $official->id }}" @selected((string) old('barangay_secretary_user_id', $currentSecretaryId) === (string) $official->id)>
@@ -66,3 +66,22 @@
     </table>
   </div>
 </form>
+
+<div class="pt-4 border-t border-slate-200 space-y-2">
+  <x-setup.add-row-table
+    id="setup-document-types-table"
+    title="Document Types"
+    :columns="[
+        ['key' => 'name', 'label' => 'Document Name', 'type' => 'text', 'required' => true, 'placeholder' => 'e.g. Barangay Clearance'],
+        ['key' => 'key', 'label' => 'System Key', 'type' => 'text', 'editable' => false, 'placeholder' => 'auto-generated if blank'],
+        ['key' => 'role', 'label' => 'Primary Signatory Role', 'type' => 'select', 'options' => $signatoryRoles ?? []],
+    ]"
+    :rows="$documentTypeRows ?? []"
+    :store-route="route('admin.document-types.store')"
+    update-route-template="/admin/settings/document-types/__ID__"
+    toggle-route-template="/admin/settings/document-types/__ID__/toggle"
+    delete-route-template="/admin/settings/document-types/__ID__"
+    empty-text="No document types configured."
+    add-button-label="Add Document Type"
+  />
+</div>

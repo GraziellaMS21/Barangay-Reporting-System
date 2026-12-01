@@ -27,7 +27,7 @@
             <td class="px-3 py-2 font-semibold text-slate-900">{{ $contact->name }}</td>
             <td class="px-3 py-2 text-slate-600">{{ ucfirst($contact->type) }}</td>
             <td class="px-3 py-2">
-              <input type="text" name="contacts[{{ $contact->id }}][number]" value="{{ old("contacts.{$contact->id}.number", $displayNumber) }}" class="rounded-lg border-slate-300 text-xs w-full max-w-xs" placeholder="Leave blank if unavailable">
+              <input type="text" name="contacts[{{ $contact->id }}][number]" value="{{ old("contacts.{$contact->id}.number", $displayNumber) }}" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs w-full max-w-xs shadow-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" placeholder="Leave blank if unavailable">
             </td>
             <td class="px-3 py-2">
               <input type="hidden" name="contacts[{{ $contact->id }}][is_active]" value="0">

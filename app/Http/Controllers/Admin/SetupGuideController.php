@@ -4,10 +4,14 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\CaseType;
+use App\Models\Category;
+use App\Models\DocumentType;
+use App\Models\DocumentTypeSignatory;
 use App\Models\EmergencyContact;
 use App\Models\EscalationDestination;
 use App\Models\PartnerAgency;
 use App\Models\Permission;
+use App\Models\Position;
 use App\Models\Purok;
 use App\Models\ReportTemplate;
 use App\Models\RoutingRule;
@@ -67,6 +71,11 @@ class SetupGuideController extends Controller
                 ->get(['id', 'name', 'email', 'role', 'position', 'is_active', 'is_signatory']);
             $data['positions'] = BarangayPosition::options();
             $data['presets'] = config('permission_presets.presets', []);
+            $data['permissionGroups'] = Permission::query()->orderBy('group')->orderBy('label')->get()->groupBy('group');
+            $positionController = app(PositionController::class);
+            $allPositions = Position::query()->ordered()->get();
+            $data['positionRows'] = $allPositions->map(fn ($p) => $positionController->formatRow($p))->values()->all();
+            $data['inactivePositionKeys'] = $allPositions->where('is_active', false)->pluck('key')->all();
         } elseif ($step === 2) {
             $activeOfficials = User::query()
                 ->whereIn('role', [UserRole::ADMIN, UserRole::STAFF])
@@ -80,43 +89,73 @@ class SetupGuideController extends Controller
             $data['currentSecretaryId'] = $activeOfficials
                 ->firstWhere('position', BarangayPosition::BARANGAY_SECRETARY)?->id;
 
-            $docTypes = SignatoryAssignment::query()
-                ->select('document_type')
-                ->distinct()
-                ->orderBy('document_type')
-                ->pluck('document_type');
+            $docTypes = DocumentType::query()->active()->orderBy('id')->pluck('key');
+            if ($docTypes->isEmpty()) {
+                $docTypes = SignatoryAssignment::query()
+                    ->select('document_type')
+                    ->distinct()
+                    ->orderBy('document_type')
+                    ->pluck('document_type');
+            }
 
             $preview = [];
             foreach ($docTypes as $docType) {
                 $preview[$docType] = $this->signatoryResolver->forDocument($docType);
             }
             $data['signatoryPreview'] = $preview;
+            $docController = app(DocumentTypeController::class);
+            $data['documentTypeRows'] = DocumentType::query()
+                ->with('signatories')
+                ->orderBy('id')
+                ->get()
+                ->map(fn ($d) => $docController->formatRow($d))
+                ->values()
+                ->all();
+            $data['signatoryRoles'] = DocumentTypeSignatory::ROLES;
         } elseif ($step === 3) {
-            $data['routingRules'] = RoutingRule::query()
+            $agencyController = app(SetupGuideAgencyController::class);
+            $data['agencyRows'] = PartnerAgency::query()
+                ->orderBy('name')
+                ->get()
+                ->map(fn ($a) => $agencyController->formatRow($a))
+                ->values()
+                ->all();
+        } elseif ($step === 4) {
+            $routingRules = RoutingRule::query()
                 ->with(['category', 'partnerAgency', 'defaultAssignee'])
                 ->orderBy('category_id')
                 ->get();
+            $partnerAgencies = PartnerAgency::query()
+                ->active()
+                ->orderBy('name')
+                ->get(['id', 'name']);
+
+            $data['routingRules'] = $routingRules;
             $data['staffUsers'] = User::query()
                 ->whereIn('role', [UserRole::ADMIN, UserRole::STAFF])
                 ->where('is_active', true)
                 ->orderBy('name')
                 ->get(['id', 'name', 'position']);
-            $data['partnerAgencies'] = PartnerAgency::query()
-                ->active()
+            $data['partnerAgencies'] = $partnerAgencies;
+            $data['hasActiveAgency'] = $partnerAgencies->isNotEmpty();
+            $data['externalInactiveWarnings'] = $routingRules->filter(
+                fn (RoutingRule $r): bool => ! $r->within_authority && (! $r->partnerAgency || ! $r->partnerAgency->is_active)
+            );
+
+            $catController = app(SetupGuideCategoryController::class);
+            $data['categoryRows'] = Category::query()
+                ->where('is_confidential', false)
                 ->orderBy('name')
-                ->get(['id', 'name']);
-        } elseif ($step === 4) {
+                ->get()
+                ->map(fn ($c) => $catController->formatRow($c))
+                ->values()
+                ->all();
+        } elseif ($step === 5) {
             $data['puroks'] = Purok::query()
                 ->visibleInCurrentEnvironment()
                 ->orderBy('id')
                 ->get();
             $data['boundaryStatus'] = $this->guide->boundaryStatus();
-        } elseif ($step === 5) {
-            $data['agencies'] = PartnerAgency::query()
-                ->active()
-                ->withCount(['users' => fn ($q) => $q->where('is_active', true)])
-                ->orderBy('name')
-                ->get();
         } elseif ($step === 6) {
             $data['contacts'] = EmergencyContact::query()
                 ->ordered()
@@ -157,6 +196,7 @@ class SetupGuideController extends Controller
         }
 
         $actor = $request->user();
+        $stepKey = SetupGuideService::STEP_KEYS[$step];
 
         if ($step === 1) {
             if ($request->filled('name') || $request->filled('email')) {
@@ -165,8 +205,10 @@ class SetupGuideController extends Controller
                     'name' => ['required', 'string', 'max:255'],
                     'email' => ['required', 'email', 'max:255', 'unique:users,email'],
                     'password' => ['required', 'string', 'min:8'],
-                    'position' => ['nullable', 'string', Rule::in(BarangayPosition::values())],
+                    'position' => ['nullable', 'string', BarangayPosition::validationRule()],
                     'preset' => ['nullable', 'string', Rule::in($presets)],
+                    'permissions' => ['nullable', 'array'],
+                    'permissions.*' => ['string', 'exists:permissions,slug'],
                 ]);
 
                 $position = $validated['position'] ?? null;
@@ -184,7 +226,9 @@ class SetupGuideController extends Controller
                     'must_change_password' => true,
                 ]);
 
-                if (! empty($validated['preset'])) {
+                if (! empty($validated['permissions'])) {
+                    $staff->permissions()->sync(Permission::whereIn('slug', $validated['permissions'])->pluck('id'));
+                } elseif (! empty($validated['preset'])) {
                     $presetSlugs = config("permission_presets.presets.{$validated['preset']}.permissions", []);
                     if (! empty($presetSlugs)) {
                         $staff->permissions()->sync(Permission::whereIn('slug', $presetSlugs)->pluck('id'));
@@ -208,8 +252,10 @@ class SetupGuideController extends Controller
                 ]);
             }
 
+            $this->guide->confirmStep($stepKey, $actor);
+
             return redirect()->route('admin.setup-guide.step', ['step' => 2])
-                ->with('success', 'Team configuration verified.');
+                ->with('success', 'Team configuration confirmed.');
         }
 
         if ($step === 2) {
@@ -225,7 +271,7 @@ class SetupGuideController extends Controller
                 ],
             ]);
 
-            DB::transaction(function () use ($validated, $actor): void {
+            DB::transaction(function () use ($validated, $actor, $stepKey): void {
                 $pb = User::findOrFail($validated['punong_barangay_user_id']);
                 $sec = User::findOrFail($validated['barangay_secretary_user_id']);
 
@@ -256,6 +302,15 @@ class SetupGuideController extends Controller
                     ]);
                 });
 
+                DocumentTypeSignatory::query()->get()->each(function (DocumentTypeSignatory $sig) use ($actor): void {
+                    $sig->update([
+                        'is_confirmed' => true,
+                        'confirmed_by' => $actor?->id,
+                        'confirmed_at' => now(),
+                    ]);
+                });
+
+                $this->guide->confirmStep($stepKey, $actor);
                 $this->audit->log($actor, 'setup_guide.signatories_confirmed', 'SetupGuide', [], [
                     'punong_barangay_user_id' => $pb->id,
                     'barangay_secretary_user_id' => $sec->id,
@@ -267,91 +322,15 @@ class SetupGuideController extends Controller
         }
 
         if ($step === 3) {
-            $rulesInput = $request->input('rules', []);
-            $rules = RoutingRule::query()->get()->keyBy('id');
-
             $validated = $request->validate([
-                'rules' => ['required', 'array'],
-                'rules.*.within_authority' => ['required', 'boolean'],
-                'rules.*.default_assignee_id' => ['nullable', Rule::exists('users', 'id')->where('is_active', true)],
-                'rules.*.partner_agency_id' => ['nullable', Rule::exists('partner_agencies', 'id')->where('is_active', true)],
-            ]);
-
-            foreach ($validated['rules'] as $ruleId => $row) {
-                $withinAuthority = filter_var($row['within_authority'], FILTER_VALIDATE_BOOLEAN);
-                if ($withinAuthority && empty($row['default_assignee_id'])) {
-                    return back()->withErrors([
-                        "rules.{$ruleId}.default_assignee_id" => 'Every internal category must have a default staff assignee.',
-                    ])->withInput();
-                }
-                if (! $withinAuthority && empty($row['partner_agency_id'])) {
-                    return back()->withErrors([
-                        "rules.{$ruleId}.partner_agency_id" => 'Every external category must have an active partner agency.',
-                    ])->withInput();
-                }
-            }
-
-            DB::transaction(function () use ($validated, $rules, $actor): void {
-                foreach ($validated['rules'] as $ruleId => $row) {
-                    $rule = $rules->get((int) $ruleId);
-                    if (! $rule) {
-                        continue;
-                    }
-                    $withinAuthority = filter_var($row['within_authority'], FILTER_VALIDATE_BOOLEAN);
-                    $rule->update([
-                        'within_authority' => $withinAuthority,
-                        'default_assignee_id' => $withinAuthority ? (int) $row['default_assignee_id'] : null,
-                        'partner_agency_id' => $withinAuthority ? null : (int) $row['partner_agency_id'],
-                    ]);
-                }
-
-                $this->audit->log($actor, 'setup_guide.routing_confirmed', 'SetupGuide', [], [
-                    'rule_count' => count($validated['rules']),
-                ]);
-            });
-
-            return redirect()->route('admin.setup-guide.step', ['step' => 4])
-                ->with('success', 'Category routing rules confirmed.');
-        }
-
-        if ($step === 4) {
-            $validated = $request->validate([
-                'puroks' => ['required', 'array'],
-                'puroks.*.name' => ['required', 'string', 'max:255'],
-                'puroks.*.is_active' => ['nullable', 'boolean'],
-            ]);
-
-            DB::transaction(function () use ($validated, $actor): void {
-                foreach ($validated['puroks'] as $purokId => $row) {
-                    $purok = Purok::find((int) $purokId);
-                    if (! $purok) {
-                        continue;
-                    }
-                    $purok->update([
-                        'name' => trim($row['name']),
-                        'is_active' => filter_var($row['is_active'] ?? false, FILTER_VALIDATE_BOOLEAN),
-                    ]);
-                }
-
-                $this->audit->log($actor, 'setup_guide.puroks_confirmed', 'SetupGuide', [], [
-                    'purok_count' => count($validated['puroks']),
-                ]);
-            });
-
-            return redirect()->route('admin.setup-guide.step', ['step' => 5])
-                ->with('success', 'Puroks confirmed.');
-        }
-
-        if ($step === 5) {
-            $validated = $request->validate([
-                'agencies' => ['required', 'array'],
+                'agencies' => ['nullable', 'array'],
                 'agencies.*.contact_person' => ['nullable', 'string', 'max:255'],
                 'agencies.*.contact_phone' => ['nullable', 'string', 'max:100'],
                 'agencies.*.contact_email' => ['nullable', 'email', 'max:255'],
             ]);
 
-            DB::transaction(function () use ($validated, $actor): void {
-                foreach ($validated['agencies'] as $agencyId => $row) {
+            DB::transaction(function () use ($validated, $actor, $stepKey): void {
+                foreach ($validated['agencies'] ?? [] as $agencyId => $row) {
                     $agency = PartnerAgency::find((int) $agencyId);
                     if (! $agency) {
                         continue;
@@ -367,13 +346,103 @@ class SetupGuideController extends Controller
                     ]);
                 }
 
+                $this->guide->confirmStep($stepKey, $actor);
                 $this->audit->log($actor, 'setup_guide.agencies_updated', 'SetupGuide', [], [
-                    'agency_count' => count($validated['agencies']),
+                    'agency_count' => count($validated['agencies'] ?? []),
+                ]);
+            });
+
+            return redirect()->route('admin.setup-guide.step', ['step' => 4])
+                ->with('success', 'Partner agencies confirmed.');
+        }
+
+        if ($step === 4) {
+            $rules = RoutingRule::query()->get()->keyBy('id');
+
+            $validated = $request->validate([
+                'rules' => ['required', 'array'],
+                'rules.*.within_authority' => ['required', 'boolean'],
+                'rules.*.default_assignee_id' => ['nullable'],
+                'rules.*.partner_agency_id' => ['nullable', 'integer', Rule::exists('partner_agencies', 'id')->where('is_active', true)],
+            ]);
+
+            foreach ($validated['rules'] as $ruleId => $row) {
+                $withinAuthority = filter_var($row['within_authority'], FILTER_VALIDATE_BOOLEAN);
+                if ($withinAuthority) {
+                    $assigneeRaw = (string) ($row['default_assignee_id'] ?? '');
+                    if ($assigneeRaw === '') {
+                        return back()->withErrors([
+                            "rules.{$ruleId}.default_assignee_id" => 'Every internal category must have a default staff assignee or Manual pick on triage.',
+                        ])->withInput();
+                    }
+                    if ($assigneeRaw !== 'manual_pick' && ! User::where('id', (int) $assigneeRaw)->where('is_active', true)->exists()) {
+                        return back()->withErrors([
+                            "rules.{$ruleId}.default_assignee_id" => 'Selected staff assignee must be an active user.',
+                        ])->withInput();
+                    }
+                } elseif (empty($row['partner_agency_id'])) {
+                    return back()->withErrors([
+                        "rules.{$ruleId}.partner_agency_id" => 'Every external category must have an active partner agency.',
+                    ])->withInput();
+                }
+            }
+
+            DB::transaction(function () use ($validated, $rules, $actor, $stepKey): void {
+                foreach ($validated['rules'] as $ruleId => $row) {
+                    $rule = $rules->get((int) $ruleId);
+                    if (! $rule) {
+                        continue;
+                    }
+                    $withinAuthority = filter_var($row['within_authority'], FILTER_VALIDATE_BOOLEAN);
+                    $assigneeRaw = (string) ($row['default_assignee_id'] ?? '');
+                    $assigneeId = ($withinAuthority && $assigneeRaw !== '' && $assigneeRaw !== 'manual_pick')
+                        ? (int) $assigneeRaw
+                        : null;
+
+                    $rule->update([
+                        'within_authority' => $withinAuthority,
+                        'default_assignee_id' => $assigneeId,
+                        'partner_agency_id' => $withinAuthority ? null : (int) $row['partner_agency_id'],
+                    ]);
+                }
+
+                $this->guide->confirmStep($stepKey, $actor);
+                $this->audit->log($actor, 'setup_guide.routing_confirmed', 'SetupGuide', [], [
+                    'rule_count' => count($validated['rules']),
+                ]);
+            });
+
+            return redirect()->route('admin.setup-guide.step', ['step' => 5])
+                ->with('success', 'Category routing rules confirmed.');
+        }
+
+        if ($step === 5) {
+            $validated = $request->validate([
+                'puroks' => ['nullable', 'array'],
+                'puroks.*.name' => ['required', 'string', 'max:255'],
+                'puroks.*.is_active' => ['nullable', 'boolean'],
+            ]);
+
+            DB::transaction(function () use ($validated, $actor, $stepKey): void {
+                foreach ($validated['puroks'] ?? [] as $purokId => $row) {
+                    $purok = Purok::find((int) $purokId);
+                    if (! $purok) {
+                        continue;
+                    }
+                    $purok->update([
+                        'name' => trim($row['name']),
+                        'is_active' => filter_var($row['is_active'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                    ]);
+                }
+
+                $this->guide->confirmStep($stepKey, $actor);
+                $this->audit->log($actor, 'setup_guide.puroks_confirmed', 'SetupGuide', [], [
+                    'purok_count' => count($validated['puroks'] ?? []),
                 ]);
             });
 
             return redirect()->route('admin.setup-guide.step', ['step' => 6])
-                ->with('success', 'Partner agency contacts saved.');
+                ->with('success', 'Puroks confirmed.');
         }
 
         if ($step === 6) {
@@ -383,7 +452,7 @@ class SetupGuideController extends Controller
                 'contacts.*.is_active' => ['nullable', 'boolean'],
             ]);
 
-            DB::transaction(function () use ($validated, $actor): void {
+            DB::transaction(function () use ($validated, $actor, $stepKey): void {
                 foreach ($validated['contacts'] as $contactId => $row) {
                     $contact = EmergencyContact::find((int) $contactId);
                     if (! $contact) {
@@ -396,6 +465,7 @@ class SetupGuideController extends Controller
                     ]);
                 }
 
+                $this->guide->confirmStep($stepKey, $actor);
                 $this->audit->log($actor, 'setup_guide.emergency_contacts_updated', 'SetupGuide', [], [
                     'contact_count' => count($validated['contacts']),
                 ]);
@@ -407,6 +477,7 @@ class SetupGuideController extends Controller
 
         if ($step === 7) {
             $this->guide->confirmSettingKeys(['calendar.holidays'], $actor);
+            $this->guide->confirmStep($stepKey, $actor);
             $this->audit->log($actor, 'setup_guide.calendar_confirmed', 'SetupGuide', [], []);
 
             return redirect()->route('admin.setup-guide.step', ['step' => 8])
@@ -420,7 +491,7 @@ class SetupGuideController extends Controller
                 'confirm_kp_items.accepted' => 'Please check the box to confirm these Katarungang Pambarangay values with the barangay.',
             ]);
 
-            DB::transaction(function () use ($actor): void {
+            DB::transaction(function () use ($actor, $stepKey): void {
                 CaseType::query()->where('is_confirmed', false)->get()->each(fn (CaseType $m) => $m->update([
                     'is_confirmed' => true,
                     'confirmed_by' => $actor?->id,
@@ -444,6 +515,7 @@ class SetupGuideController extends Controller
                     'records.lookback_years',
                 ], $actor);
 
+                $this->guide->confirmStep($stepKey, $actor);
                 $this->audit->log($actor, 'setup_guide.kp_confirmed', 'SetupGuide', [], []);
             });
 
@@ -454,7 +526,7 @@ class SetupGuideController extends Controller
         return redirect()->route('admin.setup-guide.step', ['step' => 9]);
     }
 
-    public function skip(int $step): RedirectResponse
+    public function skip(Request $request, int $step): RedirectResponse
     {
         if (in_array($step, SetupGuideService::REQUIRED_STEPS, true)) {
             return back()->withErrors([
@@ -465,6 +537,9 @@ class SetupGuideController extends Controller
         if ($step < 1 || $step >= SetupGuideService::TOTAL_STEPS) {
             return redirect()->route('admin.setup-guide.index');
         }
+
+        $stepKey = SetupGuideService::STEP_KEYS[$step];
+        $this->guide->skipStep($stepKey, $request->user());
 
         return redirect()->route('admin.setup-guide.step', ['step' => $step + 1])
             ->with('info', 'Step skipped. It remains on your Setup Guide checklist.');

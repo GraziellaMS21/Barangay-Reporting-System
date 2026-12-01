@@ -25,7 +25,7 @@
         <x-ui.form-field label="Initial Operational Fiscal Year" name="year" required hint="Typically the current calendar year.">
             <input type="number" name="year" id="year" required min="2020" max="2050"
                 value="{{ old('year', $fiscalYear?->year ?? $currentYear) }}"
-                class="w-full sm:w-48 rounded-lg border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500 font-bold" />
+                class="w-full sm:w-48 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-bold" />
         </x-ui.form-field>
 
         <div class="flex items-center justify-between pt-6 border-t border-slate-100">

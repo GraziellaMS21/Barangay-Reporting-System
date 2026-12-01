@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\AuditLog;
 use App\Models\BoundaryDataset;
 use App\Models\CaseType;
 use App\Models\EmergencyContact;
@@ -12,6 +11,7 @@ use App\Models\Purok;
 use App\Models\ReportTemplate;
 use App\Models\RoutingRule;
 use App\Models\Setting;
+use App\Models\SetupStep;
 use App\Models\SignatoryAssignment;
 use App\Models\User;
 use App\Support\BarangayPosition;
@@ -21,116 +21,159 @@ use Illuminate\Support\Facades\DB;
 
 class SetupGuideService
 {
-    public const REQUIRED_STEPS = [1, 2, 3];
+    public const REQUIRED_STEPS = [1, 2, 4];
 
     public const TOTAL_STEPS = 9;
 
+    public const STEP_KEYS = [
+        1 => 'team',
+        2 => 'signatories',
+        3 => 'agencies',
+        4 => 'routing',
+        5 => 'puroks',
+        6 => 'emergency_contacts',
+        7 => 'calendar',
+        8 => 'kp',
+        9 => 'review',
+    ];
+
     /**
-     * Compute all 9 setup guide steps with done state derived strictly from real database state.
+     * Compute all 9 setup guide steps with configured/skipped/not_started state
+     * derived strictly from setup_steps.confirmed_at and skipped_at.
      *
      * @return array<int, array<string, mixed>>
      */
     public function steps(): array
     {
-        $teamDone = $this->isTeamDone();
-        $signatoriesDone = $this->isSignatoriesDone();
-        $routingDone = $this->isRoutingDone();
-        $puroksDone = $this->isPuroksDone();
-        $agenciesDone = $this->isAgenciesDone();
-        $contactsDone = $this->isEmergencyContactsDone();
-        $calendarDone = $this->isCalendarDone();
-        $kpDone = $this->isKpDone();
+        $records = SetupStep::query()->get()->keyBy('step_key');
 
-        $allConfigured = $teamDone && $signatoriesDone && $routingDone
-            && $puroksDone && $agenciesDone && $contactsDone && $calendarDone && $kpDone;
-
-        return [
+        $definitions = [
             1 => [
-                'number' => 1,
                 'key' => 'team',
                 'title' => 'Team',
                 'required' => true,
-                'done' => $teamDone,
                 'unlocks' => 'Staff triage, report assignment, and Barangay Secretary signatory resolution.',
                 'if_skipped' => 'Required step: without an active Barangay Secretary, reports lack an assigned secretary and official documents print blank signature lines.',
             ],
             2 => [
-                'number' => 2,
                 'key' => 'signatories',
                 'title' => 'Signatories',
                 'required' => true,
-                'done' => $signatoriesDone,
                 'unlocks' => 'Clean official referral letters, summons, blotter extracts, and KP certificates without the DRAFT watermark.',
                 'if_skipped' => 'Required step: every generated referral letter and KP printable will display the "Draft - Pending Barangay Confirmation" watermark.',
             ],
             3 => [
-                'number' => 3,
-                'key' => 'routing',
-                'title' => 'Routing',
-                'required' => true,
-                'done' => $routingDone,
-                'unlocks' => 'Automatic default assignees for internal concerns and confirmed external partner agency routing per category.',
-                'if_skipped' => 'Required step: incoming concerns have no default staff handler and staff must pick an assignee manually on every report.',
-            ],
-            4 => [
-                'number' => 4,
-                'key' => 'puroks',
-                'title' => 'Puroks & Boundaries',
-                'required' => false,
-                'done' => $puroksDone,
-                'unlocks' => 'Accurate purok dropdowns on resident reports and optional map boundary auto-detection.',
-                'if_skipped' => 'Seeded Purok 1–7 names remain unverified and GPS pin auto-detection stays disabled until a boundary dataset is uploaded.',
-            ],
-            5 => [
-                'number' => 5,
                 'key' => 'agencies',
                 'title' => 'Partner Agencies',
                 'required' => false,
-                'done' => $agenciesDone,
-                'unlocks' => 'Complete agency contact details on referral letters and agency portal invitations.',
-                'if_skipped' => 'Referral letters will use generic agency contact placeholders and agencies cannot receive portal invitations.',
+                'unlocks' => 'External referral targets, complete agency contact details on referral letters, and agency portal invitations.',
+                'if_skipped' => 'External (Partner Agency) routing remains unavailable until at least one active partner agency is added.',
+            ],
+            4 => [
+                'key' => 'routing',
+                'title' => 'Routing',
+                'required' => true,
+                'unlocks' => 'Automatic default assignees for internal concerns and confirmed external partner agency routing per category.',
+                'if_skipped' => 'Required step: incoming concerns have no default staff handler and staff must pick an assignee manually on every report.',
+            ],
+            5 => [
+                'key' => 'puroks',
+                'title' => 'Puroks & Boundaries',
+                'required' => false,
+                'unlocks' => 'Accurate purok dropdowns on resident reports and optional map boundary auto-detection.',
+                'if_skipped' => 'Resident report form falls back to landmark/free-text entry and GPS pin auto-detection stays disabled.',
             ],
             6 => [
-                'number' => 6,
                 'key' => 'emergency_contacts',
                 'title' => 'Emergency Contacts',
                 'required' => false,
-                'done' => $contactsDone,
                 'unlocks' => 'Verified local police, fire, health, and barangay hotlines shown to residents.',
                 'if_skipped' => 'Contacts without a real number stay hidden from residents (only 911 is shown).',
             ],
             7 => [
-                'number' => 7,
                 'key' => 'calendar',
                 'title' => 'Calendar',
                 'required' => false,
-                'done' => $calendarDone,
                 'unlocks' => 'Accurate statutory working-day calculations for KP mediation deadlines and overdue alerts.',
                 'if_skipped' => 'Local barangay/city holidays are excluded from statutory deadline calculations.',
             ],
             8 => [
-                'number' => 8,
                 'key' => 'kp',
                 'title' => 'Katarungang Pambarangay',
                 'required' => false,
-                'done' => $kpDone,
                 'unlocks' => 'Official KP dispute categories, escalation venues, statutory deadline days, and clean statutory report templates.',
                 'if_skipped' => 'KP templates remain marked as Draft and statutory case rules remain unconfirmed in the pending register.',
             ],
-            9 => [
-                'number' => 9,
-                'key' => 'review',
-                'title' => 'Review & Finish',
-                'required' => false,
-                'done' => $allConfigured,
-                'unlocks' => 'Full operational readiness summary and dry-run verification checklist.',
-                'if_skipped' => 'You can return to this checklist anytime from the dashboard, topbar badge, or floating setup guide.',
-            ],
         ];
+
+        $steps = [];
+        $allConfigured = true;
+
+        foreach ($definitions as $num => $def) {
+            /** @var SetupStep|null $record */
+            $record = $records->get($def['key']);
+            $done = $record?->isConfirmed() ?? false;
+            $skipped = $record?->isSkipped() ?? false;
+
+            if (! $done) {
+                $allConfigured = false;
+            }
+
+            $steps[$num] = array_merge($def, [
+                'number' => $num,
+                'done' => $done,
+                'skipped' => $skipped,
+                'status' => $done ? 'configured' : ($skipped ? 'skipped' : 'not_started'),
+                'confirmed_at' => $record?->confirmed_at,
+                'skipped_at' => $record?->skipped_at,
+            ]);
+        }
+
+        $steps[9] = [
+            'number' => 9,
+            'key' => 'review',
+            'title' => 'Review & Finish',
+            'required' => false,
+            'done' => $allConfigured,
+            'skipped' => false,
+            'status' => $allConfigured ? 'configured' : 'not_started',
+            'unlocks' => 'Full operational readiness summary and dry-run verification checklist.',
+            'if_skipped' => 'You can return to this checklist anytime from the dashboard, topbar badge, or floating setup guide.',
+            'confirmed_at' => null,
+            'skipped_at' => null,
+        ];
+
+        return $steps;
+    }
+
+    public function confirmStep(string $stepKey, ?User $actor): SetupStep
+    {
+        return SetupStep::updateOrCreate(
+            ['step_key' => $stepKey],
+            [
+                'confirmed_at' => now(),
+                'confirmed_by' => $actor?->id,
+                'skipped_at' => null,
+                'skipped_by' => null,
+            ]
+        );
+    }
+
+    public function skipStep(string $stepKey, ?User $actor): SetupStep
+    {
+        return SetupStep::updateOrCreate(
+            ['step_key' => $stepKey],
+            [
+                'confirmed_at' => null,
+                'confirmed_by' => null,
+                'skipped_at' => now(),
+                'skipped_by' => $actor?->id,
+            ]
+        );
     }
 
     /**
-     * Three readiness levels computed from real database state.
+     * Three readiness levels computed from explicit step confirmations and confirmed settings.
      *
      * @return array<string, array{label: string, ready: bool, description: string, missing_steps: array<int, int>}>
      */
@@ -138,7 +181,7 @@ class SetupGuideService
     {
         $steps = $this->steps();
 
-        $reportsReady = $steps[1]['done'] && $steps[3]['done'];
+        $reportsReady = $steps[1]['done'] && $steps[4]['done'];
         $barangayConfirmed = Setting::whereIn('key', ['barangay.name', 'barangay.hall_address'])
             ->where('is_confirmed', false)
             ->doesntExist();
@@ -149,10 +192,10 @@ class SetupGuideService
             'reports' => [
                 'label' => 'Ready for reports',
                 'ready' => $reportsReady,
-                'description' => 'Team (Barangay Secretary) and category routing rules are configured.',
+                'description' => 'Team (Barangay Secretary) and category routing rules are confirmed.',
                 'missing_steps' => array_values(array_filter([
                     $steps[1]['done'] ? null : 1,
-                    $steps[3]['done'] ? null : 3,
+                    $steps[4]['done'] ? null : 4,
                 ])),
             ],
             'documents' => [
@@ -248,17 +291,6 @@ class SetupGuideService
         return true;
     }
 
-    public function isPuroksDone(): bool
-    {
-        $hasActivePuroks = Purok::query()->where('is_active', true)->exists();
-        if (! $hasActivePuroks) {
-            return false;
-        }
-
-        return AuditLog::query()->where('action', 'setup_guide.puroks_confirmed')->exists()
-            || Purok::query()->whereNotNull('boundary_geometry')->exists();
-    }
-
     public function isAgenciesDone(): bool
     {
         $activeAgencies = PartnerAgency::query()->active()->get();
@@ -316,12 +348,20 @@ class SetupGuideService
 
     public function boundaryStatus(): string
     {
-        if (BoundaryDataset::query()->where('is_official', true)->where('status', 'active')->exists()) {
-            return 'official';
+        $activeDataset = BoundaryDataset::query()
+            ->where('is_active', true)
+            ->first(['id', 'source_authority', 'status']);
+
+        if ($activeDataset) {
+            $authority = strtolower(trim((string) $activeDataset->source_authority));
+            if ($authority !== '' && ! str_contains($authority, 'provisional') && ! str_contains($authority, 'simulated')) {
+                return 'official';
+            }
+
+            return 'provisional';
         }
 
-        if (BoundaryDataset::query()->where('status', 'active')->exists()
-            || Purok::query()->whereNotNull('boundary_geometry')->exists()) {
+        if (Purok::query()->whereNotNull('boundary_geometry')->exists()) {
             return 'provisional';
         }
 

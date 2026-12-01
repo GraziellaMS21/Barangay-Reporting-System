@@ -55,7 +55,10 @@ class FiscalYearRolloverTest extends TestCase
     {
         $purok = Purok::firstOrFail();
         $category = Category::firstOrFail();
-        $agency = PartnerAgency::firstOrFail();
+        $agency = PartnerAgency::firstOrCreate(
+            ['name' => 'City Engineering Office'],
+            ['code' => 'city-engineering', 'is_active' => true]
+        );
         $caseType = CaseType::firstOrFail();
 
         // Create a complaint & case while FY 2026 is still active so we can test docketing & summons after FY 2026 closes

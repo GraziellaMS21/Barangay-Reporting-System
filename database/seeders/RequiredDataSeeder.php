@@ -22,7 +22,6 @@ class RequiredDataSeeder extends Seeder
             PurokSeeder::class,
             CategorySeeder::class,
             CategoryQuestionSeeder::class,
-            PartnerAgencySeeder::class,
             RoutingRuleSeeder::class,
             EmergencyContactSeeder::class,
             ResponseTemplateSeeder::class,

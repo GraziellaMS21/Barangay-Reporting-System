@@ -26,6 +26,12 @@
     </div>
 
     <form class="chat-modal-composer" data-chat-form>
+      <div class="chat-modal-templates" aria-label="Message templates">
+        <span class="chat-template-label">Use template:</span>
+        <button type="button" class="chat-chip chat-template-chip" data-chat-template="blotter">Record in Blotter</button>
+        <button type="button" class="chat-chip chat-template-chip" data-chat-template="complaint">File a Formal Complaint</button>
+        <button type="button" class="chat-chip chat-clear-btn" data-chat-clear hidden>Clear</button>
+      </div>
       <div class="chat-modal-chips" aria-label="Quick replies">
         <button type="button" class="chat-chip" data-chat-chip>Please send a clearer photo</button>
         <button type="button" class="chat-chip" data-chat-chip>What is the exact location?</button>
@@ -58,9 +64,13 @@
   const statusBadge = modal.querySelector('[data-chat-status]');
   const categoryLabel = modal.querySelector('[data-chat-category]');
   const summaryText = modal.querySelector('[data-chat-summary]');
+  const titleLabel = modal.querySelector('#chat-modal-title');
+  const clearButton = modal.querySelector('[data-chat-clear]');
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
 
   let reportId = null;
+  let concernCode = '';
+  let reporterName = '';
   let userScope = null;
   let chatUrl = null;
   let chatPostUrl = null;
@@ -168,7 +178,9 @@
   };
 
   const updateSendState = () => {
-    sendButton.disabled = inFlight || input.value.trim() === '';
+    const empty = input.value.trim() === '';
+    sendButton.disabled = inFlight || empty;
+    if (clearButton) clearButton.hidden = empty;
   };
 
   const autoGrow = () => {
@@ -188,13 +200,17 @@
   const open = async (trigger) => {
     lastFocused = trigger;
     reportId = trigger.dataset.reportId;
+    concernCode = trigger.dataset.chatTracking || '';
+    reporterName = trigger.dataset.chatReporter || '';
     userScope = trigger.dataset.chatUserScope || null;
     chatUrl = trigger.dataset.chatUrl || ('/admin/reports/' + reportId + '/info-requests');
     chatPostUrl = trigger.dataset.chatPostUrl || ('/admin/reports/' + reportId + '/info-requests');
+    if (titleLabel) titleLabel.textContent = concernCode;
     statusBadge.textContent = trigger.dataset.chatStatus || '';
     categoryLabel.textContent = trigger.dataset.chatCategory || '';
     summaryText.textContent = trigger.dataset.chatSummary || '';
     input.value = '';
+    autoGrow();
     updateSendState();
     errorLine.hidden = true;
 
@@ -209,6 +225,15 @@
 
     try {
       const data = await fetchThread(true);
+      if (data?.report) {
+        if (data.report.tracking_code) {
+          concernCode = data.report.tracking_code;
+          if (titleLabel) titleLabel.textContent = concernCode;
+        }
+        if (typeof data.report.reporter_name === 'string') {
+          reporterName = data.report.reporter_name;
+        }
+      }
       renderThread(data);
       schedulePoll();
     } catch (error) {
@@ -266,6 +291,33 @@
       event.preventDefault();
       first.focus();
     }
+  });
+
+  modal.querySelectorAll('[data-chat-template]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const templates = window.askMoreInfoTemplates || [];
+      const template = templates.find((item) => item.id === btn.dataset.chatTemplate);
+      if (!template || typeof window.formatAskMoreInfoTemplate !== 'function') return;
+
+      if (input.value.trim() !== '' && !window.confirm('Replace your current message with this template?')) {
+        return;
+      }
+
+      input.value = window.formatAskMoreInfoTemplate(template, {
+        reporterName,
+        concernCode,
+      });
+      autoGrow();
+      updateSendState();
+      input.focus();
+    });
+  });
+
+  clearButton?.addEventListener('click', () => {
+    input.value = '';
+    autoGrow();
+    updateSendState();
+    input.focus();
   });
 
   modal.querySelectorAll('[data-chat-chip]').forEach((chip) => {

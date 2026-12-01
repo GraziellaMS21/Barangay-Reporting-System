@@ -4,11 +4,6 @@
 
 @section('content')
 @php
-    $aiSuggestions = $intake->ai_suggestions ?? [];
-    $aiStatus = $intake->ai_status ?? 'pending';
-    $aiReady = $aiStatus === 'done' && !empty($aiSuggestions);
-    $detectedLang = $intake->detected_language ?? $aiSuggestions['detected_language'] ?? null;
-    $aiConfidence = $intake->ai_confidence ?? $aiSuggestions['confidence'] ?? null;
     $referenceCode = $intake->complaint_number ?: ($intake->tracking_code ?: 'CMP-' . $intake->id);
 
     $isPortalSource = in_array($intake->source, ['online_portal', 'resident_portal'], true);
@@ -16,42 +11,13 @@
     $isClosed = in_array($intake->status, ['rejected', 'referred'], true);
     $readOnly = $isReadOnly ?? ($isMoved || $isClosed);
 
-    // Merged narrative and circumstances
-    $mergedNarrative = $intake->what_happened;
-    if (empty($mergedNarrative)) {
-        $mergedNarrative = $intake->incident_narrative;
-        if (!empty($intake->why_how_happened) && $intake->why_how_happened !== $intake->incident_narrative) {
-            $mergedNarrative .= "\n\nCircumstances:\n" . $intake->why_how_happened;
-        }
-    }
-
-    // Merged AI narrative
-    $aiNarrative = null;
-    if (!empty($aiSuggestions['what_happened'])) {
-        $aiNarrative = $aiSuggestions['what_happened'];
-        if (!empty($aiSuggestions['circumstances']) && $aiSuggestions['circumstances'] !== 'Not stated in the narrative') {
-            $aiNarrative .= "\n\nCircumstances:\n" . $aiSuggestions['circumstances'];
-        }
-    }
-
-    // Merged relief
-    $mergedRelief = $intake->relief_requested;
-    if (empty($mergedRelief)) {
-        $mergedRelief = $intake->rights_and_relief;
-        if (empty($mergedRelief) && !empty($intake->rights_violated)) {
-            $mergedRelief = $intake->rights_violated;
-        }
-    }
-
-    // Merged AI relief
-    $aiRelief = null;
-    if (!empty($aiSuggestions['relief_requested']) && $aiSuggestions['relief_requested'] !== 'Not stated in the narrative') {
-        $aiRelief = $aiSuggestions['relief_requested'];
-    } elseif (!empty($aiSuggestions['rights_violated']) && $aiSuggestions['rights_violated'] !== 'Not stated in the narrative') {
-        $aiRelief = $aiSuggestions['rights_violated'];
-    }
-
+    $particularsReadOnly = $readOnly || ! auth()->user()->hasPermission('cases.edit');
+    $mergedNarrative = $analysisNarrative;
+    $mergedRelief = array_key_exists('relief_requested', $intake->ai_review_decisions ?? [])
+        ? $intake->relief_requested
+        : ($intake->relief_requested ?: ($intake->rights_and_relief ?: $intake->rights_violated));
     $validWhenDate = $intake->when_happened?->format('Y-m-d\TH:i');
+    $aiActionDraft = old('ai_actions', '[]');
 @endphp
 
 <div class="max-w-7xl mx-auto space-y-6 pb-24">
@@ -264,6 +230,11 @@
                 @csrf
                 @method('PUT')
 
+                @unless($particularsReadOnly)
+                    <input type="hidden" name="ai_actions" value="{{ is_string($aiActionDraft) ? $aiActionDraft : '[]' }}">
+                @endunless
+                @include('admin.complaints.partials.ai-analysis-bar', ['readOnly' => $particularsReadOnly])
+
                 <!-- 1. Dispute Parties Card -->
                 <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-4">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-2">
@@ -271,7 +242,7 @@
                             <i class="fa-solid fa-users text-blue-600"></i>
                             <span>1. Dispute Parties</span>
                         </h2>
-                        @if(!$readOnly)
+                        @if(!$particularsReadOnly)
                             <span class="text-[11px] text-slate-500 font-medium">Editable by staff</span>
                         @endif
                     </div>
@@ -287,22 +258,22 @@
                             <div>
                                 <label for="complainant_name" class="block text-slate-700 font-semibold mb-1">Full Name <span class="text-red-600">*</span></label>
                                 <input type="text" name="complainant_name" id="complainant_name" value="{{ old('complainant_name', $intake->complainant_name) }}"
-                                       @if($readOnly) readonly @else required @endif
-                                       class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border font-medium text-slate-900 {{ $readOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}" />
+                                       @if($particularsReadOnly) readonly @else required @endif
+                                       class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border font-medium text-slate-900 {{ $particularsReadOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}" />
                             </div>
 
                             <div>
                                 <label for="complainant_contact" class="block text-slate-700 font-semibold mb-1">Contact Number</label>
                                 <input type="text" name="complainant_contact" id="complainant_contact" value="{{ old('complainant_contact', $intake->complainant_contact) }}"
-                                       @if($readOnly) readonly @endif
-                                       class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border text-slate-900 {{ $readOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}" />
+                                       @if($particularsReadOnly) readonly @endif
+                                       class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border text-slate-900 {{ $particularsReadOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}" />
                             </div>
 
                             <div>
                                 <label for="complainant_address" class="block text-slate-700 font-semibold mb-1">Address</label>
                                 <textarea name="complainant_address" id="complainant_address" rows="2"
-                                          @if($readOnly) readonly @endif
-                                          class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border text-slate-900 {{ $readOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}">{{ old('complainant_address', $intake->complainant_address) }}</textarea>
+                                          @if($particularsReadOnly) readonly @endif
+                                          class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border text-slate-900 {{ $particularsReadOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}">{{ old('complainant_address', $intake->complainant_address) }}</textarea>
                             </div>
                         </div>
 
@@ -316,183 +287,66 @@
                             <div>
                                 <label for="respondent_name" class="block text-slate-700 font-semibold mb-1">Full Name <span class="text-red-600">*</span></label>
                                 <input type="text" name="respondent_name" id="respondent_name" value="{{ old('respondent_name', $intake->respondent_name) }}"
-                                       @if($readOnly) readonly @else required @endif
-                                       class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border font-medium text-slate-900 {{ $readOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}" />
+                                       @if($particularsReadOnly) readonly @else required @endif
+                                       class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border font-medium text-slate-900 {{ $particularsReadOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}" />
                             </div>
 
                             <div>
                                 <label for="respondent_contact" class="block text-slate-700 font-semibold mb-1">Contact Number (Optional)</label>
                                 <input type="text" name="respondent_contact" id="respondent_contact" value="{{ old('respondent_contact', $intake->respondent_contact) }}"
-                                       @if($readOnly) readonly @endif
+                                       @if($particularsReadOnly) readonly @endif
                                        placeholder="Not provided"
-                                       class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border text-slate-900 {{ $readOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}" />
+                                       class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border text-slate-900 {{ $particularsReadOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}" />
                             </div>
 
                             <div>
                                 <label for="respondent_address" class="block text-slate-700 font-semibold mb-1">Address (For Summons Delivery)</label>
                                 <textarea name="respondent_address" id="respondent_address" rows="2"
-                                          @if($readOnly) readonly @endif
-                                          class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border text-slate-900 {{ $readOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}">{{ old('respondent_address', $intake->respondent_address) }}</textarea>
+                                          @if($particularsReadOnly) readonly @endif
+                                          class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border text-slate-900 {{ $particularsReadOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}">{{ old('respondent_address', $intake->respondent_address) }}</textarea>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- 2. What Happened (Single Merged Narrative) & Incident Facts -->
-                <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-4">
-                    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-                        <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                            <i class="fa-solid fa-file-lines text-indigo-600"></i>
-                            <span>2. What Happened (Incident Narrative)</span>
-                        </h2>
-                        @if($aiReady && !empty($aiNarrative))
-                            <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-0.5 rounded-full">
-                                <i class="fa-solid fa-wand-magic-sparkles text-purple-600 text-[10px]"></i> AI Comparison Available
-                            </span>
-                        @endif
-                    </div>
+                <x-ui.card class="space-y-4">
+                    <h2 class="flex items-center gap-2 border-b border-slate-100 pb-2 text-sm font-bold uppercase tracking-wider text-slate-900">
+                        <i class="fa-solid fa-file-lines text-indigo-600" aria-hidden="true"></i>
+                        2. What Happened (Incident Narrative)
+                    </h2>
+                    <div class="mt-4 space-y-4">
+                        <x-review.complaint-ai-field name="what_happened" label="Factual Summary & Circumstances"
+                            type="textarea" :max="5000" required :read-only="$particularsReadOnly" :stale="$aiReview['stale']"
+                            :original="$originalParticulars['what_happened']" :suggestion="$aiReview['suggestions']['what_happened'] ?? null"
+                            :value="old('what_happened', $mergedNarrative)" />
 
-                    <!-- Single Merged Narrative Field -->
-                    <div class="space-y-2">
-                        <div class="flex items-center justify-between">
-                            <label for="what_happened" class="block text-xs font-bold text-slate-800 uppercase tracking-wider">
-                                Factual Summary &amp; Circumstances <span class="text-red-600">*</span>
-                            </label>
-
-                            <!-- AI vs Resident comparison buttons: ONLY show if AI output exists! -->
-                            @if(!$readOnly && !empty($aiNarrative) && trim($aiNarrative) !== '' && trim($aiNarrative) !== 'Not stated in the narrative')
-                                <div class="flex items-center gap-1.5 text-[11px]">
-                                    <button type="button" onclick="setNarrativeValue('ai')" class="px-2.5 py-1 rounded text-purple-700 bg-purple-50 hover:bg-purple-100 font-semibold border border-purple-200 transition-colors">
-                                        Use AI
-                                    </button>
-                                    <button type="button" onclick="setNarrativeValue('resident')" class="px-2.5 py-1 rounded text-blue-700 bg-blue-50 hover:bg-blue-100 font-semibold border border-blue-200 transition-colors">
-                                        Use Resident
-                                    </button>
-                                    <button type="button" onclick="setNarrativeValue('both')" class="px-2.5 py-1 rounded text-emerald-700 bg-emerald-50 hover:bg-emerald-100 font-semibold border border-emerald-200 transition-colors">
-                                        Use Both
-                                    </button>
-                                </div>
-                            @endif
-                        </div>
-
-                        <textarea
-                            name="what_happened"
-                            id="what_happened"
-                            rows="5"
-                            @if($readOnly) readonly @else required @endif
-                            minlength="5"
-                            placeholder="Detailed statement of what happened, circumstances, and context..."
-                            class="w-full text-xs text-slate-900 leading-relaxed font-sans rounded-lg border border-slate-300 p-3 bg-white focus:ring-2 focus:ring-blue-500 {{ $readOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}"
-                        >{{ old('what_happened', $mergedNarrative) }}</textarea>
-
-                        <!-- If AI output exists, show comparison snippets. If AI unavailable, show nothing extra (no empty AI: None row) -->
-                        @if(!empty($aiNarrative) && trim($aiNarrative) !== '' && trim($aiNarrative) !== 'Not stated in the narrative')
-                            <div class="p-3 bg-slate-50 rounded-lg border border-slate-200 text-[11px] space-y-1.5 font-sans">
-                                <div class="text-slate-700">
-                                    <span class="font-bold text-purple-700">AI Extraction:</span>
-                                    <span class="text-slate-800 ml-1">{{ Str::limit($aiNarrative, 250) }}</span>
-                                </div>
-                                <div class="text-slate-700 border-t border-slate-200/60 pt-1">
-                                    <span class="font-bold text-blue-700">Resident Submitted:</span>
-                                    <span class="text-slate-800 ml-1">{{ Str::limit($intake->incident_narrative ?? $intake->what_happened, 250) }}</span>
-                                </div>
-                            </div>
-                        @endif
-                    </div>
-
-                    <!-- Facts Grid: Location, Date/Time, Witnesses -->
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-                        <div>
-                            <label for="when_happened" class="block text-xs font-bold text-slate-700 mb-1">Incident Date &amp; Time</label>
-                            <input
-                                type="datetime-local"
-                                name="when_happened"
-                                id="when_happened"
-                                @if($readOnly) readonly @endif
-                                value="{{ old('when_happened', $validWhenDate) }}"
-                                class="w-full text-xs rounded-lg border border-slate-300 p-2.5 bg-white text-slate-800 {{ $readOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}"
-                            />
-                        </div>
-
-                        <div>
-                            <label for="where_happened" class="block text-xs font-bold text-slate-700 mb-1">Incident Location</label>
-                            <input
-                                type="text"
-                                name="where_happened"
-                                id="where_happened"
-                                @if($readOnly) readonly @endif
-                                value="{{ old('where_happened', $intake->where_happened) }}"
-                                placeholder="Purok, Street, or Landmark"
-                                class="w-full text-xs rounded-lg border border-slate-300 p-2.5 bg-white text-slate-800 {{ $readOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}"
-                            />
-                        </div>
-
-                        <div>
-                            <label for="who_involved" class="block text-xs font-bold text-slate-700 mb-1">Persons Involved / Witnesses</label>
-                            <input
-                                type="text"
-                                name="who_involved"
-                                id="who_involved"
-                                @if($readOnly) readonly @endif
-                                value="{{ old('who_involved', $intake->who_involved) }}"
-                                placeholder="Witnesses or companions"
-                                class="w-full text-xs rounded-lg border border-slate-300 p-2.5 bg-white text-slate-800 {{ $readOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}"
-                            />
+                        <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                            @foreach([
+                                ['name' => 'when_happened', 'label' => 'Incident Date & Time', 'type' => 'datetime-local', 'max' => null, 'value' => $validWhenDate],
+                                ['name' => 'where_happened', 'label' => 'Incident Location', 'type' => 'text', 'max' => 500, 'value' => $intake->where_happened],
+                                ['name' => 'who_involved', 'label' => 'Persons Involved / Witnesses', 'type' => 'text', 'max' => 1000, 'value' => $intake->who_involved],
+                            ] as $field)
+                                <x-review.complaint-ai-field :name="$field['name']" :label="$field['label']" :type="$field['type']"
+                                    :max="$field['max']" :read-only="$particularsReadOnly" :stale="$aiReview['stale']"
+                                    :original="$originalParticulars[$field['name']]" :suggestion="$aiReview['suggestions'][$field['name']] ?? null"
+                                    :value="old($field['name'], $field['value'])" />
+                            @endforeach
                         </div>
                     </div>
-                </div>
+                </x-ui.card>
 
-                <!-- 3. Relief Requested (Merged Rights & Relief) -->
-                <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-4">
-                    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-                        <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                            <i class="fa-solid fa-hand-holding-hand text-emerald-600"></i>
-                            <span>3. Relief Requested &amp; Rights Violated</span>
-                        </h2>
+                <x-ui.card>
+                    <h2 class="flex items-center gap-2 border-b border-slate-100 pb-2 text-sm font-bold uppercase tracking-wider text-slate-900">
+                        <i class="fa-solid fa-hand-holding-hand text-emerald-600" aria-hidden="true"></i>
+                        3. Relief Requested &amp; Rights Violated
+                    </h2>
+                    <div class="mt-4">
+                        <x-review.complaint-ai-field name="relief_requested" label="Desired Resolution / Remedy"
+                            type="textarea" :max="3000" :read-only="$particularsReadOnly" :stale="$aiReview['stale']"
+                            :original="$originalParticulars['relief_requested']" :suggestion="$aiReview['suggestions']['relief_requested'] ?? null"
+                            :value="old('relief_requested', $mergedRelief)" />
                     </div>
-
-                    <div class="space-y-2">
-                        <div class="flex items-center justify-between">
-                            <label for="relief_requested" class="block text-xs font-bold text-slate-800 uppercase tracking-wider">
-                                Desired Resolution / Remedy
-                            </label>
-
-                            <!-- AI vs Resident buttons: ONLY if AI relief exists! -->
-                            @if(!$readOnly && !empty($aiRelief) && trim($aiRelief) !== '' && trim($aiRelief) !== 'Not stated in the narrative')
-                                <div class="flex items-center gap-1.5 text-[11px]">
-                                    <button type="button" onclick="setReliefValue('ai')" class="px-2.5 py-1 rounded text-purple-700 bg-purple-50 hover:bg-purple-100 font-semibold border border-purple-200 transition-colors">
-                                        Use AI
-                                    </button>
-                                    <button type="button" onclick="setReliefValue('resident')" class="px-2.5 py-1 rounded text-blue-700 bg-blue-50 hover:bg-blue-100 font-semibold border border-blue-200 transition-colors">
-                                        Use Resident
-                                    </button>
-                                </div>
-                            @endif
-                        </div>
-
-                        <textarea
-                            name="relief_requested"
-                            id="relief_requested"
-                            rows="3"
-                            @if($readOnly) readonly @endif
-                            placeholder="State the remedy, compensation, apology, or settlement requested by the complainant..."
-                            class="w-full text-xs text-slate-900 leading-relaxed font-sans rounded-lg border border-slate-300 p-3 bg-white focus:ring-2 focus:ring-blue-500 {{ $readOnly ? 'bg-slate-100 cursor-not-allowed' : '' }}"
-                        >{{ old('relief_requested', $mergedRelief) }}</textarea>
-
-                        @if(!empty($aiRelief) && trim($aiRelief) !== '' && trim($aiRelief) !== 'Not stated in the narrative')
-                            <div class="p-3 bg-slate-50 rounded-lg border border-slate-200 text-[11px] space-y-1.5 font-sans">
-                                <div class="text-slate-700">
-                                    <span class="font-bold text-purple-700">AI Extraction:</span>
-                                    <span class="text-slate-800 ml-1">{{ Str::limit($aiRelief, 250) }}</span>
-                                </div>
-                                <div class="text-slate-700 border-t border-slate-200/60 pt-1">
-                                    <span class="font-bold text-blue-700">Resident Submitted:</span>
-                                    <span class="text-slate-800 ml-1">{{ Str::limit($intake->rights_and_relief ?? $intake->relief_requested, 250) }}</span>
-                                </div>
-                            </div>
-                        @endif
-                    </div>
-                </div>
+                </x-ui.card>
 
                 <!-- 4. Resident Original Submitted Text (Read-Only Reference) -->
                 <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-4">
@@ -507,12 +361,12 @@
                     <div class="space-y-3 text-xs font-sans">
                         <div>
                             <span class="block font-semibold text-slate-500 text-[11px] uppercase tracking-wider mb-1">Submitted Incident Narrative:</span>
-                            <div class="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 whitespace-pre-wrap leading-relaxed">{{ $intake->incident_narrative ?: ($intake->what_happened ?: 'No raw narrative provided.') }}</div>
+                            <div class="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 whitespace-pre-wrap leading-relaxed">{{ $originalParticulars['what_happened'] ?: 'No raw narrative provided.' }}</div>
                         </div>
 
                         <div>
                             <span class="block font-semibold text-slate-500 text-[11px] uppercase tracking-wider mb-1">Submitted Rights &amp; Relief:</span>
-                            <div class="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 whitespace-pre-wrap leading-relaxed">{{ $intake->rights_and_relief ?: ($intake->relief_requested ?: 'No relief statement provided.') }}</div>
+                            <div class="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 whitespace-pre-wrap leading-relaxed">{{ $originalParticulars['relief_requested'] ?: 'No relief statement provided.' }}</div>
                         </div>
                     </div>
                 </div>
@@ -563,14 +417,14 @@
                 @endif
 
                 <!-- Save Changes Button -->
-                @if(!$readOnly)
+                @unless($particularsReadOnly)
                     <div class="flex items-center justify-end gap-3 pt-2">
                         <button type="submit" class="px-5 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-all inline-flex items-center gap-2">
                             <i class="fa-solid fa-floppy-disk"></i>
                             <span>Save Complaint Particulars</span>
                         </button>
                     </div>
-                @endif
+                @endunless
             </form>
 
         </div>
@@ -1061,7 +915,8 @@
                             </span>
                             <div class="min-w-0 flex-1">
                                 <span class="font-bold text-slate-800">{{ ucfirst(str_replace(['complaint_intake.', '_'], ['', ' '], $entry->action)) }}</span>
-                                <span class="text-slate-500 block text-[10px]">{{ $entry->user?->name ?? 'System' }} • {{ $entry->created_at?->format('M d, Y g:i A') }}</span>
+                                <span class="text-slate-500 block text-[10px]">{{ $entry->user?->name ?? 'System' }} @if($entry->role) ({{ $entry->role }}) @endif • {{ $entry->created_at?->format('M d, Y g:i A') }}</span>
+                                @include('admin.complaints.partials.ai-audit-details', ['entry' => $entry])
                             </div>
                         </div>
                     @endforeach
@@ -1358,35 +1213,10 @@
 
 </div>
 
-<!-- Helper JavaScript for Modals & AI comparison -->
+@include('admin.complaints.partials.ai-review-script')
+
+<!-- Helper JavaScript for Modals -->
 <script>
-    const aiNarrativeText = @json($aiNarrative);
-    const residentNarrativeText = @json($intake->incident_narrative ?? $intake->what_happened);
-    const aiReliefText = @json($aiRelief);
-    const residentReliefText = @json($intake->rights_and_relief ?? $intake->relief_requested);
-
-    function setNarrativeValue(mode) {
-        const textarea = document.getElementById('what_happened');
-        if (!textarea) return;
-        if (mode === 'ai' && aiNarrativeText) {
-            textarea.value = aiNarrativeText;
-        } else if (mode === 'resident' && residentNarrativeText) {
-            textarea.value = residentNarrativeText;
-        } else if (mode === 'both' && aiNarrativeText && residentNarrativeText) {
-            textarea.value = residentNarrativeText + "\n\n[AI Extracted Circumstances]:\n" + aiNarrativeText;
-        }
-    }
-
-    function setReliefValue(mode) {
-        const textarea = document.getElementById('relief_requested');
-        if (!textarea) return;
-        if (mode === 'ai' && aiReliefText) {
-            textarea.value = aiReliefText;
-        } else if (mode === 'resident' && residentReliefText) {
-            textarea.value = residentReliefText;
-        }
-    }
-
     function openClarifyModal() {
         document.getElementById('clarifyModal')?.classList.remove('hidden');
     }

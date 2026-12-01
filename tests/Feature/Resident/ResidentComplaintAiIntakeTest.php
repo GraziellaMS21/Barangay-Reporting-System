@@ -118,7 +118,9 @@ class ResidentComplaintAiIntakeTest extends TestCase
         $intake = ComplaintIntake::first();
         $this->assertEquals('Last Thursday afternoon around 2 PM, my neighbor Pedro built a concrete fence that encroached our boundary and blocked the communal canal.', $intake->incident_narrative);
         $this->assertNotNull($intake->ai_suggestions);
-        $this->assertEquals('ai', $intake->field_provenance['what_happened']);
+        $this->assertSame($intake->incident_narrative, $intake->what_happened);
+        $this->assertNull($intake->field_provenance);
+        $this->assertSame('Boundary wall encroachment and drainage obstruction.', $intake->ai_suggestions['summary']);
     }
 
     public function test_pii_is_strictly_omitted_from_gemini_payload(): void

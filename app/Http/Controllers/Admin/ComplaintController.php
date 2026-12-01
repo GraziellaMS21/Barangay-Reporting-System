@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Cases\CaseDocketingService;
 use App\Services\Cases\PartyMatchingService;
+use App\Services\ComplaintAiReview;
 use App\Services\ComplaintDuplicateService;
 use App\Services\FiscalYearService;
 use App\Services\GeminiService;
@@ -26,9 +27,12 @@ use App\Services\NumberingService;
 use App\Services\RecordLinkService;
 use App\Services\SharedReferralService;
 use App\Support\CaseStatus;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ComplaintController extends Controller
@@ -42,7 +46,8 @@ class ComplaintController extends Controller
         protected PartyMatchingService $partyMatchingService,
         protected RecordLinkService $recordLinkService,
         protected ComplaintDuplicateService $duplicateService,
-        protected SharedReferralService $sharedReferralService
+        protected SharedReferralService $sharedReferralService,
+        private ComplaintAiReview $aiReview
     ) {}
 
     /**
@@ -172,7 +177,7 @@ class ComplaintController extends Controller
 
             $complaint = ComplaintIntake::create([
                 'complaint_number' => $complaintNumber,
-                'source' => $validated['source'] ?? ($validated['source_report_id'] ? 'concern_handoff' : 'walk_in'),
+                'source' => $validated['source'] ?? (! empty($validated['source_report_id']) ? 'concern_handoff' : 'walk_in'),
                 'source_report_id' => $validated['source_report_id'] ?? null,
                 'encoded_by' => $request->user()->id,
                 'complainant_name' => $validated['complainant_name'],
@@ -200,7 +205,7 @@ class ComplaintController extends Controller
                 'case_type_suggestion' => $validated['case_type_suggestion'] ?? null,
 
                 'status' => 'pending',
-                'ai_status' => 'done', // Walk-in intake entered directly by authorized staff
+                'ai_status' => 'pending',
                 'submitted_at' => now(),
             ]);
 
@@ -421,6 +426,9 @@ class ComplaintController extends Controller
             'referrals' => $referrals,
             'agencyOptions' => $agencyOptions,
             'timelineEntries' => $timelineEntries,
+            'aiReview' => $this->aiReview->state($complaint),
+            'originalParticulars' => $this->aiReview->originals($complaint),
+            'analysisNarrative' => ComplaintAiReview::narrative($complaint),
         ]);
     }
 
@@ -429,7 +437,7 @@ class ComplaintController extends Controller
      */
     public function updateFields(Request $request, ComplaintIntake $complaint): RedirectResponse
     {
-        if (in_array($complaint->status, ['moved_to_case', 'docketed', 'rejected', 'referred'], true)) {
+        if ($complaint->isParticularsReadOnly()) {
             return back()->with('error', 'Cannot edit a complaint that has already been moved, docketed, or closed.');
         }
 
@@ -445,45 +453,46 @@ class ComplaintController extends Controller
             'where_happened' => ['nullable', 'string', 'max:500'],
             'who_involved' => ['nullable', 'string', 'max:1000'],
             'relief_requested' => ['nullable', 'string', 'max:3000'],
+            'ai_actions' => ['nullable', 'string', 'json', 'max:500000'],
         ]);
 
-        $oldValues = [
-            'complainant_name' => $complaint->complainant_name,
-            'complainant_contact' => $complaint->complainant_contact,
-            'complainant_address' => $complaint->complainant_address,
-            'respondent_name' => $complaint->respondent_name,
-            'respondent_contact' => $complaint->respondent_contact,
-            'respondent_address' => $complaint->respondent_address,
-            'what_happened' => $complaint->what_happened,
-            'when_happened' => $complaint->when_happened?->toDateTimeString(),
-            'where_happened' => $complaint->where_happened,
-            'who_involved' => $complaint->who_involved,
-            'relief_requested' => $complaint->relief_requested,
-        ];
+        $actions = $this->aiReview->validatedActions($validated['ai_actions'] ?? null);
+        DB::transaction(function () use ($complaint, $request, $validated, $actions): void {
+            $locked = ComplaintIntake::query()->lockForUpdate()->findOrFail($complaint->id);
+            if ($locked->isParticularsReadOnly()) {
+                throw ValidationException::withMessages(['what_happened' => 'This complaint is read-only.']);
+            }
 
-        $complaint->update([
-            'complainant_name' => $validated['complainant_name'],
-            'complainant_contact' => $validated['complainant_contact'] ?? $complaint->complainant_contact,
-            'complainant_address' => $validated['complainant_address'] ?? $complaint->complainant_address,
-            'respondent_name' => $validated['respondent_name'],
-            'respondent_contact' => $validated['respondent_contact'] ?? null,
-            'respondent_address' => $validated['respondent_address'] ?? $complaint->respondent_address,
-            'what_happened' => $validated['what_happened'],
-            'incident_narrative' => $validated['what_happened'],
-            'when_happened' => $validated['when_happened'] ?? $complaint->when_happened,
-            'where_happened' => $validated['where_happened'] ?? null,
-            'who_involved' => $validated['who_involved'] ?? null,
-            'relief_requested' => $validated['relief_requested'] ?? null,
-            'rights_and_relief' => $validated['relief_requested'] ?? null,
-        ]);
+            $final = [
+                'complainant_name' => $validated['complainant_name'],
+                'complainant_contact' => $validated['complainant_contact'] ?? $locked->complainant_contact,
+                'complainant_address' => $validated['complainant_address'] ?? $locked->complainant_address,
+                'respondent_name' => $validated['respondent_name'],
+                'respondent_contact' => $validated['respondent_contact'] ?? null,
+                'respondent_address' => $validated['respondent_address'] ?? $locked->respondent_address,
+                'what_happened' => $validated['what_happened'],
+                'when_happened' => array_key_exists('when_happened', $validated) ? $validated['when_happened'] : $locked->when_happened?->toDateTimeString(),
+                'where_happened' => $validated['where_happened'] ?? null,
+                'who_involved' => $validated['who_involved'] ?? null,
+                'relief_requested' => $validated['relief_requested'] ?? null,
+            ];
+            if ($final['when_happened'] !== null) {
+                $final['when_happened'] = Carbon::parse($final['when_happened'])->toDateTimeString();
+            }
+            $old = $locked->only(array_keys($final));
+            $old['when_happened'] = $locked->when_happened?->toDateTimeString();
+            $old['field_sources'] = array_map(fn (array $decision): string => $decision['source'], $locked->ai_review_decisions ?? []);
+            $originals = $this->aiReview->originals($locked);
+            $decisions = $this->aiReview->recordDecisions($locked, $request->user(), $old, $final, $originals, $actions);
 
-        $this->audit->log(
-            by: $request->user(),
-            action: 'complaint_intake.updated',
-            subject: $complaint,
-            old: $oldValues,
-            new: $validated
-        );
+            $locked->update($final + [
+                'original_particulars' => $originals,
+                'ai_review_decisions' => $decisions,
+            ]);
+            $this->audit->log($request->user(), 'complaint_intake.updated', $locked,
+                $old,
+                $final + ['field_sources' => array_map(fn (array $decision): string => $decision['source'], $decisions)]);
+        });
 
         return back()->with('success', 'Complaint particulars updated successfully.');
     }
@@ -1065,15 +1074,47 @@ class ComplaintController extends Controller
     /**
      * Re-trigger AI extraction for this complaint intake.
      */
-    public function retryAi(ComplaintIntake $complaint): RedirectResponse
+    public function aiStatus(ComplaintIntake $complaint): JsonResponse
     {
-        if ($complaint->status === 'docketed') {
-            return redirect()->back()
-                ->with('error', 'Cannot re-run AI extraction on an intake that has already been docketed into an official Barangay Case.');
+        return response()->json($this->aiReview->state($complaint))->header('Cache-Control', 'no-store');
+    }
+
+    public function analyzeAi(Request $request, ComplaintIntake $complaint): JsonResponse|RedirectResponse
+    {
+        return $this->runAiAnalysis($request, $complaint);
+    }
+
+    public function retryAi(Request $request, ComplaintIntake $complaint): JsonResponse|RedirectResponse
+    {
+        return $this->runAiAnalysis($request, $complaint, retry: true);
+    }
+
+    private function runAiAnalysis(Request $request, ComplaintIntake $complaint, bool $retry = false): JsonResponse|RedirectResponse
+    {
+        if ($complaint->isParticularsReadOnly()) {
+            $message = $complaint->status === 'docketed'
+                ? 'Cannot re-run AI extraction on an intake that has already been docketed into an official Barangay Case.'
+                : 'This complaint is read-only.';
+
+            return $request->expectsJson()
+                ? response()->json(['message' => $message], 422)
+                : back()->with('error', $message);
+        }
+        $validated = $request->validate([
+            'narrative' => ['sometimes', 'required', 'string', 'min:'.ComplaintAiReview::MIN_NARRATIVE_LENGTH, 'max:5000'],
+        ]);
+        $narrative = $validated['narrative'] ?? ComplaintAiReview::narrative($complaint);
+        if (mb_strlen($narrative) < ComplaintAiReview::MIN_NARRATIVE_LENGTH) {
+            throw ValidationException::withMessages(['narrative' => 'Add at least 10 characters of incident details before analyzing.']);
         }
 
-        $this->gemini->analyzeComplaint($complaint);
+        $this->gemini->analyzeComplaint($complaint, $request->user(), $narrative, $retry);
+        $state = $this->aiReview->state($complaint->refresh(), $narrative);
 
-        return back()->with('status', 'AI analysis was re-triggered for this complaint intake.');
+        if ($request->expectsJson()) {
+            return response()->json($state)->header('Cache-Control', 'no-store');
+        }
+
+        return back()->with('status', $state['message'] ?? 'AI analysis is available in Complaint Particulars.');
     }
 }

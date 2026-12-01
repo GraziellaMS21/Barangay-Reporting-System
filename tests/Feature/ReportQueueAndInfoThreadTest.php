@@ -161,6 +161,7 @@ class ReportQueueAndInfoThreadTest extends TestCase
             ->getJson(route('admin.reports.info-requests.index', $report).'?seen=1')
             ->assertOk()
             ->assertJsonPath('report.tracking_code', $report->tracking_code)
+            ->assertJsonPath('report.reporter_name', $report->reporter_name)
             ->assertJsonPath('summary.count', 1)
             ->assertJsonPath('summary.unread', 0)
             ->assertJsonPath('messages.0.id', 'q'.$infoRequest->id)
@@ -239,5 +240,21 @@ class ReportQueueAndInfoThreadTest extends TestCase
     public function test_queue_page_requires_staff_authentication(): void
     {
         $this->get(route('admin.reports.index'))->assertRedirect(route('login'));
+    }
+
+    public function test_ask_reporter_modal_renders_blotter_and_complaint_templates(): void
+    {
+        $report = $this->createReport('BRG-TMPL01', ['reporter_name' => 'Juan Dela Cruz']);
+
+        $this->actingAs($this->staff)
+            ->get(route('admin.reports.show', $report))
+            ->assertOk()
+            ->assertSee('Use template:')
+            ->assertSee('data-chat-template="blotter"', false)
+            ->assertSee('Record in Blotter')
+            ->assertSee('data-chat-template="complaint"', false)
+            ->assertSee('File a Formal Complaint')
+            ->assertSee('data-chat-clear', false)
+            ->assertSee('data-chat-reporter="Juan Dela Cruz"', false);
     }
 }

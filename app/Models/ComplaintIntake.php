@@ -43,6 +43,9 @@ class ComplaintIntake extends Model
         'ai_suggestions',
         'ai_status',
         'ai_confidence',
+        'ai_analysis_metadata',
+        'original_particulars',
+        'ai_review_decisions',
         'detected_language',
         'field_provenance',
         'attachments',
@@ -63,6 +66,9 @@ class ComplaintIntake extends Model
             'complainant_age' => 'integer',
             'when_happened' => 'datetime',
             'ai_suggestions' => 'array',
+            'ai_analysis_metadata' => 'array',
+            'original_particulars' => 'array',
+            'ai_review_decisions' => 'array',
             'field_provenance' => 'array',
             'attachments' => 'array',
             'supplements' => 'array',
@@ -188,5 +194,11 @@ class ComplaintIntake extends Model
         }
 
         return true;
+    }
+
+    public function isParticularsReadOnly(): bool
+    {
+        return in_array($this->status, ['closed_duplicate', 'moved_to_case', 'docketed', 'rejected', 'referred', 'supplemental'], true)
+            || $this->isDuplicateChild();
     }
 }

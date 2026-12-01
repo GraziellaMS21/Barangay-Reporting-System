@@ -77,6 +77,7 @@
                       aria-label="Ask Reporter for Info"
                       data-chat-open data-report-id="{{ $report->id }}"
                       data-chat-tracking="{{ $report->tracking_code }}"
+                      data-chat-reporter="{{ $report->reporter_name ?? '' }}"
                       data-chat-category="{{ $report->category?->name ?? 'Category not assigned' }}"
                       data-chat-status="{{ \App\Models\Report::STATUSES[$report->status] ?? $report->status }}"
                       data-chat-summary="{{ $report->description }}{{ $report->purok ? ' — '.$report->purok->name : '' }}">

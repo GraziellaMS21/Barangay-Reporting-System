@@ -5,7 +5,6 @@ namespace App\Services;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use JsonException;
 use UnexpectedValueException;
@@ -30,9 +29,7 @@ class DashboardInsightsService
         return Cache::remember($cacheKey, now()->addMinutes(30), function () use ($apiKey, $model, $aggregateCounts): array {
             try {
                 // Send only aggregate totals; report text and personal data never enter this request.
-                $response = Http::withHeaders(['x-goog-api-key' => $apiKey])
-                    ->connectTimeout(2)
-                    ->timeout(5)
+                $response = GeminiService::client($apiKey, 2, 5)
                     ->post(
                         'https://generativelanguage.googleapis.com/v1beta/models/'.$model.':generateContent',
                         [

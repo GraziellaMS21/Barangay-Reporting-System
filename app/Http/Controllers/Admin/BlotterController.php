@@ -405,7 +405,7 @@ class BlotterController extends Controller
                 'where_happened' => $blotter->incident_location ?? 'Barangay Calarian',
                 'attachments' => $blotter->attachments,
                 'status' => 'pending',
-                'ai_status' => 'done',
+                'ai_status' => 'pending',
                 'submitted_at' => now(),
             ]);
 

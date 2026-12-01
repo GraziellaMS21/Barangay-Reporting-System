@@ -18,6 +18,8 @@ Review report Step 3 uses a read-only internal assignment pipeline and assignee 
 
 The resident AI complaint hint can copy the description, Purok, landmark, and a matching category into the guest session. The complaint form shows the copied narrative and any matching type suggestion, and clears the draft after successful submission. Photos, coordinates, and AI-generated text are outside the handoff.
 
+The Complaints detail page uses the Concern Intake comparison actions for five factual fields. Online complaints keep their existing automatic analysis. Staff can request analysis or retry from any editable intake with enough narrative text. Analysis writes suggestion metadata only. Save Complaint Particulars preserves the original narrative and relief and records final values, staff sources, and draft choices in the audit trail.
+
 The concern review stepper opens from persisted status and review completion. Completed panels are read only. Staff can correct reviewed information with a reason on an open concern, and routing is editable again after Return to staff. For internal routing, **Confirm and continue to Work & Resolve** is available in Route & Assign for eligible concerns, including reviewed concerns awaiting resident clarification. The staff timeline labels private notes separately from public updates.
 
 

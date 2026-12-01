@@ -12,6 +12,7 @@ Route::middleware(['auth', 'role:staff'])->prefix('admin/complaints')->name('adm
     Route::middleware(['permission:cases.view'])->group(function () {
         Route::get('/', [ComplaintController::class, 'index'])->name('index');
         Route::get('/{complaint}', [ComplaintController::class, 'show'])->name('show');
+        Route::get('/{complaint}/ai-analysis', [ComplaintController::class, 'aiStatus'])->name('ai-status');
     });
 
     Route::middleware(['permission:cases.edit'])->group(function () {
@@ -23,7 +24,8 @@ Route::middleware(['auth', 'role:staff'])->prefix('admin/complaints')->name('adm
         Route::post('/{complaint}/reject', [ComplaintController::class, 'reject'])->name('reject');
         Route::post('/{complaint}/clarify', [ComplaintController::class, 'requestClarification'])->name('clarify');
         Route::post('/{complaint}/refer', [ComplaintController::class, 'refer'])->name('refer');
-        Route::post('/{complaint}/retry-ai', [ComplaintController::class, 'retryAi'])->name('retry-ai');
+        Route::post('/{complaint}/analyze-ai', [ComplaintController::class, 'analyzeAi'])->middleware('throttle:10,1')->name('analyze-ai');
+        Route::post('/{complaint}/retry-ai', [ComplaintController::class, 'retryAi'])->middleware('throttle:10,1')->name('retry-ai');
 
         // Relationship & Linking actions
         Route::post('/{complaint}/links/duplicate', [ComplaintController::class, 'linkDuplicate'])->name('links.duplicate');

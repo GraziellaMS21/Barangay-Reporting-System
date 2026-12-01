@@ -1,5 +1,29 @@
 # Testing Strategy & Verification Guide
 
+## Complaint particulars AI review
+
+`ComplaintAiReviewTest` covers walk-in and blotter sources, safe extraction, the outbound payload, retry after HTTP or malformed responses, on-demand analysis of an unsaved narrative, direct authorization, and atomic particulars and audit saving. `ResidentComplaintAiIntakeTest` covers automatic online analysis and asserts that its suggestion leaves the submitted particulars intact.
+
+The outbound payload has no structured party fields. Tests exercise removal of recorded names and addresses and contact patterns embedded in prose. Free-text redaction can miss an unrecognized identifier. These tests use fake Gemini responses and do not cover live-provider behavior.
+
+| Verification | Result |
+| --- | --- |
+| Final complaint AI, online intake, complaint workflow, and staff docketing suites | 29 passed, 343 assertions. |
+| Clean `33f28ec` baseline with isolated SQLite and PHP memory limit of 768 MB | 798 tests, 5,443 assertions, 51 failures and 5 errors. |
+| Full implementation run across six isolated shards before final corrections | 803 tests, 5,610 assertions, 53 failures and 6 errors. All 56 baseline failures and errors matched by test name. They included seven Concern AI failures or errors and two formal-record clarification/referral assertions. |
+| Rechecks of the three additional full-run failures | The final targeted run passed the read-only control assertion and restored the docketed retry form's error redirect. The backup download test passed in isolation with 4 assertions after a Windows ZIP rename error in the full run. |
+| Style and assets | Pint passed on the changed PHP files. Full Pint reported style issues in 24 other files. The Vite build passed with the native config loader. |
+
+The full suite was run before the last fixes. The final targeted rechecks above cover those changes. The sample walkthrough below has not been run against an actual complaint.
+
+### Manual QA for CMP-2026-0008
+
+1. Open the blotter-sourced complaint on a development copy as an editor. Confirm the initial analysis state, the original narrative and relief, and the available intake actions.
+2. Click **Analyze with AI**. Confirm that typing remains possible during analysis, that the badge and confidence update, and that the denominator counts only supported suggestions.
+3. Use **Use AI suggestion** and **Accept AI suggestion** on separate fields. Try **Use original** on a field and then **Accept all AI suggestions**. Confirm the final inputs and live reviewed count update. Open the complaint in a second tab to verify that the saved values still match the original record.
+4. Edit the narrative manually. Confirm the outdated badge and **Re-analyze**. Save the particulars, reopen the complaint, and confirm the final values, preserved original text, and audit entries for the draft choices and final sources.
+5. On the development copy, simulate an unavailable or failed AI response and check **Retry** and manual save. Check that a view-only account can read the suggestions and cannot apply or save them.
+
 `DirectoryQueueLayoutTest` seeds paginated results for the blotter, complaint, hearing, referral, user account, and partner agency registration directories. It verifies that filters and searches survive pagination and that each directory renders the shared empty state. The agency workflow test verifies the office-scoped dashboard at the unchanged `/agency/dashboard` URL using the `agency.referrals.dashboard` view.
 
 Edge comparison used a seeded, isolated development database at 1280 px and 375 px. The six directories and agency dashboard fit the viewport without horizontal page overflow. The six directory toolbars matched the report queue padding. Their mobile cards retain each directory’s own labeled columns. The user actions menu fit within the table at both widths.
@@ -11,6 +35,8 @@ For the agency dashboard, run `php artisan migrate` and `php artisan db:seed --c
 Assigned to me uses the shared list toolbar at `/assignments`. The assignment workspace feature test checks that searching for a tracking code returns the current assignee’s matching concern and excludes a concern assigned to another staff member.
 
 For the internal assignee Dashboard, seed `DemoDataSeeder` on a development database and sign in as `kagawad.health@calarian.gov.ph` with the demo password. Login opens `/assignments/dashboard`. The Reports sidebar item opens `/assignments`. Route concerns to that user and a second assignee, give one of the first user’s concerns a past target date, and resolve one through the configured closure flow. `AssignedReportWorkspaceTest` checks access, isolation under committee visibility, all metric values, monthly chart series, overdue ordering, the empty state, and login routing.
+
+The assignment sidebar change passed `AssignmentsWorkflowAndResolutionTest` (3 tests, 34 assertions) and the Vite build. A JavaScript check simulated Turbo's before-render event for Dashboard, Reports, an assignment detail, and a return to Dashboard. It verified both the active class and `aria-current`. The headless browser run did not complete the navigation sequence. The broader `PortalNavigationTest` run reported a separate server-rendered staff preset expectation for the Analytics menu item.
 
 Agency referral detail was checked in headless Edge at 375 px with a seeded, isolated SQLite database. The acknowledged pipeline rendered, the dossier and action tabs switched by mouse and keyboard, and the tested panels fit without horizontal page scroll. Agency feature coverage checks the dispatched, acknowledged, and action-taken views and a closed referral linked only to a Barangay Case.
 

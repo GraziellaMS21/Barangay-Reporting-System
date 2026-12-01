@@ -42,7 +42,21 @@ class PurokController extends Controller
 
         $tab = $request->input('tab', $request->filled('dataset') ? 'boundaries' : 'puroks');
 
-        return view('admin.settings.puroks.index', compact('puroks', 'activeDataset', 'datasets', 'selectedDataset', 'tab'));
+        $barangayBoundaryJson = '';
+        $path = config('reports.gis.barangay_boundary_path');
+        if (is_string($path) && trim($path) !== '' && is_file($path) && is_readable($path)) {
+            $decoded = json_decode((string) file_get_contents($path), true);
+            if (is_array($decoded)) {
+                $geom = ($decoded['type'] ?? null) === 'FeatureCollection'
+                    ? ($decoded['features'][0]['geometry'] ?? null)
+                    : (($decoded['type'] ?? null) === 'Feature' ? ($decoded['geometry'] ?? null) : $decoded);
+                if (is_array($geom)) {
+                    $barangayBoundaryJson = (string) json_encode($geom, JSON_UNESCAPED_SLASHES);
+                }
+            }
+        }
+
+        return view('admin.settings.puroks.index', compact('puroks', 'activeDataset', 'datasets', 'selectedDataset', 'tab', 'barangayBoundaryJson'));
     }
 
     public function store(Request $request): RedirectResponse

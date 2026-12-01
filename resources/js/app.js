@@ -610,6 +610,73 @@ const initializeMaps = () => {
   const reportMapElement = document.getElementById('map');
   const detailMapElement = document.getElementById('report-location-map');
   const staffMapElement = document.querySelector('[data-staff-report-map]');
+  const boundaryPreviewElement = document.getElementById('boundary-preview-map');
+
+  if (boundaryPreviewElement && !boundaryPreviewElement._leaflet_id) {
+    const raw = boundaryPreviewElement.dataset.geojson || '';
+    const rawBarangay = boundaryPreviewElement.dataset.barangayGeojson || '';
+    const showBoundaryEmpty = (msg) => {
+      boundaryPreviewElement.innerHTML =
+        '<div class="h-full w-full flex flex-col items-center justify-center text-center p-4 text-xs text-slate-500">'
+        + '<i class="fa-solid fa-draw-polygon text-lg text-slate-400 mb-1.5" aria-hidden="true"></i>'
+        + '<span>' + msg + '</span></div>';
+    };
+
+    if (!raw) {
+      showBoundaryEmpty('No valid polygon geometries to preview.');
+    } else {
+      try {
+        const fc = JSON.parse(raw);
+        if (!fc || !Array.isArray(fc.features) || fc.features.length === 0) {
+          showBoundaryEmpty('No valid polygon geometries to preview.');
+        } else {
+          const map = L.map(boundaryPreviewElement).setView([6.9250, 122.0300], 14);
+          activeMapInstances.add(map);
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap contributors',
+          }).addTo(map);
+
+          let barangayLayer = null;
+          if (rawBarangay) {
+            try {
+              const bGeom = JSON.parse(rawBarangay);
+              barangayLayer = L.geoJSON(bGeom, {
+                style: {
+                  color: '#0f172a',
+                  weight: 2,
+                  dashArray: '6 4',
+                  fillColor: '#94a3b8',
+                  fillOpacity: 0.06,
+                },
+              }).bindTooltip('Barangay Calarian', { sticky: true }).addTo(map);
+            } catch {}
+          }
+
+          const layer = L.geoJSON(fc, {
+            style: { color: '#2563eb', weight: 2, fillOpacity: 0.2 },
+            onEachFeature: (feature, featureLayer) => {
+              const props = feature.properties || {};
+              const label = props.matched_purok_name || props.name || props.purok_name || props.code || 'Purok';
+              featureLayer.bindTooltip(String(label), { permanent: true, direction: 'center', className: 'text-[11px] font-bold' });
+            },
+          }).addTo(map);
+
+          const fitAndResize = () => {
+            map.invalidateSize();
+            const boundsLayer = barangayLayer && barangayLayer.getBounds().isValid() ? barangayLayer : layer;
+            if (boundsLayer.getBounds().isValid()) {
+              map.fitBounds(boundsLayer.getBounds(), { padding: [16, 16] });
+            }
+          };
+          window.refreshBoundaryPreviewMap = fitAndResize;
+          setTimeout(fitAndResize, 60);
+        }
+      } catch {
+        showBoundaryEmpty('Unable to render boundary preview.');
+      }
+    }
+  }
 
   if (reportMapElement && !reportMapElement.dataset.customMap && !document.querySelector('.report-card') && !reportMapElement._leaflet_id) {
     const defaultCenter = [6.9250, 122.0300];
@@ -1017,7 +1084,13 @@ document.addEventListener('turbo:visit', () => {
 });
 document.addEventListener('turbo:submit-start', (event) => {
   const form = event.target;
-  if (form instanceof HTMLFormElement && form.closest('.staff-content')) {
+  const submitter = event.detail?.formSubmission?.submitter;
+  if (
+    form instanceof HTMLFormElement
+    && form.closest('.staff-content')
+    && !form.hasAttribute('data-no-loading')
+    && !submitter?.hasAttribute('data-no-loading')
+  ) {
     showLoadingOverlay();
   }
 });

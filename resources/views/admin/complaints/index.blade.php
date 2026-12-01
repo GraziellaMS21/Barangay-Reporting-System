@@ -13,7 +13,7 @@
     >
         <x-slot:actions>
             @can('cases.create')
-                <a href="{{ route('admin.complaints.create') }}" class="btn btn-navy btn-small">
+                <a href="{{ route('admin.complaints.create', ['returnTo' => request()->getRequestUri()]) }}" class="btn btn-navy btn-small">
                     <i class="fa-solid fa-plus"></i>
                     <span>Create Complaint</span>
                 </a>

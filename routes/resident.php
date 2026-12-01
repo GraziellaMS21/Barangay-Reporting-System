@@ -4,6 +4,7 @@
 use App\Http\Controllers\ComplaintController;
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\RespondController;
 use App\Http\Controllers\TrackController;
 use App\Http\Controllers\VoiceAnalyzeController;
 use App\Http\Controllers\VoiceTranscriptionController;
@@ -36,3 +37,7 @@ Route::get('/complaint', [ComplaintController::class, 'create'])->name('complain
 Route::post('/complaint/draft', [ComplaintController::class, 'draft'])->middleware('throttle:10,1')->name('complaint.draft');
 Route::post('/complaint', [ComplaintController::class, 'store'])->middleware('throttle:3,10')->name('complaint.store');
 Route::get('/complaint/received', [ComplaintController::class, 'received'])->name('complaint.received');
+
+// Resident secure info-link response form (no login required)
+Route::get('/respond/{token}', [RespondController::class, 'show'])->middleware('throttle:30,1')->name('respond.show');
+Route::post('/respond/{token}', [RespondController::class, 'store'])->middleware('throttle:10,1')->name('respond.store');

@@ -20,7 +20,7 @@
   @endcan
 
             @can('cases.create')
-                <a href="{{ route('admin.blotter.create') }}" class="btn btn-navy btn-small">
+                <a href="{{ route('admin.blotter.create', ['returnTo' => request()->getRequestUri()]) }}" class="btn btn-navy btn-small">
                     <i class="fa-solid fa-plus"></i>
                     <span>Create Blotter Entry</span>
                 </a>

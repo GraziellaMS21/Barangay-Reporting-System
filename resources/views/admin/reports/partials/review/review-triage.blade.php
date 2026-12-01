@@ -90,6 +90,8 @@
           </div>
         @endif
 
+        @include('admin.reports.partials.review.info-links-panel')
+
         {{-- Compact 2x2 Triage Field Grid --}}
         <div id="review-triage-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {{-- Card 1: Category --}}
@@ -393,7 +395,7 @@
                       <span>View Blotter: {{ $linkedBlotter->blotter_number }}</span>
                     </a>
                   @elseif($casesEnabled && $report->canRecordInBlotter() && auth()->user()?->hasPermission('cases.create'))
-                    <a href="{{ route('admin.blotter.create', ['source_report_id' => $report->id]) }}" class="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 font-medium">
+                    <a href="{{ route('admin.blotter.create', ['source_report_id' => $report->id, 'returnTo' => request()->getRequestUri()]) }}" data-handoff-link class="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 font-medium">
                       <i class="fa-solid fa-book-bookmark text-blue-600 w-4 text-center" aria-hidden="true"></i>
                       <span>Record in Blotter</span>
                     </a>
@@ -405,7 +407,7 @@
                       <span>View Complaint: {{ $linkedComplaint->complaint_number ?: ($linkedComplaint->tracking_code ?: 'View Intake') }}</span>
                     </a>
                   @elseif($casesEnabled && $report->canEndorseToIntake() && auth()->user()?->hasPermission('cases.create'))
-                    <a href="{{ route('admin.complaints.create', ['source_report_id' => $report->id]) }}" class="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 font-medium">
+                    <a href="{{ route('admin.complaints.create', ['source_report_id' => $report->id, 'returnTo' => request()->getRequestUri()]) }}" data-handoff-link class="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 font-medium">
                       <i class="fa-solid fa-file-shield text-indigo-600 w-4 text-center" aria-hidden="true"></i>
                       <span>Endorse to Complaint Intake</span>
                     </a>

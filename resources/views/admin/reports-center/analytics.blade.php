@@ -15,7 +15,7 @@
             <x-ui.button variant="secondary" :href="route('admin.reports-center.analytics.export', array_merge($filters, ['format' => 'print']))" target="_blank">
                 <i class="fa-solid fa-print"></i> Print View
             </x-ui.button>
-            <x-ui.button variant="primary" :href="route('admin.reports-center.analytics.export', array_merge($filters, ['format' => 'csv']))">
+            <x-ui.button variant="primary" :href="route('admin.reports-center.analytics.export', array_merge($filters, ['format' => 'csv']))" data-turbo="false" data-no-loading>
                 <i class="fa-solid fa-download"></i> Export CSV
             </x-ui.button>
         @endif

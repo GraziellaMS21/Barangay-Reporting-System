@@ -1,7 +1,34 @@
 export const ASK_MORE_INFO_TEMPLATES = [
   {
+    id: 'blotter_form',
+    label: 'Blotter info form',
+    formType: 'blotter',
+    body: {
+      en: [
+        'Good day{{reporter_name}}! Thank you for reporting this concern ({{concern_code}}).',
+        'To have your report officially recorded in the Barangay Blotter, please fill out this short form: {{form_link}}',
+        'Some details are already filled in. Please complete the rest and submit. Note that a blotter entry only records that an incident was reported and is not a formal complaint. The link expires in 7 days.',
+        '— Barangay Calarian',
+      ].join('\n\n'),
+    },
+  },
+  {
+    id: 'complaint_form',
+    label: 'Complaint info form',
+    formType: 'complaint',
+    body: {
+      en: [
+        'Good day{{reporter_name}}! Thank you for reaching out to Barangay Calarian regarding {{concern_code}}.',
+        'To file a formal complaint under Katarungang Pambarangay, please fill out this short form: {{form_link}}',
+        'Some details are already filled in. Please complete the rest and submit. Our staff will assess jurisdiction, residency, and eligibility before docketing your complaint. The link expires in 7 days.',
+        '— Barangay Calarian',
+      ].join('\n\n'),
+    },
+  },
+  {
     id: 'blotter',
-    label: 'Record in Blotter',
+    label: 'Plain text: Blotter',
+    formType: null,
     body: {
       en: [
         'Good day{{reporter_name}}! Thank you for reporting this concern ({{concern_code}}).',
@@ -24,7 +51,8 @@ export const ASK_MORE_INFO_TEMPLATES = [
   },
   {
     id: 'complaint',
-    label: 'File a Formal Complaint',
+    label: 'Plain text: Complaint',
+    formType: null,
     body: {
       en: [
         'Good day{{reporter_name}}! Thank you for reaching out to the Barangay regarding {{concern_code}}.',
@@ -57,13 +85,18 @@ export const ASK_MORE_INFO_TEMPLATES = [
   },
 ];
 
-export function formatAskMoreInfoTemplate(template, { reporterName = '', concernCode = '' } = {}, lang = 'en') {
+export function formatAskMoreInfoTemplate(
+  template,
+  { reporterName = '', concernCode = '', formLink = '' } = {},
+  lang = 'en',
+) {
   const rawBody = typeof template?.body === 'string'
     ? template.body
     : (template?.body?.[lang] ?? template?.body?.en ?? '');
 
   const trimmedName = String(reporterName ?? '').trim();
   const trimmedCode = String(concernCode ?? '').trim();
+  const trimmedLink = String(formLink ?? '').trim();
 
   const formattedName = trimmedName !== '' ? `, ${trimmedName}` : '';
   const formattedCode = trimmedCode !== '' ? trimmedCode : 'your concern';
@@ -71,6 +104,7 @@ export function formatAskMoreInfoTemplate(template, { reporterName = '', concern
   return rawBody
     .replaceAll('{{reporter_name}}', formattedName)
     .replaceAll('{{concern_code}}', formattedCode)
+    .replaceAll('{{form_link}}', trimmedLink)
     .replace(/\{\{[^}]+\}\}/g, '');
 }
 

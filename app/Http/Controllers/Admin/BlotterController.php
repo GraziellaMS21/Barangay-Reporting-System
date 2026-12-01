@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\BarangayCase;
 use App\Models\Blotter;
 use App\Models\ComplaintIntake;
+use App\Models\ConcernInfoRequest;
 use App\Models\Purok;
 use App\Models\Referral;
 use App\Models\Report;
@@ -172,8 +173,17 @@ class BlotterController extends Controller
         $puroks = Purok::query()->orderBy('name')->get();
         $fy = $this->fiscalYearService->forNewRecord();
         $blotterPreview = $this->numberingService->preview('blotter', $fy);
+        $infoRequestId = $request->query('info_request_id');
+        $infoRequest = ($sourceReport && $infoRequestId)
+            ? ConcernInfoRequest::query()
+                ->where('id', $infoRequestId)
+                ->where('report_id', $sourceReport->id)
+                ->where('form_type', ConcernInfoRequest::TYPE_BLOTTER)
+                ->where('status', ConcernInfoRequest::STATUS_SUBMITTED)
+                ->first()
+            : null;
 
-        return view('admin.blotter.create', compact('sourceReport', 'puroks', 'blotterPreview'));
+        return view('admin.blotter.create', compact('sourceReport', 'puroks', 'blotterPreview', 'infoRequest'));
     }
 
     /**
@@ -195,6 +205,7 @@ class BlotterController extends Controller
             'narrative' => ['required', 'string', 'min:10', 'max:5000'],
             'source' => ['nullable', 'string', 'in:walk_in,concern_handoff'],
             'source_report_id' => ['nullable', 'exists:reports,id'],
+            'info_request_id' => ['nullable', 'integer', 'exists:concern_info_requests,id'],
             'attachments' => ['nullable', 'array'],
             'attachments.*' => ['nullable', 'file', 'mimes:jpeg,jpg,png,pdf,doc,docx', 'max:10240'],
         ]);
@@ -211,6 +222,23 @@ class BlotterController extends Controller
             $blotterNumber = $this->numberingService->next('blotter', $fy);
 
             $storedAttachments = [];
+            $infoRequest = ! empty($validated['info_request_id'])
+                ? ConcernInfoRequest::query()
+                    ->where('id', $validated['info_request_id'])
+                    ->where('form_type', ConcernInfoRequest::TYPE_BLOTTER)
+                    ->where('status', ConcernInfoRequest::STATUS_SUBMITTED)
+                    ->lockForUpdate()
+                    ->first()
+                : null;
+
+            if ($infoRequest && is_array($infoRequest->attachments)) {
+                foreach ($infoRequest->attachments as $att) {
+                    if (! empty($att['path'])) {
+                        $storedAttachments[] = $att + ['uploaded_by' => 'Resident'];
+                    }
+                }
+            }
+
             if ($request->hasFile('attachments')) {
                 foreach ($request->file('attachments') as $file) {
                     if ($file instanceof UploadedFile && $file->isValid()) {
@@ -271,6 +299,14 @@ class BlotterController extends Controller
                     'update_type' => 'status_note',
                     'note' => "Incident recorded in Barangay Blotter (Entry #{$blotter->blotter_number}).",
                     'visible_to_resident' => false,
+                ]);
+            }
+
+            if ($infoRequest) {
+                $infoRequest->update([
+                    'status' => ConcernInfoRequest::STATUS_CONVERTED,
+                    'converted_blotter_id' => $blotter->id,
+                    'converted_at' => now(),
                 ]);
             }
 

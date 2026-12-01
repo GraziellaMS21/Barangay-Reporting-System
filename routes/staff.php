@@ -1,6 +1,7 @@
 <?php
 
 // Staff routes
+use App\Http\Controllers\Admin\ConcernInfoRequestController;
 use App\Http\Controllers\Admin\MapController as AdminMapController;
 use App\Http\Controllers\Admin\PhoneReportController;
 use App\Http\Controllers\Admin\ReferralController;
@@ -31,6 +32,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin,staff'])
         // Review form also carries "Prepare referral" (POST from card 3, Mode B),
         // so accept both verbs through the same endpoint.
         Route::patch('/reports/{report}/review-info', [AdminReportController::class, 'editReviewInfo'])->name('reports.review-info');
+        Route::patch('/reports/{report}/review-description', [AdminReportController::class, 'saveDescriptionDecision'])->name('reports.review-description');
+        Route::post('/reports/{report}/info-links', [ConcernInfoRequestController::class, 'store'])->name('reports.info-links.store');
+        Route::post('/reports/{report}/info-links/{infoLink}/cancel', [ConcernInfoRequestController::class, 'cancel'])->name('reports.info-links.cancel');
         Route::match(['post', 'patch'], '/reports/{report}/review', [AdminReportController::class, 'saveReview'])->name('reports.review');
         Route::post('/reports/{report}/proof-photos', [AdminReportController::class, 'storeProofPhotos'])->name('reports.proof-photos.store');
         Route::get('/reports/{report}/proof-photos/{proofPhoto}', [AdminReportController::class, 'showProofPhotoImage'])->name('reports.proof-photos.show');

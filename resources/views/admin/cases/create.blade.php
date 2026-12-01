@@ -3,13 +3,16 @@
 @section('title', 'Docket New Blotter Case')
 
 @section('content')
+@php
+    $backNav = \App\Support\BackNavigation::resolve(request(), route('admin.cases.index'), '← Back to Cases');
+@endphp
 <div class="max-w-5xl mx-auto py-6 px-4 sm:px-6 lg:px-8 space-y-6">
 
     <!-- Breadcrumb & Header -->
     <div class="border-b border-slate-200 pb-4">
         <nav class="flex text-xs text-slate-500 mb-1" aria-label="Breadcrumb">
             <ol class="flex items-center space-x-2">
-                <li><a href="{{ route('admin.cases.index') }}" class="hover:text-slate-800">Cases</a></li>
+                <li><x-ui.back-link :fallback="route('admin.cases.index')" fallback-label="← Back to Cases" :resolved="$backNav" class="hover:text-slate-800" /></li>
                 <li><span class="text-slate-400">/</span></li>
                 <li class="font-semibold text-slate-800">New Docket</li>
             </ol>
@@ -30,7 +33,7 @@
                     For walk-in residents or citizen grievances, please use <strong><a href="{{ route('admin.complaints.create') }}" class="underline font-bold">Complaints Intake</a></strong> first.
                 </p>
             </div>
-            <a href="{{ route('admin.complaints.create') }}" class="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shrink-0 ml-3">
+            <a href="{{ route('admin.complaints.create', ['returnTo' => request()->getRequestUri()]) }}" class="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shrink-0 ml-3">
                 Go to Complaints Intake →
             </a>
         </div>
@@ -87,7 +90,7 @@
                     For walk-in residents or citizen grievances, please use <strong><a href="{{ route('admin.complaints.create') }}" class="underline font-bold">Complaints Intake</a></strong> first.
                 </p>
             </div>
-            <a href="{{ route('admin.complaints.create') }}" class="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shrink-0 ml-3">
+            <a href="{{ route('admin.complaints.create', ['returnTo' => request()->getRequestUri()]) }}" class="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shrink-0 ml-3">
                 Go to Complaints Intake →
             </a>
         </div>
@@ -342,9 +345,9 @@
         <!-- Sticky Footer Bar -->
         <div class="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur border-t border-slate-200 py-3.5 px-6 shadow-lg z-30">
             <div class="max-w-5xl mx-auto flex items-center justify-between">
-                <a href="{{ route('admin.cases.index') }}" class="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">
+                <x-ui.back-link :fallback="route('admin.cases.index')" fallback-label="← Back to Cases" :resolved="$backNav" class="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">
                     Cancel
-                </a>
+                </x-ui.back-link>
                 <div class="flex items-center gap-3">
                     <button type="submit" name="action" value="issue_summons" class="px-4 py-2 text-sm font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors">
                         Save & Issue Summons

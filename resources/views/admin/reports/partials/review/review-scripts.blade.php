@@ -490,6 +490,72 @@
 
   @include('components.review.apply-ai-value')
 
+  const descriptionSaveUrl = root.dataset.descriptionSaveUrl || '';
+  const descriptionControl = root.querySelector('[data-review-row][data-field="description"] [data-final-control]');
+  const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || form?.querySelector('[name="_token"]')?.value || '';
+  let applyingDescriptionAction = false;
+  let descriptionSaveTimer = null;
+  let descriptionSavePromise = null;
+  let lastSavedDescription = descriptionControl ? descriptionControl.value : '';
+  let pendingDescriptionProvenance = null;
+
+  const persistDescriptionDecision = (provenance) => {
+    if (!descriptionSaveUrl || !descriptionControl || descriptionControl.disabled) {
+      return Promise.resolve();
+    }
+    const text = descriptionControl.value;
+    if (text.trim() === '') {
+      return Promise.resolve();
+    }
+    window.clearTimeout(descriptionSaveTimer);
+    descriptionSaveTimer = null;
+    pendingDescriptionProvenance = null;
+
+    const req = fetch(descriptionSaveUrl, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-CSRF-TOKEN': csrfToken,
+      },
+      body: JSON.stringify({
+        staff_description: text,
+        provenance,
+      }),
+    })
+      .then((res) => {
+        if (res.ok) lastSavedDescription = text;
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (descriptionSavePromise === req) descriptionSavePromise = null;
+      });
+
+    descriptionSavePromise = req;
+    return req;
+  };
+
+  const flushDescriptionSave = async () => {
+    if (descriptionSaveTimer) {
+      await persistDescriptionDecision(pendingDescriptionProvenance || 'staff_edited');
+    } else if (descriptionSavePromise) {
+      await descriptionSavePromise;
+    } else if (descriptionControl && descriptionControl.value !== lastSavedDescription) {
+      await persistDescriptionDecision(pendingDescriptionProvenance || 'staff_edited');
+    }
+  };
+
+  root.querySelectorAll('[data-handoff-link]').forEach((link) => {
+    link.addEventListener('click', async (event) => {
+      if (!descriptionSaveTimer && !descriptionSavePromise && (!descriptionControl || descriptionControl.value === lastSavedDescription)) {
+        return;
+      }
+      event.preventDefault();
+      await flushDescriptionSave();
+      window.location.href = link.href;
+    });
+  });
+
   rows.forEach((row) => {
     updateRow(row);
     renderDescriptionDiff(row);
@@ -500,6 +566,13 @@
         snapshotUndo(row);
         setFinalState(row, 'Edited');
         if (row.dataset.field === 'urgency') syncUrgencyPills();
+        if (row.dataset.field === 'description' && !applyingDescriptionAction) {
+          pendingDescriptionProvenance = 'staff_edited';
+          window.clearTimeout(descriptionSaveTimer);
+          descriptionSaveTimer = window.setTimeout(() => {
+            persistDescriptionDecision('staff_edited');
+          }, 400);
+        }
         updateGate();
       };
       control.addEventListener('input', markEdited);
@@ -509,43 +582,57 @@
     row.querySelector('[data-accept-row]')?.addEventListener('click', () => {
       snapshotUndo(row);
       if (control) {
+        if (row.dataset.field === 'description') applyingDescriptionAction = true;
         applyReviewValue(control, row.dataset.aiValue);
+        applyingDescriptionAction = false;
         setFinalState(row, 'Accepted');
         row.dataset.finalTouched = 'false';
         if (row.dataset.field === 'urgency') syncUrgencyPills();
+        if (row.dataset.field === 'description') persistDescriptionDecision('ai');
       }
       updateGate();
     });
     row.querySelector('[data-use-ai]')?.addEventListener('click', () => {
       if (!control || !row.dataset.aiValue) return;
       snapshotUndo(row);
+      if (row.dataset.field === 'description') applyingDescriptionAction = true;
       applyReviewValue(control, row.dataset.aiValue);
+      applyingDescriptionAction = false;
       setFinalState(row, 'Accepted');
       row.dataset.finalTouched = 'false';
       if (row.dataset.field === 'urgency') syncUrgencyPills();
+      if (row.dataset.field === 'description') persistDescriptionDecision('ai');
       updateGate();
     });
     row.querySelector('[data-use-resident]')?.addEventListener('click', () => {
       if (!control) return;
       snapshotUndo(row);
+      if (row.dataset.field === 'description') applyingDescriptionAction = true;
       applyReviewValue(control, row.dataset.residentValue);
+      applyingDescriptionAction = false;
       setFinalState(row, 'Resident');
       row.dataset.finalTouched = 'false';
+      if (row.dataset.field === 'description') persistDescriptionDecision('original');
       updateGate();
     });
     row.querySelector('[data-use-original]')?.addEventListener('click', () => {
       if (!control) return;
       snapshotUndo(row);
+      if (row.dataset.field === 'description') applyingDescriptionAction = true;
       applyReviewValue(control, row.dataset.residentValue, 'input');
+      applyingDescriptionAction = false;
       setFinalState(row, 'Resident');
       row.dataset.finalTouched = 'false';
+      if (row.dataset.field === 'description') persistDescriptionDecision('original');
       updateGate();
     });
     row.querySelector('[data-undo-row]')?.addEventListener('click', () => {
       const state = row.dataset.undoState || 'AI suggested';
       if (control && row.dataset.undoValue !== undefined) {
+        if (row.dataset.field === 'description') applyingDescriptionAction = true;
         control.value = row.dataset.undoValue;
         control.dispatchEvent(new Event('change', { bubbles: true }));
+        applyingDescriptionAction = false;
       }
       const badge = row.querySelector('[data-final-state]');
       if (badge) {
@@ -554,6 +641,10 @@
       }
       row.dataset.reviewed = state === 'AI suggested' ? 'false' : 'true';
       if (row.dataset.field === 'urgency') syncUrgencyPills();
+      if (row.dataset.field === 'description') {
+        const prov = state === 'Accepted' ? 'ai' : (state === 'Resident' ? 'original' : 'staff_edited');
+        persistDescriptionDecision(prov);
+      }
       setResolvedUi(row);
       updateGate();
     });
@@ -565,9 +656,12 @@
       snapshotUndo(row);
       const control = row.querySelector('[data-final-control]');
       if (!control) return;
+      if (row.dataset.field === 'description') applyingDescriptionAction = true;
       applyReviewValue(control, row.dataset.aiValue);
+      applyingDescriptionAction = false;
       setFinalState(row, 'Accepted');
       row.dataset.finalTouched = 'false';
+      if (row.dataset.field === 'description') persistDescriptionDecision('ai');
     });
     syncUrgencyPills();
     updateGate();

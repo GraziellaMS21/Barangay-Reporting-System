@@ -417,13 +417,43 @@ class BoundaryImportTest extends TestCase
     public function test_can_download_and_reupload_csv_and_geojson_templates(): void
     {
         $this->actingAs($this->admin);
-        Purok::factory()->create(['name' => 'Purok 1', 'code' => 'purok-1', 'is_active' => true]);
+        $samplePolygon = [
+            'type' => 'Polygon',
+            'coordinates' => [[[122.0250, 6.9150], [122.0280, 6.9150], [122.0280, 6.9180], [122.0250, 6.9180], [122.0250, 6.9150]]],
+        ];
+        Purok::query()->update(['boundary_geometry' => $samplePolygon]);
+        $p1 = Purok::factory()->create([
+            'name' => 'Purok 1, Lower',
+            'code' => 'purok-1',
+            'is_active' => true,
+            'boundary_geometry' => $samplePolygon,
+        ]);
+        $p2 = Purok::factory()->create([
+            'name' => 'Purok 2',
+            'code' => 'purok-2',
+            'is_active' => true,
+            'boundary_geometry' => [
+                'type' => 'Polygon',
+                'coordinates' => [[[122.0280, 6.9150], [122.0310, 6.9150], [122.0310, 6.9180], [122.0280, 6.9180], [122.0280, 6.9150]]],
+            ],
+        ]);
+        Purok::factory()->create(['name' => 'Inactive Zone', 'code' => 'inactive-1', 'is_active' => false]);
+        $activeCount = Purok::where('is_active', true)->count();
 
-        $csvRes = $this->get(route('admin.puroks.boundaries.template.csv'));
-        $csvRes->assertOk();
+        // Blank template contains all active puroks with empty WKT
+        $blankRes = $this->get(route('admin.puroks.boundaries.template.csv', ['mode' => 'blank']))->assertOk();
+        $blankLines = array_values(array_filter(explode("\n", trim($blankRes->streamedContent()))));
+        $this->assertCount($activeCount + 1, $blankLines); // header + all active puroks
+
+        // Export current boundaries contains all active puroks with real WKT & escapes commas
+        $csvRes = $this->get(route('admin.puroks.boundaries.template.csv'))->assertOk();
         $csvContent = $csvRes->streamedContent();
         $this->assertStringContainsString('purok_name,zone_code,boundary_wkt', $csvContent);
+        $this->assertStringContainsString('"Purok 1, Lower"', $csvContent);
+        $this->assertStringContainsString('Purok 2', $csvContent);
+        $this->assertStringNotContainsString('Inactive Zone', $csvContent);
 
+        // Round-trip upload: all active puroks matched, 0 unmatched, no missing-boundary warning
         $csvFile = UploadedFile::fake()->createWithContent('purok-boundaries-template.csv', $csvContent);
         $this->post(route('admin.puroks.boundaries.store'), [
             'version' => 'CSV-TEMPLATE-TEST',
@@ -432,7 +462,10 @@ class BoundaryImportTest extends TestCase
 
         $csvDataset = BoundaryDataset::where('version', 'CSV-TEMPLATE-TEST')->firstOrFail();
         $this->assertTrue($csvDataset->isValid());
-        $this->assertSame(1, $csvDataset->feature_count);
+        $this->assertSame($activeCount, $csvDataset->feature_count);
+        $this->assertSame($activeCount, $csvDataset->validation_report['matched_purok_count']);
+        $this->assertSame(0, $csvDataset->validation_report['unmatched_purok_count']);
+        $this->assertEmpty($csvDataset->validation_report['missing_puroks'] ?? []);
 
         $geojsonRes = $this->get(route('admin.puroks.boundaries.template.geojson'));
         $geojsonRes->assertOk();
@@ -448,6 +481,71 @@ class BoundaryImportTest extends TestCase
         $geojsonDataset = BoundaryDataset::where('version', 'GEOJSON-TEMPLATE-TEST')->firstOrFail();
         $this->assertTrue($geojsonDataset->isValid());
         $this->assertSame(1, $geojsonDataset->feature_count);
+    }
+
+    public function test_invalid_wkt_produces_row_level_errors_and_partial_csv_highlights_missing_puroks(): void
+    {
+        $this->actingAs($this->admin);
+        Purok::factory()->create(['name' => 'Purok 1', 'code' => 'purok-1', 'is_active' => true]);
+        Purok::factory()->create(['name' => 'Purok 2', 'code' => 'purok-2', 'is_active' => true]);
+
+        $cases = [
+            'unclosed' => [
+                'wkt' => 'POLYGON((122.0250 6.9150, 122.0280 6.9150, 122.0280 6.9180, 122.0250 6.9180))',
+                'expect' => 'not closed',
+            ],
+            'too_few_points' => [
+                'wkt' => 'POLYGON((122.0250 6.9150, 122.0280 6.9150, 122.0250 6.9150))',
+                'expect' => 'at least 4 coordinates',
+            ],
+            'self_intersecting' => [
+                'wkt' => 'POLYGON((122.0250 6.9150, 122.0280 6.9180, 122.0280 6.9150, 122.0250 6.9180, 122.0250 6.9150))',
+                'expect' => 'self-intersecting',
+            ],
+            'out_of_bounds' => [
+                'wkt' => 'POLYGON((200.0 6.9150, 122.0280 6.9150, 122.0280 6.9180, 200.0 6.9150))',
+                'expect' => 'outside valid WGS84 bounds',
+            ],
+        ];
+
+        foreach ($cases as $label => $case) {
+            $csv = "purok_name,zone_code,boundary_wkt\n\"Purok 1\",purok-1,\"{$case['wkt']}\"\n";
+            $file = UploadedFile::fake()->createWithContent("bad-{$label}.csv", $csv);
+            $this->post(route('admin.puroks.boundaries.store'), [
+                'version' => 'BAD-'.strtoupper($label),
+                'boundary_file' => $file,
+            ])->assertRedirect();
+
+            $ds = BoundaryDataset::where('version', 'BAD-'.strtoupper($label))->firstOrFail();
+            $this->assertTrue($ds->hasBlockingErrors());
+            $err = implode(' ', $ds->validation_report['blocking_errors'] ?? []);
+            $this->assertStringContainsString('CSV row 2', $err);
+            $this->assertStringContainsString('Purok 1', $err);
+            $this->assertStringContainsString($case['expect'], $err);
+        }
+
+        // Partial CSV (Purok 1 filled, Purok 2 empty) warns & highlights missing Purok 2 on preview
+        $partialCsv = implode("\n", [
+            'purok_name,zone_code,boundary_wkt',
+            '"Purok 1",purok-1,"POLYGON((122.0250 6.9150, 122.0280 6.9150, 122.0280 6.9180, 122.0250 6.9180, 122.0250 6.9150))"',
+            '"Purok 2",purok-2,""',
+        ]);
+        $this->post(route('admin.puroks.boundaries.store'), [
+            'version' => 'PARTIAL-CSV-TEST',
+            'boundary_file' => UploadedFile::fake()->createWithContent('partial.csv', $partialCsv),
+        ])->assertRedirect();
+
+        $partialDs = BoundaryDataset::where('version', 'PARTIAL-CSV-TEST')->firstOrFail();
+        $this->assertTrue($partialDs->isValid());
+        $this->assertSame(1, $partialDs->validation_report['matched_purok_count']);
+        $missingNames = array_column($partialDs->validation_report['missing_puroks'] ?? [], 'name');
+        $this->assertContains('Purok 2', $missingNames);
+
+        $this->get(route('admin.puroks.index', ['tab' => 'boundaries', 'dataset' => $partialDs->id]))
+            ->assertOk()
+            ->assertSee('data-boundary-download', false)
+            ->assertSee('data-no-loading', false)
+            ->assertSee('Missing boundary');
     }
 
     public function test_can_upload_vertex_row_csv_and_create_unmatched_puroks_on_activate(): void

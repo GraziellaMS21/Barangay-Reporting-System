@@ -184,11 +184,18 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                <a href="{{ route('admin.puroks.boundaries.template.csv') }}"
+                <a href="{{ route('admin.puroks.boundaries.template.csv', ['mode' => 'blank']) }}"
+                   data-turbo="false" data-no-loading data-boundary-download="purok-boundaries-blank-template.csv"
                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 shadow-xs">
-                    <i class="fa-solid fa-file-csv text-emerald-600"></i> Download CSV Template
+                    <i class="fa-solid fa-file-csv text-slate-500"></i> Download Blank CSV Template
+                </a>
+                <a href="{{ route('admin.puroks.boundaries.template.csv') }}"
+                   data-turbo="false" data-no-loading data-boundary-download="purok-boundaries-template.csv"
+                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 shadow-xs">
+                    <i class="fa-solid fa-file-export text-emerald-600"></i> Download CSV Template (Current)
                 </a>
                 <a href="{{ route('admin.puroks.boundaries.template.geojson') }}"
+                   data-turbo="false" data-no-loading data-boundary-download="purok-boundaries-template.geojson"
                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 shadow-xs">
                     <i class="fa-solid fa-code text-indigo-600"></i> Download GeoJSON Template
                 </a>
@@ -315,8 +322,9 @@
 
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     <div>
-                        <div id="boundary-preview-map" class="w-full h-72 rounded-xl border border-slate-200 bg-slate-50"
-                             data-geojson="{{ $selectedDataset->hasBlockingErrors() ? '' : $selectedDataset->raw_geojson }}"></div>
+                        <div id="boundary-preview-map" style="height: 288px; min-height: 288px;" class="w-full h-72 rounded-xl border border-slate-200 bg-slate-50"
+                             data-geojson="{{ $selectedDataset->hasBlockingErrors() ? '' : $selectedDataset->raw_geojson }}"
+                             data-barangay-geojson="{{ $barangayBoundaryJson ?? '' }}"></div>
                     </div>
                     <div class="overflow-x-auto max-h-72 border border-slate-200 rounded-xl">
                         <table class="w-full text-left text-xs">
@@ -345,6 +353,14 @@
                                 @empty
                                     <tr><td colspan="4" class="py-6 text-center text-slate-400">No valid features parsed.</td></tr>
                                 @endforelse
+                                @foreach($report['missing_puroks'] ?? [] as $missing)
+                                    <tr class="bg-amber-50/70">
+                                        <td class="py-2 px-3 font-medium text-amber-900">{{ $missing['name'] }}</td>
+                                        <td class="py-2 px-3"><span class="text-amber-700 font-semibold">Missing boundary</span></td>
+                                        <td class="py-2 px-3 text-amber-700">—</td>
+                                        <td class="py-2 px-3 text-right font-mono text-amber-700">0</td>
+                                    </tr>
+                                @endforeach
                             </tbody>
                         </table>
                     </div>
@@ -468,58 +484,73 @@ function openEditPurok(id, name, code) {
     document.getElementById('modal-edit-purok').showModal();
 }
 
-document.addEventListener('DOMContentLoaded', function () {
-    const tabBtns = document.querySelectorAll('.purok-tab-btn');
-    const panelPuroks = document.getElementById('panel-puroks');
-    const panelBoundaries = document.getElementById('panel-boundaries');
-    let mapInitialized = false;
+(() => {
+    function initPuroksPage() {
+        const panelPuroks = document.getElementById('panel-puroks');
+        const panelBoundaries = document.getElementById('panel-boundaries');
+        if (!panelPuroks || !panelBoundaries) return;
 
-    function initBoundaryPreviewMap() {
-        if (mapInitialized) return;
-        const el = document.getElementById('boundary-preview-map');
-        if (!el || typeof window.L === 'undefined') return;
-        const raw = el.dataset.geojson;
-        if (!raw) return;
-
-        try {
-            const fc = JSON.parse(raw);
-            const map = window.L.map(el).setView([6.9165, 122.0265], 14);
-            window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                maxZoom: 19,
-                attribution: '&copy; OpenStreetMap contributors'
-            }).addTo(map);
-            const layer = window.L.geoJSON(fc, {
-                style: { color: '#2563eb', weight: 2, fillOpacity: 0.18 }
-            }).addTo(map);
-            if (layer.getBounds().isValid()) {
-                map.fitBounds(layer.getBounds(), { padding: [16, 16] });
-            }
-            mapInitialized = true;
-        } catch (e) {}
-    }
-
-    tabBtns.forEach((btn) => {
-        btn.addEventListener('click', () => {
-            const target = btn.dataset.purokTab;
-            tabBtns.forEach((b) => {
-                const active = b.dataset.purokTab === target;
-                b.setAttribute('aria-selected', active ? 'true' : 'false');
-                b.classList.toggle('border-blue-600', active);
-                b.classList.toggle('text-blue-700', active);
-                b.classList.toggle('border-transparent', !active);
-                b.classList.toggle('text-slate-500', !active);
+        // Safe blob download for CSV/GeoJSON buttons (never leaves loading overlay stuck)
+        document.querySelectorAll('[data-boundary-download]').forEach((link) => {
+            if (link.dataset.downloadBound) return;
+            link.dataset.downloadBound = 'true';
+            link.addEventListener('click', async (event) => {
+                event.preventDefault();
+                if (link.getAttribute('aria-disabled') === 'true') return;
+                link.setAttribute('aria-disabled', 'true');
+                link.classList.add('opacity-60', 'pointer-events-none');
+                try {
+                    const res = await fetch(link.href, { headers: { Accept: '*/*' } });
+                    if (!res.ok) throw new Error('Download failed (' + res.status + ').');
+                    const blob = await res.blob();
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = link.dataset.boundaryDownload || 'purok-boundaries.csv';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                } catch (err) {
+                    if (typeof window.showToast === 'function') {
+                        window.showToast('error', err.message || 'Could not download boundary file.');
+                    }
+                } finally {
+                    if (typeof window.hideLoadingOverlay === 'function') window.hideLoadingOverlay();
+                    link.removeAttribute('aria-disabled');
+                    link.classList.remove('opacity-60', 'pointer-events-none');
+                }
             });
-            panelPuroks?.classList.toggle('hidden', target !== 'puroks');
-            panelBoundaries?.classList.toggle('hidden', target !== 'boundaries');
-            if (target === 'boundaries') {
-                setTimeout(initBoundaryPreviewMap, 50);
-            }
         });
-    });
 
-    if (!panelBoundaries?.classList.contains('hidden')) {
-        initBoundaryPreviewMap();
+        document.querySelectorAll('.purok-tab-btn').forEach((btn) => {
+            if (btn.dataset.tabBound) return;
+            btn.dataset.tabBound = 'true';
+            btn.addEventListener('click', () => {
+                const target = btn.dataset.purokTab;
+                document.querySelectorAll('.purok-tab-btn').forEach((b) => {
+                    const active = b.dataset.purokTab === target;
+                    b.setAttribute('aria-selected', active ? 'true' : 'false');
+                    b.classList.toggle('border-blue-600', active);
+                    b.classList.toggle('text-blue-700', active);
+                    b.classList.toggle('border-transparent', !active);
+                    b.classList.toggle('text-slate-500', !active);
+                });
+                panelPuroks.classList.toggle('hidden', target !== 'puroks');
+                panelBoundaries.classList.toggle('hidden', target !== 'boundaries');
+                if (target === 'boundaries' && typeof window.refreshBoundaryPreviewMap === 'function') {
+                    setTimeout(() => window.refreshBoundaryPreviewMap(), 50);
+                }
+            });
+        });
     }
-});
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initPuroksPage);
+    } else {
+        initPuroksPage();
+    }
+    document.addEventListener('turbo:load', initPuroksPage);
+})();
 </script>
 @endsection

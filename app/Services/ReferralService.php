@@ -774,7 +774,7 @@ class ReferralService
             'purok' => $report->purok?->name ?? 'Not specified',
             'coordinates' => $coordinates,
             'maps_link' => $mapsLink,
-            'final_description' => $report->staff_description ?? $report->description,
+            'final_description' => $report->effectiveDescription(),
             'photo_links' => $photoLinks,
             'barangay_name' => $barangayName,
             'sign_off' => $captainName,

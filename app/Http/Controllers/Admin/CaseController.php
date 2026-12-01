@@ -188,7 +188,12 @@ class CaseController extends Controller
 
         $sourceReportId = $request->query('source_report_id');
         if ($sourceReportId) {
-            return redirect()->route('admin.complaints.create', ['source_report_id' => $sourceReportId])
+            $params = ['source_report_id' => $sourceReportId];
+            if ($request->filled('returnTo')) {
+                $params['returnTo'] = $request->query('returnTo');
+            }
+
+            return redirect()->route('admin.complaints.create', $params)
                 ->with('warning', 'Barangay Cases cannot be created directly from reports (Decision D-6). Please endorse as a Complaint Intake first.');
         }
 

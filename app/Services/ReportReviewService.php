@@ -90,6 +90,9 @@ class ReportReviewService
             $lockedReport->setRelation('category', $category);
             $lockedReport->urgency = $data['urgency'];
             $lockedReport->staff_description = $data['staff_description'];
+            $lockedReport->description_provenance = $lockedReport->resolveDescriptionProvenance($data['staff_description']);
+            $lockedReport->description_decided_by = $reviewer->id;
+            $lockedReport->description_decided_at = now();
             $lockedReport->purok_id = array_key_exists('purok_id', $data)
                 ? $data['purok_id']
                 : $lockedReport->purok_id;
@@ -312,6 +315,11 @@ class ReportReviewService
                 };
                 $changes[] = $label.': '.$display($before).' -> '.$display($after);
                 $locked->{$field} = $after;
+                if ($field === 'staff_description' && is_string($after)) {
+                    $locked->description_provenance = $locked->resolveDescriptionProvenance($after);
+                    $locked->description_decided_by = $editor->id;
+                    $locked->description_decided_at = now();
+                }
                 $notify = $notify || $field !== 'staff_description';
             }
 
@@ -405,6 +413,56 @@ class ReportReviewService
         if ($shouldSendEmergencyAlert) {
             $this->notificationService->sendEmergencyAlert($report->fresh());
         }
+    }
+
+    /**
+     * Persist staff's incident description choice immediately (AI, original, or staff-edited)
+     * without overwriting the immutable resident description or stored AI summary.
+     */
+    public function saveDescriptionDecision(Report $report, string $staffDescription, string $hint, User $actor): Report
+    {
+        return DB::transaction(function () use ($report, $staffDescription, $hint, $actor): Report {
+            $locked = Report::query()->with('aiResult')->lockForUpdate()->findOrFail($report->id);
+            abort_if(in_array($locked->status, [...Report::CLOSED_STATUSES, 'closed'], true), 422, 'Closed reports cannot be edited.');
+            abort_if($locked->hasUnverifiedAudio(), 422, 'Verify the voice recording before deciding the description.');
+
+            $previousText = $locked->effectiveDescription();
+            $previousProvenance = $locked->description_provenance;
+            $provenance = $locked->resolveDescriptionProvenance($staffDescription, $hint);
+
+            $locked->staff_description = $staffDescription;
+            $locked->description_provenance = $provenance;
+            $locked->description_decided_by = $actor->id;
+            $locked->description_decided_at = now();
+            $locked->save();
+
+            if ($previousText !== $staffDescription || $previousProvenance !== $provenance) {
+                $label = match ($provenance) {
+                    'ai' => 'AI suggestion selected for incident description.',
+                    'original' => 'Original resident description selected for incident description.',
+                    default => 'Staff-edited description saved for incident description.',
+                };
+
+                $locked->statusLogs()->create([
+                    'user_id' => $actor->id,
+                    'from_status' => $locked->status,
+                    'to_status' => $locked->status,
+                    'update_type' => 'status_note',
+                    'internal_note' => $label,
+                    'visible_to_resident' => false,
+                ]);
+
+                app(AuditLogger::class)->log(
+                    $actor,
+                    'report.description_decided',
+                    $locked,
+                    ['staff_description' => $previousText, 'description_provenance' => $previousProvenance],
+                    ['staff_description' => $staffDescription, 'description_provenance' => $provenance]
+                );
+            }
+
+            return $locked->fresh();
+        });
     }
 
     /**

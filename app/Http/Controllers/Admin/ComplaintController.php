@@ -10,6 +10,7 @@ use App\Models\CaseParty;
 use App\Models\CaseStatusLog;
 use App\Models\CaseType;
 use App\Models\ComplaintIntake;
+use App\Models\ConcernInfoRequest;
 use App\Models\Party;
 use App\Models\Purok;
 use App\Models\RecordLink;
@@ -123,8 +124,17 @@ class ComplaintController extends Controller
         $puroks = Purok::query()->orderBy('name')->get();
         $fy = $this->fiscalYearService->forNewRecord();
         $complaintPreview = $this->numberingService->preview('complaint', $fy);
+        $infoRequestId = $request->query('info_request_id');
+        $infoRequest = ($sourceReport && $infoRequestId)
+            ? ConcernInfoRequest::query()
+                ->where('id', $infoRequestId)
+                ->where('report_id', $sourceReport->id)
+                ->where('form_type', ConcernInfoRequest::TYPE_COMPLAINT)
+                ->where('status', ConcernInfoRequest::STATUS_SUBMITTED)
+                ->first()
+            : null;
 
-        return view('admin.complaints.create', compact('sourceReport', 'caseTypes', 'puroks', 'complaintPreview'));
+        return view('admin.complaints.create', compact('sourceReport', 'caseTypes', 'puroks', 'complaintPreview', 'infoRequest'));
     }
 
     /**
@@ -157,6 +167,7 @@ class ComplaintController extends Controller
 
             'source' => ['nullable', 'string', 'in:walk_in,online_portal,concern_handoff'],
             'source_report_id' => ['nullable', 'exists:reports,id'],
+            'info_request_id' => ['nullable', 'integer', 'exists:concern_info_requests,id'],
         ]);
 
         if (! empty($validated['source_report_id'])) {
@@ -231,6 +242,23 @@ class ComplaintController extends Controller
                     'note' => "Endorsed to Formal Complaint Intake ({$complaint->complaint_number}).",
                     'visible_to_resident' => false,
                 ]);
+            }
+
+            if (! empty($validated['info_request_id'])) {
+                $infoRequest = ConcernInfoRequest::query()
+                    ->where('id', $validated['info_request_id'])
+                    ->where('form_type', ConcernInfoRequest::TYPE_COMPLAINT)
+                    ->where('status', ConcernInfoRequest::STATUS_SUBMITTED)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($infoRequest) {
+                    $infoRequest->update([
+                        'status' => ConcernInfoRequest::STATUS_CONVERTED,
+                        'converted_complaint_id' => $complaint->id,
+                        'converted_at' => now(),
+                    ]);
+                }
             }
 
             return $complaint;

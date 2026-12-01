@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\BoundaryDataset;
+use App\Models\Purok;
 use App\Services\AuditLogger;
 use App\Services\BoundaryImportService;
 use Illuminate\Http\RedirectResponse;
@@ -19,25 +20,45 @@ class BoundaryDatasetController extends Controller
     ) {}
 
     /**
-     * Download a valid sample CSV boundary template (WKT format).
+     * Download a CSV boundary template or export for all active puroks (WKT format, lng lat order).
      */
-    public function templateCsv(): StreamedResponse
+    public function templateCsv(Request $request): StreamedResponse
     {
+        $blank = $request->query('mode') === 'blank';
+        $filename = $blank ? 'purok-boundaries-blank-template.csv' : 'purok-boundaries-template.csv';
         $headers = [
             'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="purok-boundaries-template.csv"',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ];
 
-        return response()->streamDownload(function (): void {
+        $activePuroks = Purok::query()
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->get(['id', 'name', 'code', 'boundary_geometry']);
+
+        return response()->streamDownload(function () use ($activePuroks, $blank): void {
             $out = fopen('php://output', 'w');
             fputcsv($out, ['purok_name', 'zone_code', 'boundary_wkt']);
-            fputcsv($out, [
-                'Purok 1',
-                'purok-1',
-                'POLYGON((122.0250 6.9150, 122.0280 6.9150, 122.0280 6.9180, 122.0250 6.9180, 122.0250 6.9150))',
-            ]);
+
+            foreach ($activePuroks as $purok) {
+                $wkt = '';
+                $geom = $purok->boundary_geometry;
+                if (! $blank && is_string($geom) && trim($geom) !== '') {
+                    $geom = json_decode($geom, true);
+                }
+                if (! $blank && is_array($geom)) {
+                    $wkt = $this->boundaryImportService->geometryToWkt($geom) ?? '';
+                }
+
+                fputcsv($out, [
+                    $purok->name,
+                    $purok->code,
+                    $wkt,
+                ]);
+            }
+
             fclose($out);
-        }, 'purok-boundaries-template.csv', $headers);
+        }, $filename, $headers);
     }
 
     /**

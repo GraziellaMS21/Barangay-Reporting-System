@@ -118,7 +118,7 @@ class FormalRecordsEndToEndLifecycleTest extends TestCase
         $this->assertNotNull($intake->case_id);
 
         $case = BarangayCase::findOrFail($intake->case_id);
-        $this->assertMatchesRegularExpression('/^\d{2}-\d{3}-\d{4}$/', $case->case_number);
+        $this->assertMatchesRegularExpression('/^CASE-\d{4}-\d{5}$/', $case->case_number);
         $this->assertEquals(CaseStatus::FILED, $case->status);
         $docketRes->assertRedirect(route('admin.cases.show', $case));
 
@@ -294,7 +294,7 @@ class FormalRecordsEndToEndLifecycleTest extends TestCase
         $this->assertEquals('concern_handoff', $blotter->source);
         $this->assertEquals('recorded', $blotter->status);
         $this->assertNotEmpty($blotter->blotter_number);
-        $this->assertStringEndsWith('-2026', $blotter->blotter_number);
+        $this->assertMatchesRegularExpression('/^BLOT-2026-\d{4}$/', $blotter->blotter_number);
         $storeRes->assertRedirect(route('admin.blotter.show', $blotter));
 
         // FC3.2 INDEPENDENCE: Assert NO BarangayCase was automatically created

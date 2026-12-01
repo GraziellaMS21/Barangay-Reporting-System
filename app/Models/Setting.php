@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasConfirmation;
 use Database\Factories\SettingFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -44,5 +45,17 @@ class Setting extends Model
         $value = static::query()->where('key', $key)->value('value');
 
         return $value !== null ? $value : $default;
+    }
+
+    /**
+     * Settings that require admin confirmation in the pending register and setup guide
+     * (excludes internal setup flag and technical voice/priority defaults).
+     */
+    public function scopePendingForRegister(Builder $query): Builder
+    {
+        return $query->where('is_confirmed', false)
+            ->where('key', '!=', 'system.setup_completed')
+            ->where('key', 'not like', 'priority.%')
+            ->where('key', 'not like', 'voice.%');
     }
 }

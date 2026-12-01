@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\GlobalSearchController;
 use App\Http\Controllers\Admin\PendingConfirmationController;
 use App\Http\Controllers\Admin\PurokController;
+use App\Http\Controllers\Admin\SetupGuideController;
 use App\Http\Controllers\Admin\TemplateController;
 use App\Http\Controllers\FiscalYearSwitchController;
 use Illuminate\Support\Facades\Route;
@@ -35,6 +36,7 @@ Route::middleware(['auth', 'role:staff'])->group(function () {
     Route::middleware(['permission:fiscal_year.manage'])->prefix('admin/settings/fiscal-years')->name('admin.fiscal-years.')->group(function () {
         Route::get('/', [FiscalYearController::class, 'index'])->name('index');
         Route::post('/', [FiscalYearController::class, 'store'])->name('store');
+        Route::post('/open-next', [FiscalYearController::class, 'openNext'])->name('open-next');
         Route::post('/{fiscal_year}/activate', [FiscalYearController::class, 'activate'])->name('activate');
         Route::post('/{fiscal_year}/close', [FiscalYearController::class, 'close'])->name('close');
         Route::post('/{fiscal_year}/reopen', [FiscalYearController::class, 'reopen'])->name('reopen');
@@ -73,6 +75,14 @@ Route::middleware(['auth', 'role:staff'])->group(function () {
         Route::post('/confirm-group', [PendingConfirmationController::class, 'confirmGroup'])->name('confirm-group');
         Route::post('/confirm-all', [PendingConfirmationController::class, 'confirmAll'])->name('confirm-all');
         Route::get('/export', [PendingConfirmationController::class, 'exportCsv'])->name('export');
+    });
+
+    // Post-setup Setup Guide
+    Route::middleware(['permission:settings.manage'])->prefix('admin/setup-guide')->name('admin.setup-guide.')->group(function () {
+        Route::get('/', [SetupGuideController::class, 'index'])->name('index');
+        Route::get('/step/{step}', [SetupGuideController::class, 'step'])->whereNumber('step')->name('step');
+        Route::post('/step/{step}', [SetupGuideController::class, 'store'])->whereNumber('step')->name('store');
+        Route::post('/step/{step}/skip', [SetupGuideController::class, 'skip'])->whereNumber('step')->name('skip');
     });
 
     // Response templates (read-only JSON available to all staff)

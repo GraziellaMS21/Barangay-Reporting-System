@@ -7,6 +7,7 @@ use App\Models\PartnerAgency;
 use App\Models\Referral;
 use App\Models\ReferralUpdate;
 use App\Models\Report;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\ReferralService;
@@ -235,12 +236,17 @@ class ReferralController extends Controller
     {
         $referral->load(['report.purok', 'report.category', 'partnerAgency', 'case']);
         $signatories = $signatoryResolver->forDocument('referral_letter', now());
+        $signatoriesConfirmed = ! empty($signatories) && collect($signatories)->every(fn (array $s): bool => ! empty($s['is_confirmed']));
+        $settingsConfirmed = Setting::whereIn('key', ['barangay.name', 'barangay.hall_address'])
+            ->where('is_confirmed', false)
+            ->doesntExist();
 
         return view('admin.referrals.letter', [
             'referral' => $referral,
             'report' => $referral->report,
             'partnerAgency' => $referral->partnerAgency,
             'signatories' => $signatories,
+            'isConfirmed' => $signatoriesConfirmed && $settingsConfirmed,
         ]);
     }
 

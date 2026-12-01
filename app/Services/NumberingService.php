@@ -13,11 +13,17 @@ use Illuminate\Support\Facades\DB;
 
 class NumberingService
 {
+    /**
+     * Fixed record number formats.
+     * UNCONFIRMED WITH BARANGAY: These formats are operational defaults and have not yet
+     * been formally signed off as final by Barangay Calarian. Existing records keep their
+     * original numbers and are never renumbered.
+     */
     public const FORMAT_REFERRAL = 'REF-{YEAR}-{SEQ:4}';
 
-    public const FORMAT_CASE = '{MM}-{SEQ:3}-{YEAR}';
+    public const FORMAT_CASE = 'CASE-{YEAR}-{SEQ:5}';
 
-    public const FORMAT_BLOTTER = '{MM}-{SEQ:3}-{YEAR}';
+    public const FORMAT_BLOTTER = 'BLOT-{YEAR}-{SEQ:4}';
 
     public const FORMAT_SUMMONS = 'SUM-{YEAR}-{SEQ:4}';
 
@@ -92,7 +98,7 @@ class NumberingService
     {
         return match ($type) {
             'summons' => Summons::where('summons_number', $number)->exists(),
-            'case' => BarangayCase::where('case_number', $number)->exists(),
+            'case' => BarangayCase::where('case_number', $number)->exists() || Blotter::where('blotter_number', $number)->exists(),
             'blotter' => Blotter::where('blotter_number', $number)->exists() || BarangayCase::where('case_number', $number)->exists(),
             'complaint' => ComplaintIntake::where('complaint_number', $number)->exists(),
             'referral' => Referral::where('reference_no', $number)->exists(),

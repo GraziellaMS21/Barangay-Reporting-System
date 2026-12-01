@@ -29,7 +29,14 @@
         @forelse($contacts as $contact)
           <tr>
             <td data-label="Name">{{ $contact->name }}</td>
-            <td data-label="Number">{{ $contact->number }}</td>
+            <td data-label="Number">
+              @if($contact->hasRealNumber())
+                {{ $contact->number }}
+              @else
+                <span class="text-slate-400">{{ $contact->number ?: '—' }}</span>
+                <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800 ml-1">Number missing</span>
+              @endif
+            </td>
             <td data-label="Type">{{ ucfirst($contact->type) }}</td>
             <td data-label="Visibility">
               <span class="contact-state {{ $contact->is_active ? 'is-active' : 'is-inactive' }}">

@@ -74,7 +74,8 @@ class FloatingSetupGuideTest extends TestCase
         $response->assertSee('id="setup-guide-toggle-btn"', false);
         $response->assertSee('id="setup-guide-panel"', false);
         $response->assertSee('Setup &amp; Confirmations', false);
-        $response->assertSee('View all pending confirmations');
+        $response->assertSee('Continue setup');
+        $response->assertSee(route('admin.setup-guide.index'));
         $response->assertSee(route('admin.pending.index'));
     }
 

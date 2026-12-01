@@ -204,13 +204,20 @@ class SetupController extends Controller
                 'fire_hotline' => ['nullable', 'string', 'max:50'],
             ]);
 
-            $this->settingsService->set('barangay.name', $validated['barangay_name']);
-            $this->settingsService->set('barangay.city', $validated['city']);
-            $this->settingsService->set('barangay.province', $validated['province'] ?? '');
-            $this->settingsService->set('barangay.region', $validated['region'] ?? '');
-            $this->settingsService->set('barangay.hall_address', $validated['hall_address']);
-            $this->settingsService->set('barangay.contact_number', $validated['contact_number']);
-            $this->settingsService->set('barangay.email', $validated['email']);
+            $barangayKeys = [
+                'barangay.name' => $validated['barangay_name'],
+                'barangay.city' => $validated['city'],
+                'barangay.province' => $validated['province'] ?? '',
+                'barangay.region' => $validated['region'] ?? '',
+                'barangay.hall_address' => $validated['hall_address'],
+                'barangay.contact_number' => $validated['contact_number'],
+                'barangay.email' => $validated['email'],
+            ];
+
+            foreach ($barangayKeys as $key => $val) {
+                $this->settingsService->set($key, $val);
+                $this->settingsService->confirm($key);
+            }
 
             if (! empty($validated['police_hotline'])) {
                 EmergencyContact::where('type', 'police')->update(['number' => trim($validated['police_hotline'])]);

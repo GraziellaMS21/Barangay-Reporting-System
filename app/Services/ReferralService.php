@@ -15,6 +15,7 @@ use App\Models\Report;
 use App\Models\ReportThreadMessage;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\BarangayPosition;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -737,9 +738,19 @@ class ReferralService
                 ->map(fn ($photo): string => route('admin.reports.photos.show', [$report, $photo]))
                 ->implode("\n")
             : ($report->photo_path ? route('admin.reports.photo', $report) : 'None attached');
-        $barangayName = (string) Setting::value('barangay_name', 'Barangay Calarian');
-        $captainName = (string) Setting::value('barangay_captain_name', 'The Barangay Captain');
-        $barangayContact = (string) Setting::value('barangay_contact_details', 'Barangay Hall, Calarian, Zamboanga City');
+        $barangayName = (string) (setting('barangay.name') ?: Setting::value('barangay_name', 'Barangay Calarian'));
+        $captainUser = User::query()
+            ->where('position', BarangayPosition::PUNONG_BARANGAY)
+            ->where('is_active', true)
+            ->value('name');
+        $captainName = (string) ($captainUser ?: Setting::value('barangay_captain_name', 'The Barangay Captain'));
+        $hallAddress = setting('barangay.hall_address');
+        $contactNo = setting('barangay.contact_number');
+        $barangayEmail = setting('barangay.email');
+        $composedContact = collect([$hallAddress, $contactNo, $barangayEmail])->filter()->implode(' · ');
+        $barangayContact = $composedContact !== ''
+            ? $composedContact
+            : (string) Setting::value('barangay_contact_details', 'Barangay Hall, Calarian, Zamboanga City');
 
         $location = trim(($report->purok?->name ?? 'Not specified')
             .(($report->landmark ?? '') !== '' ? ', near '.$report->landmark : ''));

@@ -26,7 +26,7 @@
       $unconfirmedCount = 0;
       if ($currentUser->hasPermission('settings.manage')) {
           try {
-              $unconfirmedCount = \App\Models\Setting::where('is_confirmed', false)->where('key', '!=', 'system.setup_completed')->count()
+              $unconfirmedCount = \App\Models\Setting::pendingForRegister()->count()
                   + \App\Models\SignatoryAssignment::where('is_confirmed', false)->count()
                   + \App\Models\CaseType::where('is_confirmed', false)->count()
                   + \App\Models\EscalationDestination::where('is_confirmed', false)->count()
@@ -81,6 +81,14 @@
       </header>
 
       <main class="staff-content">
+        @if(session('fiscal_year_error'))
+          <div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2" role="alert">
+            <span>{{ session('fiscal_year_error') }}</span>
+            <a href="{{ route('admin.fiscal-years.index') }}" class="font-bold underline text-red-800 shrink-0">
+              Open Fiscal Year Settings &rarr;
+            </a>
+          </div>
+        @endif
         @yield('content')
       </main>
     </div>

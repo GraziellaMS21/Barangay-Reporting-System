@@ -3,7 +3,7 @@
 @section('title', 'Referral Letter · ' . $referral->reference_no)
 
 @section('content')
-<x-ui.draft-watermark />
+<x-ui.draft-watermark :confirmed="$isConfirmed ?? false" />
 
 <div class="no-print" style="margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center;">
     <a href="{{ $report ? route('admin.reports.show', $report) : ($referral->case ? route('admin.cases.show', $referral->case) : route('admin.referrals.index')) }}" style="font-size: 0.875rem; color: #475569; text-decoration: none;">

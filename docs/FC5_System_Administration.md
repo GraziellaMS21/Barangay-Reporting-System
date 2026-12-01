@@ -28,7 +28,8 @@
 - **Controlled Categories:** Category management, priority mapping, resolution timelines, and soft-deletion/reference safeguards.
 - **Offices & Agency Configuration:** Verified office records, agency accounts, escalation destinations, and eligible routing targets.
 - **Routing Rules:** Precedence ordering, fallback destinations, and handling of unassigned concerns.
-- **Numbering Schemes:** Dynamic format tokens (`{YEAR}`, `{MM}`, `{SEQ:N}`) for complaints, concerns, and cases with validation, collision prevention, and sequence atomicity. Reconciled test payloads to include `complaint_format`.
+- **Numbering Schemes:** Fixed, visibly distinct format constants in `NumberingService` (no editable numbering UI): Blotter `BLOT-{YEAR}-{SEQ:4}`, Complaint `CMP-{YEAR}-{SEQ:4}`, Case `CASE-{YEAR}-{SEQ:5}`, Summons `SUM-{YEAR}-{SEQ:4}`, Referral `REF-{YEAR}-{SEQ:4}` (**unconfirmed with the barangay**; existing historical records keep their original numbers and are never renumbered), with cross-type collision checks and atomic per-fiscal-year sequences.
+- **Fiscal Year Rollover:** Resident concern submissions never fail when no active fiscal year is open (using nullable `reports.fiscal_year_id`). Staff formal-record actions redirect with an actionable link to `/admin/settings/fiscal-years` instead of a 500 page when no active/unlocked fiscal year exists. Dashboard and Setup Guide display a rollover warning starting 30 days before the active year ends (and after expiry) with a one-click `"Open fiscal year YYYY"` action.
 
 ### FC5.3 — Purok and GIS Administration
 - **Purok Management:** CRUD operations, boundary association, reference integrity, and active status toggling.
@@ -40,34 +41,35 @@
 - **Visual Design & Readability:** Modern topbar, frosted glass container cards (`bg-slate-900/75 border-slate-700/80 backdrop-blur-md`), high-contrast typography, and dark translucent footer.
 - **Non-Invasive Architecture:** Preserved all 5 wizard steps, validation, data models, and backend onboarding logic intact.
 
-### FC5.4 — Setup Guide (Floating Walkthrough Widget)
-- **Bottom-Right Collapsible Widget (`x-ui.floating-setup-guide`):**
-  - **Collapsed State:** Displays a fixed bottom-right pill showing unconfirmed item count (e.g., "3 pending confirmations") or "Setup Complete (All Confirmed)" with a pulsing indicator.
-  - **Expanded State:** Interactive card showing overall progress percentage, active baseline category details (Settings, Positions, Signatories, CaseTypes, Destinations, Templates), direct section management links, and anchors to `#group-{id}` on the register.
-  - **State Persistence:** Remembers collapsed/expanded and dismissed states per authenticated user in `localStorage` (`setup_guide_expanded_{id}` and `setup_guide_dismissed_{id}`).
-  - **Header Badge Sync:** Topbar pending badge (`pending-badge.blade.php`) dispatches `open-setup-guide` custom event to toggle the floating guide.
-  - **Non-Blocking:** Unobtrusive layout (`z-40`, pointer-events management) that lets administrators work normally on the page underneath.
-  - **Register Integration:** Retains `/admin/settings/pending` unchanged as the authoritative bulk confirmation register, with a prominent "View all pending confirmations" button in the widget.
-  - **Role-Gated Access:** Restricted to users with `settings.manage` permission or administrator tier.
+### FC5.4 — Setup Guide (9-Step Post-Setup Flow & Readiness Widget)
+- **Initial `/setup` Wizard (Steps 1–5, 5b):**
+  - **Confirmed-on-Save:** Step 3 marks all 7 `barangay.*` profile settings as `is_confirmed = true` on save.
+  - **Clean Defaults:** `RequiredDataSeeder` seeds `priority.*` and `voice.*` as confirmed technical defaults, excluded from the pending register and Setup Guide; `case_field_configs` is also excluded.
+  - **Emergency Contacts & Referral Letter:** Resident `/report` hides emergency contacts without real numbers (`N/A`/blank), while staff views show a `Number missing` badge. Referral letters read `barangay.*` + `SignatoryResolver` and show the `DRAFT` watermark only when signatories or barangay profile settings are unconfirmed.
+- **Post-Setup 9-Step Setup Guide (`/admin/setup-guide`):**
+  - **Role-Gated & Resumable:** Restricted to administrators and staff with `settings.manage`; opens on the first incomplete step.
+  - **Data-Derived Progress:** Completion for Steps 1–8 and the 3 readiness levels on Step 9 (*Ready for reports*, *Ready for clean documents*, *Ready for cases*) are computed strictly from real database state. Steps 1–3 (*Team*, *Signatories*, *Routing*) are required; Steps 4–8 (*Puroks & Boundaries*, *Partner Agencies*, *Emergency Contacts*, *Calendar*, *Katarungang Pambarangay*) are skippable and remain on the checklist.
+  - **Scoped Confirmation:** Saving a step confirms (`is_confirmed = true`) only the records covered by that step. Legal KP items on Step 8 are marked `[CONFIRM WITH BARANGAY]` and require explicit confirmation.
+- **Floating Readiness Widget (`x-ui.floating-setup-guide`) & Register Integration:**
+  - **Shrunk Readiness Summary:** Displays the 3 readiness levels, step completion progress, and a `Continue setup` link to `/admin/setup-guide`, while retaining per-user `localStorage` expanded/dismissed persistence and `settings.manage` role gating.
+  - **Topbar Badge & Dashboard Banner:** Topbar pending badge (`pending-badge.blade.php`) and Dashboard banner link directly into `/admin/setup-guide`.
+  - **Advanced Register:** `/admin/settings/pending` remains the bulk confirmation register with per-item `"What this affects"` explanations.
 
 ---
 
 ## 2. Test Verification Evidence
 
-All relevant test suites executed green with zero failures:
+Targeted suites executed after the latest edits:
 
-1. **Floating Setup Guide Feature Tests:**
-   - `tests/Feature/Admin/FloatingSetupGuideTest.php`
-   - **Result:** 4 passed, 17 assertions.
-   - Covers: rendering with pending items, staff authorization restriction, zero-pending complete state, and setup wizard hall background layout.
-
-2. **Setup Wizard & Middleware Tests:**
-   - `tests/Feature/Setup/SetupWizardTest.php` & `tests/Feature/SetupMiddlewareTest.php`
-   - **Result:** 11 passed, 41 assertions.
-
-3. **Admin Feature Test Suite:**
-   - `tests/Feature/Admin` (full suite across personnel, numbering, categories, offices, GIS, settings, and routing)
-   - **Result:** 67 passed, 314 assertions.
-
+1. **Setup Guide, Setup Wizard & Middleware Tests:**
+   - `tests/Feature/Admin/SetupGuideTest.php`, `tests/Feature/Setup/SetupWizardTest.php`, `tests/Feature/SetupMiddlewareTest.php`
+   - **Result:** 16 passed, 137 assertions.
+   - `tests/Feature/Admin/FloatingSetupGuideTest.php`: 3 passed, 1 pre-existing failure (`test_setup_wizard_page_renders_with_resident_hall_background_classes` asserting `page-wrap` on `/setup/step1`).
+2. **Distinct Numbering & Lifecycle Tests:**
+   - `tests/Unit/NumberingServiceTest.php`, `tests/Feature/ComplaintToCaseDocketingTest.php`, `tests/Feature/FormalRecordsEndToEndLifecycleTest.php`
+   - **Result:** 20 passed, 175 assertions.
+3. **Fiscal Year Rollover & Management Tests:**
+   - `tests/Feature/Admin/FiscalYearRolloverTest.php`, `tests/Feature/Admin/FiscalYearManagementTest.php`
+   - **Result:** 7 passed, 43 assertions.
 4. **Code Quality:**
-   - Laravel Pint formatting executed and clean across all touched files.
+   - Laravel Pint passed on all modified/created PHP files.

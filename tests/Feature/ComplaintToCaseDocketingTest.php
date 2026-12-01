@@ -102,7 +102,7 @@ class ComplaintToCaseDocketingTest extends TestCase
         $case = BarangayCase::find($freshIntake->case_id);
         $this->assertNotNull($case);
         $this->assertEquals('complaint_intake', $case->source);
-        $this->assertMatchesRegularExpression('/^\d{2}-\d{3}-\d{4}$/', $case->case_number);
+        $this->assertMatchesRegularExpression('/^CASE-\d{4}-\d{5}$/', $case->case_number);
         $this->assertEquals('filed', $case->status);
         $this->assertEquals($this->caseType->id, $case->case_type_id);
 

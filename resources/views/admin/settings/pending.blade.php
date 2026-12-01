@@ -10,6 +10,10 @@
         subtitle="Review baseline assumptions and unconfirmed placeholder configurations awaiting official verification from the Barangay.">
         <x-slot:actions>
             <div class="flex flex-wrap items-center gap-2">
+                <x-ui.button href="{{ route('admin.setup-guide.index') }}" variant="secondary">
+                    <i class="fa-solid fa-list-check text-xs mr-1.5"></i>
+                    <span>Guided Setup</span>
+                </x-ui.button>
                 <x-ui.button href="{{ route('admin.pending.export') }}" variant="secondary" data-turbo="false">
                     <i class="fa-solid fa-file-csv text-xs mr-1.5"></i>
                     <span>Export Register (CSV)</span>
@@ -74,9 +78,19 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @foreach($pendingSettings as $s)
+                            @php
+                                $affects = match (true) {
+                                    str_starts_with($s->key, 'barangay.') => 'Official headers, referral letters, and resident portal branding.',
+                                    $s->key === 'calendar.holidays' => 'Statutory working-day and KP deadline calculations.',
+                                    str_starts_with($s->key, 'cases.') => 'Katarungang Pambarangay mediation, hearing, and repudiation deadlines.',
+                                    $s->key === 'records.lookback_years' => 'Historical search and legacy import lookback range.',
+                                    default => $s->description ?? 'General barangay operational behavior.',
+                                };
+                            @endphp
                             <tr class="hover:bg-slate-50/80">
                                 <td data-label="Setting" class="py-3 px-4 font-medium text-slate-900 text-xs">
-                                    {{ $s->label ?? $s->key }}
+                                    <div>{{ $s->label ?? $s->key }}</div>
+                                    <div class="text-[11px] text-slate-500 font-normal mt-0.5">What this affects: {{ $affects }}</div>
                                 </td>
                                 <td data-label="Current Value" class="py-3 px-4 font-mono text-xs text-blue-700 break-all">
                                     {{ $s->value }}
@@ -147,7 +161,8 @@
                                     @endif
                                 </td>
                                 <td data-label="Scope" class="py-3 px-4 text-xs text-slate-500">
-                                    Legal Transmittal Signer
+                                    <div>Legal Transmittal Signer</div>
+                                    <div class="text-[11px] text-slate-400 mt-0.5">What this affects: Removes DRAFT watermark on {{ ucwords(str_replace('_', ' ', $sa->document_type)) }} printables.</div>
                                 </td>
                                 <td data-label="Action" class="py-3 px-4 text-right">
                                     <form method="POST" action="{{ route('admin.pending.confirm') }}" class="inline">
@@ -212,7 +227,8 @@
                                     {{ $ct->slug }}
                                 </td>
                                 <td data-label="Scope" class="py-3 px-4 text-xs text-slate-500">
-                                    Katarungang Pambarangay
+                                    <div>Katarungang Pambarangay</div>
+                                    <div class="text-[11px] text-slate-400 mt-0.5">What this affects: Dispute classification options when docketing KP cases.</div>
                                 </td>
                                 <td data-label="Action" class="py-3 px-4 text-right">
                                     <form method="POST" action="{{ route('admin.pending.confirm') }}" class="inline">
@@ -236,7 +252,8 @@
                                     Court / Prosecutor / Police
                                 </td>
                                 <td data-label="Scope" class="py-3 px-4 text-xs text-slate-500">
-                                    CFA Referral Destination
+                                    <div>CFA Referral Destination</div>
+                                    <div class="text-[11px] text-slate-400 mt-0.5">What this affects: External court/agency destinations on Certificate to File Action escalations.</div>
                                 </td>
                                 <td data-label="Action" class="py-3 px-4 text-right">
                                     <form method="POST" action="{{ route('admin.pending.confirm') }}" class="inline">
@@ -290,7 +307,8 @@
                                     {{ $tpl->key }}
                                 </td>
                                 <td data-label="Source" class="py-3 px-4 text-xs text-slate-500">
-                                    {{ ucfirst($tpl->source) }}
+                                    <div>{{ ucfirst($tpl->source) }}</div>
+                                    <div class="text-[11px] text-slate-400 mt-0.5">What this affects: Removes DRAFT watermark in Reports Center for {{ $tpl->title }}.</div>
                                 </td>
                                 <td data-label="Action" class="py-3 px-4 text-right">
                                     <form method="POST" action="{{ route('admin.pending.confirm') }}" class="inline">

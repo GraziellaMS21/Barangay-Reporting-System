@@ -3,53 +3,41 @@
 namespace Database\Seeders;
 
 use App\Models\Category;
-use App\Models\PartnerAgency;
 use App\Models\RoutingRule;
 use Illuminate\Database\Seeder;
 
 class RoutingRuleSeeder extends Seeder
 {
     /**
-     * Run the database seeds.
+     * Seed default routing rules for civic categories.
+     * All default rules start as Internal (within_authority = true) with no external agency.
      */
     public function run(): void
     {
-        $externalMap = [
-            'road-damage' => 'City Engineering Office',
-            'streetlight' => 'Public Utility Office',
+        $rules = [
+            'drainage' => 'Internal barangay drainage & canal maintenance.',
+            'garbage' => 'Internal barangay solid waste collection.',
+            'road-damage' => 'Pending assignment or referral once partner agencies are configured.',
+            'streetlight' => 'Pending assignment or referral once partner agencies are configured.',
+            'flooding' => 'Internal barangay DRRMC response.',
+            'other' => 'General barangay concern assessment.',
         ];
 
-        $internalSlugs = ['drainage', 'garbage', 'flooding', 'other'];
-
-        foreach ($externalMap as $slug => $agencyName) {
-            $category = Category::query()->where('slug', $slug)->first();
-            $agency = PartnerAgency::query()->where('name', $agencyName)->first();
-
-            if ($category && $agency) {
-                RoutingRule::firstOrCreate(
-                    ['category_id' => $category->id],
-                    [
-                        'partner_agency_id' => $agency->id,
-                        'within_authority' => false,
-                        'jurisdiction_note' => "Beyond barangay scope; refer to the {$agency->name}.",
-                    ]
-                );
+        foreach ($rules as $slug => $note) {
+            $category = Category::where('slug', $slug)->first();
+            if (! $category) {
+                continue;
             }
-        }
 
-        foreach ($internalSlugs as $slug) {
-            $category = Category::query()->where('slug', $slug)->first();
-
-            if ($category) {
-                RoutingRule::firstOrCreate(
-                    ['category_id' => $category->id],
-                    [
-                        'partner_agency_id' => null,
-                        'within_authority' => true,
-                        'jurisdiction_note' => 'Handled within barangay authority.',
-                    ]
-                );
-            }
+            RoutingRule::firstOrCreate(
+                ['category_id' => $category->id],
+                [
+                    'partner_agency_id' => null,
+                    'default_assignee_id' => null,
+                    'within_authority' => true,
+                    'jurisdiction_note' => $note,
+                ]
+            );
         }
     }
 }

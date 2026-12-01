@@ -24,7 +24,7 @@ class PendingConfirmationController extends Controller
 
     public function index(): View
     {
-        $pendingSettings = Setting::where('is_confirmed', false)->where('key', '!=', 'system.setup_completed')->get();
+        $pendingSettings = Setting::pendingForRegister()->get();
         $pendingCaseTypes = CaseType::where('is_confirmed', false)->get();
         $pendingSignatories = SignatoryAssignment::with('user')->where('is_confirmed', false)->get();
         $pendingDestinations = EscalationDestination::where('is_confirmed', false)->get();
@@ -75,7 +75,7 @@ class PendingConfirmationController extends Controller
         $user = $request->user();
 
         match ($validated['group']) {
-            'settings' => Setting::where('is_confirmed', false)->where('key', '!=', 'system.setup_completed')->get()->each(fn ($m) => $this->confirmModel($m, $user)),
+            'settings' => Setting::pendingForRegister()->get()->each(fn ($m) => $this->confirmModel($m, $user)),
             'case_types' => CaseType::where('is_confirmed', false)->get()->each(fn ($m) => $this->confirmModel($m, $user)),
             'signatories' => SignatoryAssignment::where('is_confirmed', false)->get()->each(fn ($m) => $this->confirmModel($m, $user)),
             'destinations' => EscalationDestination::where('is_confirmed', false)->get()->each(fn ($m) => $this->confirmModel($m, $user)),
@@ -90,7 +90,7 @@ class PendingConfirmationController extends Controller
         $user = $request->user();
 
         DB::transaction(function () use ($user): void {
-            Setting::where('is_confirmed', false)->where('key', '!=', 'system.setup_completed')->get()->each(fn ($m) => $this->confirmModel($m, $user));
+            Setting::pendingForRegister()->get()->each(fn ($m) => $this->confirmModel($m, $user));
             CaseType::where('is_confirmed', false)->get()->each(fn ($m) => $this->confirmModel($m, $user));
             SignatoryAssignment::where('is_confirmed', false)->get()->each(fn ($m) => $this->confirmModel($m, $user));
             EscalationDestination::where('is_confirmed', false)->get()->each(fn ($m) => $this->confirmModel($m, $user));
@@ -112,7 +112,7 @@ class PendingConfirmationController extends Controller
             fputcsv($handle, ['Type', 'Item Label / Name', 'Current Value', 'Questionnaire Reference', 'Group / Area']);
 
             // Settings
-            foreach (Setting::where('is_confirmed', false)->where('key', '!=', 'system.setup_completed')->get() as $s) {
+            foreach (Setting::pendingForRegister()->get() as $s) {
                 fputcsv($handle, ['Setting', $s->label ?? $s->key, $s->value, $s->source_question ?? 'N/A', $s->group ?? 'general']);
             }
 

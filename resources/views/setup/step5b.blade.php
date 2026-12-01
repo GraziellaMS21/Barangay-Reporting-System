@@ -73,40 +73,28 @@
                     required
                     minlength="8"
                     placeholder="Minimum 8 characters"
-                    class="w-full text-xs rounded-lg border border-slate-300 p-2.5 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    class="w-full text-xs rounded-lg border border-slate-300 bg-white px-3 py-2 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 >
             </x-ui.form-field>
 
-            <x-ui.form-field label="Permission Preset" name="preset">
-                <select
-                    name="preset"
-                    class="w-full text-xs rounded-lg border border-slate-300 p-2.5 bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                >
-                    <option value="">Select Permission Preset...</option>
-                    @foreach($presets as $key => $preset)
-                        <option value="{{ $key }}" @selected(old('preset') === $key)>
-                            {{ $preset['label'] }}
-                        </option>
-                    @endforeach
-                </select>
-            </x-ui.form-field>
+            @if(!empty($positions))
+                <x-ui.form-field label="Barangay Position (Optional)" name="position">
+                    <select
+                        name="position"
+                        class="w-full text-xs rounded-lg border border-slate-300 bg-white px-3 py-2 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    >
+                        <option value="">None / Unassigned Position</option>
+                        @foreach($positions as $posCode => $posLabel)
+                            <option value="{{ $posCode }}" @selected(old('position') === $posCode)>
+                                {{ $posLabel }}
+                            </option>
+                        @endforeach
+                    </select>
+                </x-ui.form-field>
+            @endif
         </div>
 
-        @if(!empty($positions))
-            <x-ui.form-field label="Barangay Position (Optional)" name="position">
-                <select
-                    name="position"
-                    class="w-full text-xs rounded-lg border border-slate-300 p-2.5 bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                >
-                    <option value="">None / Unassigned Position</option>
-                    @foreach($positions as $posCode => $posLabel)
-                        <option value="{{ $posCode }}" @selected(old('position') === $posCode)>
-                            {{ $posLabel }}
-                        </option>
-                    @endforeach
-                </select>
-            </x-ui.form-field>
-        @endif
+        <x-ui.permission-matrix :presets="$presets" :permission-groups="$permissionGroups ?? collect()" />
 
         <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-6 border-t border-slate-100">
             <a href="{{ route('setup.step', ['step' => 5]) }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1">

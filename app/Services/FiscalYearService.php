@@ -6,6 +6,7 @@ use App\Exceptions\FiscalYearLocked;
 use App\Exceptions\NoActiveFiscalYear;
 use App\Models\FiscalYear;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -32,6 +33,63 @@ class FiscalYearService
         }
 
         return $active;
+    }
+
+    /**
+     * Resident concern submissions must never fail due to fiscal year state.
+     * Uses the active unlocked fiscal year when available, otherwise null.
+     */
+    public function forResidentReport(): ?FiscalYear
+    {
+        $active = $this->active();
+        if (! $active || $active->is_locked) {
+            return null;
+        }
+
+        return $active;
+    }
+
+    /**
+     * Rollover warning state: warns starting 30 days before the active fiscal year ends,
+     * and once it has ended or no active fiscal year exists.
+     *
+     * @return array{needs_rollover: bool, is_expired: bool, is_expiring_soon: bool, target_year: int, days_remaining: ?int, active_year: ?FiscalYear}
+     */
+    public function rolloverStatus(?CarbonInterface $now = null): array
+    {
+        $now ??= now();
+        $active = $this->active();
+
+        if (! $active || $active->is_locked) {
+            return [
+                'needs_rollover' => true,
+                'is_expired' => true,
+                'is_expiring_soon' => false,
+                'target_year' => (int) $now->year,
+                'days_remaining' => 0,
+                'active_year' => $active,
+            ];
+        }
+
+        $today = Carbon::parse($now->toDateString());
+        $endsOn = Carbon::parse($active->ends_on)->startOfDay();
+        $daysRemaining = (int) $today->diffInDays($endsOn, false);
+        $isExpired = $daysRemaining < 0;
+        $isExpiringSoon = ! $isExpired && $daysRemaining <= 30;
+        $targetYear = $isExpired ? (int) $now->year : ($active->year + 1);
+
+        if ($isExpired && $targetYear <= $active->year) {
+            $targetYear = $active->year + 1;
+        }
+
+        return [
+            'needs_rollover' => $isExpired || $isExpiringSoon,
+            'is_expired' => $isExpired,
+            'is_expiring_soon' => $isExpiringSoon,
+            'target_year' => $targetYear,
+            'days_remaining' => $daysRemaining,
+            'active_year' => $active,
+        ];
     }
 
     public function create(int $year, ?int $startMonth = null): FiscalYear

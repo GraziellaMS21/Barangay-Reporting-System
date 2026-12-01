@@ -44,7 +44,7 @@ class SaveUserRequest extends FormRequest
                 Rule::prohibitedIf(fn () => $this->input('role') === UserRole::AGENCY),
                 'nullable',
                 'string',
-                Rule::in(BarangayPosition::values()),
+                BarangayPosition::validationRule(),
             ],
             'contact_number' => ['nullable', 'string', 'max:50'],
             'term_start' => ['nullable', 'date'],

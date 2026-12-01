@@ -54,6 +54,10 @@ class SetupController extends Controller
         }
 
         if ($normalizedStep === '5b') {
+            if (Permission::count() === 0) {
+                app(RequiredDataSeeder::class)->run();
+            }
+
             return view('setup.step5b', [
                 'currentStep' => '5b',
                 'steps' => [
@@ -66,6 +70,7 @@ class SetupController extends Controller
                 ],
                 'positions' => BarangayPosition::options(),
                 'presets' => config('permission_presets.presets', []),
+                'permissionGroups' => Permission::query()->orderBy('group')->orderBy('label')->get()->groupBy('group'),
                 'staffMembers' => User::where('role', 'staff')->get(),
             ]);
         }
@@ -204,13 +209,20 @@ class SetupController extends Controller
                 'fire_hotline' => ['nullable', 'string', 'max:50'],
             ]);
 
-            $this->settingsService->set('barangay.name', $validated['barangay_name']);
-            $this->settingsService->set('barangay.city', $validated['city']);
-            $this->settingsService->set('barangay.province', $validated['province'] ?? '');
-            $this->settingsService->set('barangay.region', $validated['region'] ?? '');
-            $this->settingsService->set('barangay.hall_address', $validated['hall_address']);
-            $this->settingsService->set('barangay.contact_number', $validated['contact_number']);
-            $this->settingsService->set('barangay.email', $validated['email']);
+            $barangayKeys = [
+                'barangay.name' => $validated['barangay_name'],
+                'barangay.city' => $validated['city'],
+                'barangay.province' => $validated['province'] ?? '',
+                'barangay.region' => $validated['region'] ?? '',
+                'barangay.hall_address' => $validated['hall_address'],
+                'barangay.contact_number' => $validated['contact_number'],
+                'barangay.email' => $validated['email'],
+            ];
+
+            foreach ($barangayKeys as $key => $val) {
+                $this->settingsService->set($key, $val);
+                $this->settingsService->confirm($key);
+            }
 
             if (! empty($validated['police_hotline'])) {
                 EmergencyContact::where('type', 'police')->update(['number' => trim($validated['police_hotline'])]);
@@ -261,8 +273,10 @@ class SetupController extends Controller
                 'name' => ['required', 'string', 'max:255'],
                 'email' => ['required', 'email', 'max:255', 'unique:users,email'],
                 'password' => ['required', 'string', 'min:8'],
-                'position' => ['nullable', 'string', Rule::in(BarangayPosition::values())],
+                'position' => ['nullable', 'string', BarangayPosition::validationRule()],
                 'preset' => ['nullable', 'string', 'in:'.implode(',', array_keys(config('permission_presets.presets', [])))],
+                'permissions' => ['nullable', 'array'],
+                'permissions.*' => ['string', 'exists:permissions,slug'],
             ]);
 
             $staff = User::create([
@@ -275,7 +289,10 @@ class SetupController extends Controller
                 'must_change_password' => true,
             ]);
 
-            if (! empty($validated['preset'])) {
+            if (! empty($validated['permissions'])) {
+                $permissions = Permission::whereIn('slug', $validated['permissions'])->get();
+                $staff->permissions()->sync($permissions);
+            } elseif (! empty($validated['preset'])) {
                 $presetConfig = config("permission_presets.presets.{$validated['preset']}");
                 if (! empty($presetConfig['permissions'])) {
                     $permissions = Permission::whereIn('slug', $presetConfig['permissions'])->get();

@@ -366,7 +366,7 @@ class ReportsCenterController extends Controller
             'case_type_id' => ['sometimes', 'nullable', 'integer', 'exists:case_types,id'],
             'office_id' => ['sometimes', 'nullable', 'integer', 'exists:partner_agencies,id'],
             'partner_agency_id' => ['sometimes', 'nullable', 'integer', 'exists:partner_agencies,id'],
-            'position' => ['sometimes', 'nullable', 'string', Rule::in(BarangayPosition::values())],
+            'position' => ['sometimes', 'nullable', 'string', BarangayPosition::validationRule()],
             'recorded_by' => ['sometimes', 'nullable', Rule::in($recordingOfficerIds)],
             'status' => ['sometimes', 'nullable', 'string', 'max:50'],
             'service_result' => ['sometimes', 'nullable', 'string', 'max:50'],

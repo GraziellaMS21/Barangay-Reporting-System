@@ -6,60 +6,17 @@
     }
 
     try {
-        $pendingSettings = \App\Models\Setting::where('is_confirmed', false)->where('key', '!=', 'system.setup_completed')->get();
-        $pendingSignatories = \App\Models\SignatoryAssignment::with('user')->where('is_confirmed', false)->get();
-        $pendingCaseTypes = \App\Models\CaseType::where('is_confirmed', false)->get();
-        $pendingDestinations = \App\Models\EscalationDestination::where('is_confirmed', false)->get();
-        $pendingTemplates = \App\Models\ReportTemplate::where('is_confirmed', false)->get();
-
-        $groups = [
-            [
-                'id' => 'settings',
-                'title' => 'General Settings',
-                'description' => 'Review barangay identity, address, and contact parameters.',
-                'count' => $pendingSettings->count(),
-                'icon' => 'fa-sliders',
-                'route' => route('admin.settings.general.edit'),
-            ],
-            [
-                'id' => 'signatories',
-                'title' => 'Official Signatories',
-                'description' => 'Confirm designated signatories for official notices.',
-                'count' => $pendingSignatories->count(),
-                'icon' => 'fa-file-signature',
-                'route' => route('admin.signatories.edit'),
-            ],
-            [
-                'id' => 'case_types',
-                'title' => 'Dispute Categories',
-                'description' => 'Check Katarungang Pambarangay dispute categories.',
-                'count' => $pendingCaseTypes->count(),
-                'icon' => 'fa-scale-balanced',
-                'route' => route('admin.case-types.index'),
-            ],
-            [
-                'id' => 'destinations',
-                'title' => 'Escalation Venues',
-                'description' => 'Verify external agency referral destinations.',
-                'count' => $pendingDestinations->count(),
-                'icon' => 'fa-building-shield',
-                'route' => route('admin.escalation-destinations.index'),
-            ],
-            [
-                'id' => 'templates',
-                'title' => 'Statutory Templates',
-                'description' => 'Review automated statutory report templates.',
-                'count' => $pendingTemplates->count(),
-                'icon' => 'fa-file-lines',
-                'route' => route('admin.templates.index'),
-            ],
-        ];
-
-        // Filter out groups with 0 pending items
-        $activeSteps = array_values(array_filter($groups, fn($g) => $g['count'] > 0));
-        $totalPendingCount = array_sum(array_column($groups, 'count'));
-        $totalCategoriesCount = count($groups);
-        $completedCategoriesCount = $totalCategoriesCount - count($activeSteps);
+        $guideService = app(\App\Services\SetupGuideService::class);
+        $guideSteps = collect($guideService->steps())->take(8);
+        $readiness = $guideService->readiness();
+        $completedStepsCount = $guideSteps->where('done', true)->count();
+        $totalStepsCount = $guideSteps->count();
+        $incompleteStepsCount = $totalStepsCount - $completedStepsCount;
+        $totalPendingCount = \App\Models\Setting::pendingForRegister()->count()
+            + \App\Models\SignatoryAssignment::where('is_confirmed', false)->count()
+            + \App\Models\CaseType::where('is_confirmed', false)->count()
+            + \App\Models\EscalationDestination::where('is_confirmed', false)->count()
+            + \App\Models\ReportTemplate::where('is_confirmed', false)->count();
     } catch (\Throwable $e) {
         return;
     }
@@ -138,91 +95,48 @@
         {{-- Progress Bar Strip --}}
         <div class="px-5 py-3 bg-slate-50 border-b border-slate-200">
             <div class="flex items-center justify-between text-xs font-semibold text-slate-700 mb-1.5">
-                <span>Verification Progress</span>
+                <span>Setup Readiness</span>
                 <span class="text-blue-600 font-bold" id="setup-guide-progress-text">
-                    {{ $completedCategoriesCount }} of {{ $totalCategoriesCount }} sections confirmed
+                    {{ $completedStepsCount }} of {{ $totalStepsCount }} steps complete
                 </span>
             </div>
             @php
-                $pct = $totalCategoriesCount > 0 ? round(($completedCategoriesCount / $totalCategoriesCount) * 100) : 100;
+                $pct = $totalStepsCount > 0 ? round(($completedStepsCount / $totalStepsCount) * 100) : 100;
             @endphp
             <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
                 <div class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width: {{ $pct }}%;"></div>
             </div>
         </div>
 
-        {{-- Panel Body (Scrollable) --}}
-        <div class="p-5 flex-1 overflow-y-auto space-y-4">
-            @if(count($activeSteps) > 0)
-                <div class="space-y-1">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Pending Actions</span>
-                        <span class="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                            {{ $totalPendingCount }} items pending
-                        </span>
+        {{-- Panel Body (Readiness Summary) --}}
+        <div class="p-5 flex-1 overflow-y-auto space-y-3">
+            @foreach($readiness as $rItem)
+                <div class="p-3 rounded-xl border {{ $rItem['ready'] ? 'border-emerald-200 bg-emerald-50/50' : 'border-amber-200 bg-amber-50/50' }} flex items-start justify-between gap-2.5">
+                    <div>
+                        <h4 class="text-xs font-bold text-slate-900">{{ $rItem['label'] }}</h4>
+                        <p class="text-[11px] text-slate-600 mt-0.5 leading-snug">{{ $rItem['description'] }}</p>
                     </div>
-                    <p class="text-xs text-slate-700 leading-relaxed">
-                        Verify functional defaults so official records and reports operate under signed-off parameters.
-                    </p>
+                    <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold {{ $rItem['ready'] ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
+                        {{ $rItem['ready'] ? 'Ready' : 'Pending' }}
+                    </span>
                 </div>
+            @endforeach
 
-                {{-- Interactive Next Steps List --}}
-                <div class="space-y-2.5 pt-1">
-                    @foreach($activeSteps as $index => $step)
-                        <div class="p-3.5 rounded-xl border {{ $index === 0 ? 'border-blue-200 bg-blue-50/50 shadow-sm' : 'border-slate-200 bg-white hover:bg-slate-50/80' }} transition-all">
-                            <div class="flex items-start justify-between gap-2.5">
-                                <div class="flex items-start gap-2.5">
-                                    <span class="mt-0.5 w-6 h-6 rounded-md {{ $index === 0 ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600' }} flex items-center justify-center text-xs shrink-0">
-                                        <i class="fa-solid {{ $step['icon'] }} text-[11px]"></i>
-                                    </span>
-                                    <div>
-                                        <h4 class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                                            {{ $step['title'] }}
-                                            <span class="inline-flex items-center px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
-                                                {{ $step['count'] }}
-                                            </span>
-                                        </h4>
-                                        <p class="text-[11px] text-slate-700 mt-0.5 leading-snug">
-                                            {{ $step['description'] }}
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                                <a href="{{ $step['route'] }}"
-                                   class="text-[11px] font-bold text-slate-700 hover:text-slate-900 inline-flex items-center gap-1">
-                                    <span>Manage section</span>
-                                    <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
-                                </a>
-                                <a href="{{ route('admin.pending.index') }}#group-{{ $step['id'] }}"
-                                   class="text-[11px] font-bold text-blue-600 hover:text-blue-800 inline-flex items-center gap-1">
-                                    <span>Confirm in Register</span>
-                                    <i class="fa-solid fa-check text-[10px]"></i>
-                                </a>
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-            @else
-                {{-- All Completed State --}}
-                <div class="py-8 px-4 text-center">
-                    <div class="w-12 h-12 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-xl mb-3 shadow-inner">
-                        <i class="fa-solid fa-circle-check"></i>
-                    </div>
-                    <h4 class="text-sm font-bold text-slate-900">All Setup &amp; Defaults Confirmed</h4>
-                    <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
-                        Zero placeholder configurations remain. All barangay settings, positions, and statutory templates are officially verified.
-                    </p>
-                </div>
-            @endif
+            <div class="pt-1">
+                <a href="{{ route('admin.setup-guide.index') }}"
+                   class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition-colors">
+                    <span>{{ $incompleteStepsCount > 0 ? 'Continue setup' : 'Review setup guide' }}</span>
+                    <i class="fa-solid fa-arrow-right text-[11px]"></i>
+                </a>
+            </div>
         </div>
 
         {{-- Panel Footer with Link to Full Register --}}
         <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 text-xs">
             <a href="{{ route('admin.pending.index') }}"
-               class="font-bold text-blue-700 hover:text-blue-900 flex items-center gap-1.5 hover:underline">
-                <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
-                <span>View all pending confirmations</span>
+               class="font-bold text-slate-700 hover:text-slate-900 flex items-center gap-1.5 hover:underline">
+                <i class="fa-solid fa-list-ul text-[10px]"></i>
+                <span>Pending register ({{ $totalPendingCount }})</span>
             </a>
             <button type="button"
                     onclick="document.getElementById('setup-guide-toggle-btn').click()"

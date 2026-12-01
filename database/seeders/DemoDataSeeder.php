@@ -30,8 +30,11 @@ class DemoDataSeeder extends Seeder
 {
     public function run(): void
     {
-        // 1. Ensure baseline reference data is present
-        $this->call(RequiredDataSeeder::class);
+        // 1. Ensure baseline reference data and demo partner agencies are present
+        $this->call([
+            RequiredDataSeeder::class,
+            PartnerAgencySeeder::class,
+        ]);
 
         // 2. Active fiscal year for current year
         $currentYear = (int) now()->year;

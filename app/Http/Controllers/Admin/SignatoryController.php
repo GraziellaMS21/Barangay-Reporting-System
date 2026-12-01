@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\People\UpdateSignatoriesRequest;
+use App\Models\DocumentType;
+use App\Models\DocumentTypeSignatory;
 use App\Models\SignatoryAssignment;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -12,6 +14,7 @@ use App\Support\BarangayPosition;
 use App\Support\UserRole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class SignatoryController extends Controller
@@ -57,6 +60,22 @@ class SignatoryController extends Controller
                     ],
                 ];
             }
+        }
+
+        if (Schema::hasTable('document_types')) {
+            DocumentType::query()->active()->with('signatories')->get()->each(function (DocumentType $doc) use (&$matrix): void {
+                $roles = [];
+                foreach ($doc->signatories as $sig) {
+                    $roles[$sig->role] = DocumentTypeSignatory::ROLES[$sig->role] ?? ucwords(str_replace('_', ' ', $sig->role));
+                }
+                if ($roles === []) {
+                    $roles = ['prepared_by' => 'Prepared by', 'approved_by' => 'Approved by'];
+                }
+                $matrix[$doc->key] = [
+                    'label' => $doc->name,
+                    'roles' => $roles,
+                ];
+            });
         }
 
         return $matrix;

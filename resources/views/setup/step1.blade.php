@@ -44,7 +44,7 @@
                 <input type="text" name="setup_token" id="setup_token" required
                     value="{{ old('setup_token') }}"
                     placeholder="SETUP-XXXX-XXXX"
-                    class="w-full rounded-lg border-slate-300 text-sm font-mono uppercase focus:border-blue-500 focus:ring-blue-500" />
+                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-mono uppercase shadow-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
             </x-ui.form-field>
         @endif
 

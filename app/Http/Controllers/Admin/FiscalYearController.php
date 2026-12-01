@@ -44,6 +44,21 @@ class FiscalYearController extends Controller
         return redirect()->route('admin.fiscal-years.index')->with('success', "Fiscal year {$fy->year} created.");
     }
 
+    public function openNext(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'year' => ['required', 'integer', 'min:2020', 'max:2050'],
+        ]);
+
+        $year = (int) $validated['year'];
+        $fy = FiscalYear::where('year', $year)->first()
+            ?? $this->fiscalYearService->create($year);
+
+        $this->fiscalYearService->activate($fy);
+
+        return back()->with('success', "Fiscal year {$fy->year} opened and activated.");
+    }
+
     public function activate(FiscalYear $fiscal_year): RedirectResponse
     {
         $this->fiscalYearService->activate($fiscal_year);

@@ -1,5 +1,7 @@
 <?php
 
+use App\Exceptions\FiscalYearLocked;
+use App\Exceptions\NoActiveFiscalYear;
 use App\Http\Middleware\CheckPermission;
 use App\Http\Middleware\EnsureAgencyActive;
 use App\Http\Middleware\EnsurePasswordChanged;
@@ -47,4 +49,34 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $renderFiscalYearIssue = function (RuntimeException $e, Request $request) {
+            $message = $e->getMessage().' Please open or activate a fiscal year in Fiscal Year Settings.';
+
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'message' => $message,
+                    'fiscal_years_url' => route('admin.fiscal-years.index'),
+                ], 422);
+            }
+
+            if ($request->isMethod('GET')) {
+                return redirect()->route('admin.fiscal-years.index')
+                    ->with('error', $message)
+                    ->with('fiscal_year_error', $message);
+            }
+
+            return redirect()->back()
+                ->withInput()
+                ->with('error', $message)
+                ->with('fiscal_year_error', $message);
+        };
+
+        $exceptions->render(function (NoActiveFiscalYear $e, Request $request) use ($renderFiscalYearIssue) {
+            return $renderFiscalYearIssue($e, $request);
+        });
+
+        $exceptions->render(function (FiscalYearLocked $e, Request $request) use ($renderFiscalYearIssue) {
+            return $renderFiscalYearIssue($e, $request);
+        });
     })->create();

@@ -22,7 +22,6 @@ class RequiredDataSeeder extends Seeder
             PurokSeeder::class,
             CategorySeeder::class,
             CategoryQuestionSeeder::class,
-            PartnerAgencySeeder::class,
             RoutingRuleSeeder::class,
             EmergencyContactSeeder::class,
             ResponseTemplateSeeder::class,
@@ -247,7 +246,7 @@ class RequiredDataSeeder extends Seeder
                 'label' => 'Enable Voice & Audio Reporting',
                 'description' => 'Master switch for resident voice recorder and staff phone report logging.',
                 'source_question' => 'Voice reporting prototype',
-                'is_confirmed' => false,
+                'is_confirmed' => true,
             ],
             [
                 'key' => 'voice.max_seconds',
@@ -257,7 +256,7 @@ class RequiredDataSeeder extends Seeder
                 'label' => 'Maximum Voice Recording Length (Seconds)',
                 'description' => 'Maximum audio recording duration allowed (up to 60 seconds).',
                 'source_question' => 'Voice recording limit',
-                'is_confirmed' => false,
+                'is_confirmed' => true,
             ],
             [
                 'key' => 'voice.audio_retention_days',
@@ -267,7 +266,7 @@ class RequiredDataSeeder extends Seeder
                 'label' => 'Audio File Retention (Days)',
                 'description' => 'Number of days to keep private audio recordings before automated purge.',
                 'source_question' => 'Voice audio retention period',
-                'is_confirmed' => false,
+                'is_confirmed' => true,
             ],
             [
                 'key' => 'voice.demo_sample_enabled',
@@ -277,7 +276,7 @@ class RequiredDataSeeder extends Seeder
                 'label' => 'Enable Demo Audio Sample in Recorder',
                 'description' => 'Shows a Load sample audio button for testing and evaluation without microphone.',
                 'source_question' => 'Voice recorder demo sample mode',
-                'is_confirmed' => false,
+                'is_confirmed' => true,
             ],
             [
                 'key' => 'voice.extract_contact_from_audio',
@@ -287,7 +286,7 @@ class RequiredDataSeeder extends Seeder
                 'label' => 'Extract Caller Contact from Voice Recordings',
                 'description' => 'Allows AI to extract spoken caller name and phone number from audio recordings into the intake form.',
                 'source_question' => 'Extract caller contact details from voice recording?',
-                'is_confirmed' => false,
+                'is_confirmed' => true,
             ],
             [
                 'key' => 'voice.resident_extract_contact',
@@ -297,7 +296,7 @@ class RequiredDataSeeder extends Seeder
                 'label' => 'Extract Contact on Resident Voice Reports',
                 'description' => 'Allows AI to extract contact details on resident voice reports (default false; residents type contact details).',
                 'source_question' => 'Extract contact details on resident voice reports?',
-                'is_confirmed' => false,
+                'is_confirmed' => true,
             ],
             [
                 'key' => 'voice.resident_recording_enabled',
@@ -307,7 +306,7 @@ class RequiredDataSeeder extends Seeder
                 'label' => 'Enable Resident Voice Recording Intake',
                 'description' => 'When disabled, resident report form hides recorder and remains manual only.',
                 'source_question' => 'Enable voice recording for residents?',
-                'is_confirmed' => false,
+                'is_confirmed' => true,
             ],
             [
                 'key' => 'voice.daily_analyze_limit',
@@ -317,7 +316,7 @@ class RequiredDataSeeder extends Seeder
                 'label' => 'Daily Voice Analysis Limit',
                 'description' => 'Maximum number of voice recordings analyzed by AI per day before falling back to manual entry.',
                 'source_question' => 'Daily voice analysis limit',
-                'is_confirmed' => false,
+                'is_confirmed' => true,
             ],
         ];
 
@@ -325,7 +324,7 @@ class RequiredDataSeeder extends Seeder
             Setting::firstOrCreate(['key' => $s['key']], $s);
         }
 
-        // Priority weights (is_confirmed = false)
+        // Priority weights (confirmed technical defaults)
         foreach (PriorityService::DEFAULT_WEIGHTS as $key => $value) {
             Setting::firstOrCreate(
                 ['key' => 'priority.'.$key],
@@ -336,7 +335,7 @@ class RequiredDataSeeder extends Seeder
                     'label' => ucwords(str_replace('_', ' ', $key)).' Priority Weight',
                     'description' => 'Weight used in calculating report priority score.',
                     'source_question' => 'Settings',
-                    'is_confirmed' => false,
+                    'is_confirmed' => true,
                 ]
             );
         }

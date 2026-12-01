@@ -53,6 +53,68 @@
   </div>
 </div>
 
+{{-- Fiscal Year Rollover Warning Banner --}}
+@if(auth()->user()?->hasPermission('fiscal_year.manage'))
+  @php
+    $fyRollover = app(\App\Services\FiscalYearService::class)->rolloverStatus();
+  @endphp
+  @if($fyRollover['needs_rollover'])
+    <div class="mb-6 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-amber-50 border border-amber-300" role="alert">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+          <i class="fa-solid fa-calendar-exclamation"></i>
+        </div>
+        <div>
+          <p class="text-sm font-bold text-amber-950">
+            @if($fyRollover['is_expired'])
+              Fiscal year rollover required ({{ $fyRollover['active_year'] ? 'FY ' . $fyRollover['active_year']->year . ' has ended' : 'no active fiscal year' }})
+            @else
+              Active FY {{ $fyRollover['active_year']->year }} ends in {{ $fyRollover['days_remaining'] }} day(s)
+            @endif
+          </p>
+          <p class="text-xs text-amber-900">
+            Open fiscal year {{ $fyRollover['target_year'] }} when ready, or manage years in
+            <a href="{{ route('admin.fiscal-years.index') }}" class="underline font-semibold">Fiscal Year Settings</a>.
+          </p>
+        </div>
+      </div>
+      <form method="POST" action="{{ route('admin.fiscal-years.open-next') }}" class="shrink-0">
+        @csrf
+        <input type="hidden" name="year" value="{{ $fyRollover['target_year'] }}">
+        <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold cursor-pointer">
+          <span>Open fiscal year {{ $fyRollover['target_year'] }}</span>
+          <i class="fa-solid fa-arrow-right text-[11px]"></i>
+        </button>
+      </form>
+    </div>
+  @endif
+@endif
+
+{{-- Setup Guide Readiness Banner --}}
+@if(auth()->user()?->hasPermission('settings.manage'))
+  @php
+    $dashGuide = app(\App\Services\SetupGuideService::class);
+    $dashIncomplete = collect($dashGuide->steps())->filter(fn ($s, $n) => $n < 9 && ! $s['done'])->count();
+  @endphp
+  @if($dashIncomplete > 0)
+    <div class="mb-6 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-blue-50 border border-blue-200">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+          <i class="fa-solid fa-list-check"></i>
+        </div>
+        <div>
+          <p class="text-sm font-bold text-slate-900">Barangay Setup Guide: {{ $dashIncomplete }} step(s) remaining</p>
+          <p class="text-xs text-slate-600">Complete team, signatories, and routing to unlock clean official documents.</p>
+        </div>
+      </div>
+      <a href="{{ route('admin.setup-guide.index') }}" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0">
+        <span>Continue Setup Guide</span>
+        <i class="fa-solid fa-arrow-right text-[11px]"></i>
+      </a>
+    </div>
+  @endif
+@endif
+
 {{-- Emergency Alert Banner --}}
 @if($counts['emergency'] > 0)
   <div class="emergency-dashboard-alert mb-6 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-red-50 border border-red-200" role="alert">

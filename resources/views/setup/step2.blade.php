@@ -15,24 +15,24 @@
         <x-ui.form-field label="Administrator Full Name" name="name" required hint="e.g. Hon. Eduardo V. Alvarez">
             <input type="text" name="name" id="name" required
                 value="{{ old('name', $admin?->name ?? 'Hon. Eduardo V. Alvarez') }}"
-                class="w-full rounded-lg border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500" />
+                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
         </x-ui.form-field>
 
         <x-ui.form-field label="Official Email Address" name="email" required hint="Used to sign in to the administrative portal.">
             <input type="email" name="email" id="email" required
                 value="{{ old('email', $admin?->email ?? 'admin@calarian.gov.ph') }}"
-                class="w-full rounded-lg border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500" />
+                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
         </x-ui.form-field>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <x-ui.form-field label="Password" name="password" required hint="Minimum 8 characters.">
                 <input type="password" name="password" id="password" required
-                    class="w-full rounded-lg border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500" />
+                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
             </x-ui.form-field>
 
             <x-ui.form-field label="Confirm Password" name="password_confirmation" required hint="Re-type password.">
                 <input type="password" name="password_confirmation" id="password_confirmation" required
-                    class="w-full rounded-lg border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500" />
+                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
             </x-ui.form-field>
         </div>
 

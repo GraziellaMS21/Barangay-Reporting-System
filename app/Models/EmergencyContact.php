@@ -24,6 +24,20 @@ class EmergencyContact extends Model
         return $query->where('is_active', true);
     }
 
+    public function scopeWithRealNumber(Builder $query): Builder
+    {
+        return $query->whereNotNull('number')
+            ->whereRaw("TRIM(number) != ''")
+            ->whereRaw("LOWER(TRIM(number)) NOT IN ('n/a', 'na', '-', 'none', 'tbd')");
+    }
+
+    public function hasRealNumber(): bool
+    {
+        $normalized = strtolower(trim((string) $this->number));
+
+        return $normalized !== '' && ! in_array($normalized, ['n/a', 'na', '-', 'none', 'tbd'], true);
+    }
+
     public function scopeOrdered(Builder $query): Builder
     {
         return $query->orderBy('sort_order')->orderBy('name')->orderBy('id');

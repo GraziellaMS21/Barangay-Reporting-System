@@ -27,7 +27,7 @@ class ReportController extends Controller
     public function index(): View
     {
         return view('resident.index', [
-            'contacts' => EmergencyContact::query()->active()->ordered()->get(),
+            'contacts' => EmergencyContact::query()->active()->withRealNumber()->ordered()->get(),
         ]);
     }
 
@@ -64,7 +64,7 @@ class ReportController extends Controller
 
         return view('resident.create', [
             'puroks' => $puroks,
-            'contacts' => EmergencyContact::query()->active()->ordered()->get(),
+            'contacts' => EmergencyContact::query()->active()->withRealNumber()->ordered()->get(),
             'categories' => Category::query()
                 ->where('is_active', true)
                 ->orderByRaw("CASE WHEN LOWER(slug) IN ('other', 'others') OR LOWER(name) IN ('other', 'others') THEN 1 ELSE 0 END, name ASC")
@@ -367,11 +367,10 @@ class ReportController extends Controller
         }
 
         $report = DB::transaction(function () use ($data, $request, $photoPaths, $reportType, $isEmergency, $isAnonymous, $consentAt) {
-            $fiscalYear = app(FiscalYearService::class)->forNewRecord();
-            $fiscalYear = app(FiscalYearService::class)->forNewRecord();
+            $fiscalYear = app(FiscalYearService::class)->forResidentReport();
             $residentAccessToken = Report::generateResidentAccessToken();
             $report = Report::create([
-                'fiscal_year_id' => $fiscalYear->id,
+                'fiscal_year_id' => $fiscalYear?->id,
                 'tracking_code' => Report::generateTrackingCode(),
                 'resident_access_token_hash' => hash('sha256', $residentAccessToken),
                 'resident_access_token' => $residentAccessToken,
@@ -522,7 +521,7 @@ class ReportController extends Controller
             ->select(['id', 'tracking_code', 'status', 'created_at'])
             ->where('tracking_code', $trackingCode)
             ->firstOrFail();
-        $contacts = EmergencyContact::query()->active()->ordered()->get();
+        $contacts = EmergencyContact::query()->active()->withRealNumber()->ordered()->get();
 
         return response()->view('resident.success', compact('report', 'contacts'))
             ->header('Referrer-Policy', 'no-referrer');

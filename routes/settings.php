@@ -3,11 +3,16 @@
 use App\Http\Controllers\Admin\BackupController;
 use App\Http\Controllers\Admin\BoundaryDatasetController;
 use App\Http\Controllers\Admin\CalendarController;
+use App\Http\Controllers\Admin\DocumentTypeController;
 use App\Http\Controllers\Admin\FiscalYearController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\GlobalSearchController;
 use App\Http\Controllers\Admin\PendingConfirmationController;
+use App\Http\Controllers\Admin\PositionController;
 use App\Http\Controllers\Admin\PurokController;
+use App\Http\Controllers\Admin\SetupGuideAgencyController;
+use App\Http\Controllers\Admin\SetupGuideCategoryController;
+use App\Http\Controllers\Admin\SetupGuideController;
 use App\Http\Controllers\Admin\TemplateController;
 use App\Http\Controllers\FiscalYearSwitchController;
 use Illuminate\Support\Facades\Route;
@@ -35,6 +40,7 @@ Route::middleware(['auth', 'role:staff'])->group(function () {
     Route::middleware(['permission:fiscal_year.manage'])->prefix('admin/settings/fiscal-years')->name('admin.fiscal-years.')->group(function () {
         Route::get('/', [FiscalYearController::class, 'index'])->name('index');
         Route::post('/', [FiscalYearController::class, 'store'])->name('store');
+        Route::post('/open-next', [FiscalYearController::class, 'openNext'])->name('open-next');
         Route::post('/{fiscal_year}/activate', [FiscalYearController::class, 'activate'])->name('activate');
         Route::post('/{fiscal_year}/close', [FiscalYearController::class, 'close'])->name('close');
         Route::post('/{fiscal_year}/reopen', [FiscalYearController::class, 'reopen'])->name('reopen');
@@ -74,6 +80,43 @@ Route::middleware(['auth', 'role:staff'])->group(function () {
         Route::post('/confirm-all', [PendingConfirmationController::class, 'confirmAll'])->name('confirm-all');
         Route::get('/export', [PendingConfirmationController::class, 'exportCsv'])->name('export');
     });
+
+    // Post-setup Setup Guide
+    Route::middleware(['permission:settings.manage'])->prefix('admin/setup-guide')->name('admin.setup-guide.')->group(function () {
+        Route::get('/', [SetupGuideController::class, 'index'])->name('index');
+        Route::get('/step/{step}', [SetupGuideController::class, 'step'])->whereNumber('step')->name('step');
+        Route::post('/step/{step}', [SetupGuideController::class, 'store'])->whereNumber('step')->name('store');
+        Route::post('/step/{step}/skip', [SetupGuideController::class, 'skip'])->whereNumber('step')->name('skip');
+
+        Route::post('/agencies', [SetupGuideAgencyController::class, 'store'])->name('agencies.store');
+        Route::patch('/agencies/{agency}', [SetupGuideAgencyController::class, 'update'])->name('agencies.update');
+        Route::patch('/agencies/{agency}/toggle', [SetupGuideAgencyController::class, 'toggle'])->name('agencies.toggle');
+        Route::delete('/agencies/{agency}', [SetupGuideAgencyController::class, 'destroy'])->name('agencies.destroy');
+
+        Route::post('/categories', [SetupGuideCategoryController::class, 'store'])->name('categories.store');
+        Route::patch('/categories/{category}/toggle', [SetupGuideCategoryController::class, 'toggle'])->name('categories.toggle');
+        Route::delete('/categories/{category}', [SetupGuideCategoryController::class, 'destroy'])->name('categories.destroy');
+    });
+
+    // Positions (shared between Setup Guide Step 1 and User Accounts)
+    Route::middleware(['permission:settings.manage'])->prefix('admin/settings/positions')->name('admin.positions.')->group(function () {
+        Route::post('/', [PositionController::class, 'store'])->name('store');
+        Route::patch('/{position}', [PositionController::class, 'update'])->name('update');
+        Route::patch('/{position}/toggle', [PositionController::class, 'toggle'])->name('toggle');
+        Route::delete('/{position}', [PositionController::class, 'destroy'])->name('destroy');
+    });
+
+    // Document Types (shared between Setup Guide Step 2, Signatories, and Printables)
+    Route::middleware(['permission:settings.manage'])->prefix('admin/settings/document-types')->name('admin.document-types.')->group(function () {
+        Route::post('/', [DocumentTypeController::class, 'store'])->name('store');
+        Route::patch('/{documentType}', [DocumentTypeController::class, 'update'])->name('update');
+        Route::patch('/{documentType}/toggle', [DocumentTypeController::class, 'toggle'])->name('toggle');
+        Route::delete('/{documentType}', [DocumentTypeController::class, 'destroy'])->name('destroy');
+    });
+
+    Route::get('/admin/document-types/{documentType:key}/print/{case?}', [DocumentTypeController::class, 'printGeneric'])
+        ->middleware(['permission:cases.view'])
+        ->name('admin.document-types.print');
 
     // Response templates (read-only JSON available to all staff)
     Route::get('/admin/settings/templates/json', [TemplateController::class, 'json'])->name('admin.templates.json');

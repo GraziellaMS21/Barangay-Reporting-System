@@ -10,7 +10,6 @@ class StatusLog extends Model
     protected $fillable = [
         'report_id',
         'user_id',
-        'office_id',
         'from_status',
         'to_status',
         'no_action_reason',
@@ -51,11 +50,6 @@ class StatusLog extends Model
     public function poster(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
-    }
-
-    public function office(): BelongsTo
-    {
-        return $this->belongsTo(Office::class);
     }
 
     public function getUpdateTitleAttribute(): string

@@ -25,7 +25,7 @@ class Summons extends Model
         'issued_by',
         'hearing_at',
         'venue',
-        'served_by_personnel_id',
+        'served_by_user_id',
         'served_on',
         'service_method',
         'served_by',
@@ -71,7 +71,7 @@ class Summons extends Model
 
     public function servedBy(): BelongsTo
     {
-        return $this->belongsTo(Personnel::class, 'served_by_personnel_id');
+        return $this->belongsTo(User::class, 'served_by_user_id');
     }
 
     public function hearings(): HasMany

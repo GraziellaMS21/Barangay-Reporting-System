@@ -5,18 +5,18 @@ namespace App\Http\Controllers;
 use App\Models\EmergencyContact;
 use App\Models\FiscalYear;
 use App\Models\Permission;
-use App\Models\Personnel;
-use App\Models\Position;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\FiscalYearService;
 use App\Services\SettingsService;
+use App\Support\BarangayPosition;
 use Database\Seeders\RequiredDataSeeder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class SetupController extends Controller
@@ -61,10 +61,10 @@ class SetupController extends Controller
                     ['label' => 'Admin Account', 'step' => 2],
                     ['label' => 'Barangay Profile', 'step' => 3],
                     ['label' => 'Fiscal Year', 'step' => 4],
-                    ['label' => 'Personnel & Review', 'step' => 5],
+                    ['label' => 'Review & Finalize', 'step' => 5],
                     ['label' => 'Staff Onboarding', 'step' => '5b'],
                 ],
-                'positions' => Position::orderBy('sort_order')->get(),
+                'positions' => BarangayPosition::options(),
                 'presets' => config('permission_presets.presets', []),
                 'staffMembers' => User::where('role', 'staff')->get(),
             ]);
@@ -115,8 +115,6 @@ class SetupController extends Controller
             $data['currentYear'] = (int) now()->year;
             $data['fiscalYear'] = $this->fiscalYearService->active() ?? FiscalYear::first();
         } elseif ($stepNum === 5) {
-            $data['positions'] = Position::orderBy('sort_order')->get();
-            $data['personnel'] = Personnel::with('position')->get();
             $data['admin'] = User::where('role', 'admin')->first();
             $data['activeYear'] = $this->fiscalYearService->active();
         }
@@ -263,7 +261,7 @@ class SetupController extends Controller
                 'name' => ['required', 'string', 'max:255'],
                 'email' => ['required', 'email', 'max:255', 'unique:users,email'],
                 'password' => ['required', 'string', 'min:8'],
-                'position_id' => ['nullable', 'exists:positions,id'],
+                'position' => ['nullable', 'string', Rule::in(BarangayPosition::values())],
                 'preset' => ['nullable', 'string', 'in:'.implode(',', array_keys(config('permission_presets.presets', [])))],
             ]);
 
@@ -272,6 +270,7 @@ class SetupController extends Controller
                 'email' => $validated['email'],
                 'password' => Hash::make($validated['password']),
                 'role' => 'staff',
+                'position' => $validated['position'] ?? null,
                 'is_active' => true,
                 'must_change_password' => true,
             ]);
@@ -311,22 +310,17 @@ class SetupController extends Controller
         }
 
         // Run required seed data if not yet seeded
-        if (Position::count() === 0) {
+        if (Permission::count() === 0) {
             app(RequiredDataSeeder::class)->run();
         }
 
-        // Auto-enroll primary admin as Punong Barangay personnel for signatory resolution
+        // Auto-assign Punong Barangay position & signatory status to primary admin
         $admin = User::where('role', 'admin')->first();
-        $pbPosition = Position::where('code', 'punong_barangay')->first();
-        if ($admin && $pbPosition && ! Personnel::where('user_id', $admin->id)->exists()) {
-            Personnel::create([
-                'user_id' => $admin->id,
-                'position_id' => $pbPosition->id,
-                'full_name' => $admin->name,
-                'email' => $admin->email,
-                'term_start' => now()->startOfYear(),
+        if ($admin && empty($admin->position)) {
+            $admin->update([
+                'position' => BarangayPosition::PUNONG_BARANGAY,
+                'term_start' => $admin->term_start ?? now()->startOfYear(),
                 'is_signatory' => true,
-                'is_active' => true,
             ]);
         }
 

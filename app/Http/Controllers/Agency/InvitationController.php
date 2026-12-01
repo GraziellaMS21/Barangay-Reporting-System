@@ -22,7 +22,7 @@ class InvitationController extends Controller
         $invitation = AgencyInvitation::where('token_hash', $tokenHash)
             ->whereNull('accepted_at')
             ->where('expires_at', '>', now())
-            ->with(['office', 'inviter'])
+            ->with(['partnerAgency', 'inviter'])
             ->first();
 
         if (! $invitation) {
@@ -58,15 +58,15 @@ class InvitationController extends Controller
                 'email' => $invitation->email,
                 'password' => Hash::make($validated['password']),
                 'role' => 'agency',
-                'office_id' => $invitation->office_id,
+                'partner_agency_id' => $invitation->partner_agency_id,
                 'is_active' => false,
                 'email_verified_at' => now(),
             ]);
 
             $registration = AgencyRegistration::create([
                 'user_id' => $user->id,
-                'office_id' => $invitation->office_id,
-                'agency_name_claimed' => $invitation->office->name,
+                'partner_agency_id' => $invitation->partner_agency_id,
+                'agency_name_claimed' => $invitation->partnerAgency?->name ?? 'Partner Agency',
                 'position_title' => $validated['position_title'],
                 'contact_number' => $validated['contact_number'],
                 'id_document_path' => 'vouched_by_invitation:'.$invitation->invited_by,
@@ -81,7 +81,7 @@ class InvitationController extends Controller
                 'agency.invitation_accepted',
                 $registration,
                 [],
-                ['office_id' => $invitation->office_id, 'invited_by' => $invitation->invited_by]
+                ['partner_agency_id' => $invitation->partner_agency_id, 'invited_by' => $invitation->invited_by]
             );
         });
 

@@ -260,7 +260,7 @@ class CaseController extends Controller
             'hearings.summons',
             'escalations.destination',
             'escalations.requestedByParty.party',
-            'escalations.signedByPersonnel',
+            'escalations.signedByUser',
             'statusLogs.user',
             'notes.user',
             'sourceReport',

@@ -86,14 +86,13 @@ class StaffDashboard
             }
         }
 
-        if ($type === DashboardType::Office && $canViewReports && $user->office_id !== null) {
-            $officeReports = Report::query()->where('office_id', $user->office_id);
-            $assigned = (clone $officeReports)->where('assigned_to', $user->id);
-            $open = (clone $officeReports)->open();
+        if ($type === DashboardType::Office && $canViewReports) {
+            $assigned = Report::query()->where('assigned_to', $user->id);
+            $open = (clone $assigned)->open();
             $counts['My assigned concerns'] = (clone $assigned)->count();
-            $counts['Open concerns in my office'] = (clone $open)->count();
+            $counts['My open concerns'] = (clone $open)->count();
             $lists['My assigned concerns'] = $assigned->latest()->limit(5)->pluck('tracking_code');
-            $lists['Open concerns in my office'] = $open->latest()->limit(5)->pluck('tracking_code');
+            $lists['My open concerns'] = $open->latest()->limit(5)->pluck('tracking_code');
         }
 
         if ($type === DashboardType::Minimal) {

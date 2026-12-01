@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AgencyRegistration;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Report;
 use App\Models\User;
@@ -46,11 +46,10 @@ class StaffDashboardTest extends TestCase
 
     public function test_office_workers_land_in_their_own_assignment_workspace(): void
     {
-        $office = Office::create(['name' => 'Infrastructure', 'type' => 'internal', 'is_internal' => true]);
-        $worker = $this->staff('office_staff', ['office_id' => $office->id]);
-        $colleague = $this->staff('office_staff', ['office_id' => $office->id]);
-        Report::factory()->create(['office_id' => $office->id, 'assigned_to' => $worker->id, 'tracking_code' => 'OFFICE-OWN']);
-        Report::factory()->create(['office_id' => $office->id, 'assigned_to' => $colleague->id, 'tracking_code' => 'OFFICE-OTHER']);
+        $worker = $this->staff('office_staff');
+        $colleague = $this->staff('office_staff');
+        Report::factory()->create(['assigned_to' => $worker->id, 'tracking_code' => 'OFFICE-OWN']);
+        Report::factory()->create(['assigned_to' => $colleague->id, 'tracking_code' => 'OFFICE-OTHER']);
 
         $this->post('/login', ['email' => $worker->email, 'password' => 'password'])
             ->assertRedirect(route('assignments.dashboard'));
@@ -73,9 +72,9 @@ class StaffDashboardTest extends TestCase
     public function test_agency_accounts_land_in_the_referral_inbox(): void
     {
         foreach (['cswdo', 'engineering', 'health'] as $account) {
-            $office = Office::create(['name' => $account, 'type' => 'city', 'is_internal' => false]);
-            $user = User::factory()->create(['role' => 'agency', 'office_id' => $office->id, 'email' => $account.'@zamboanga.gov.ph']);
-            AgencyRegistration::factory()->create(['user_id' => $user->id, 'office_id' => $office->id, 'status' => 'approved']);
+            $agency = PartnerAgency::create(['name' => $account, 'is_active' => true]);
+            $user = User::factory()->create(['role' => 'agency', 'partner_agency_id' => $agency->id, 'email' => $account.'@zamboanga.gov.ph']);
+            AgencyRegistration::factory()->create(['user_id' => $user->id, 'partner_agency_id' => $agency->id, 'status' => 'approved']);
             $this->withSession(['url.intended' => route('admin.dashboard')])
                 ->post('/login', ['email' => $user->email, 'password' => 'password'])
                 ->assertRedirect(route('agency.dashboard'));

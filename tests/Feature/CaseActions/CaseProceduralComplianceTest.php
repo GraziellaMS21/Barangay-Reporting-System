@@ -118,7 +118,7 @@ class CaseProceduralComplianceTest extends TestCase
         $case = BarangayCase::factory()->create([
             'status' => CaseStatus::UNSETTLED,
             'endorsed_to_pangkat_on' => null,
-            'pangkat_chairman_personnel_id' => null,
+            'pangkat_chairman_user_id' => null,
         ]);
 
         $response = $this->actingAs($this->user)->get(route('admin.cases.escalations.create', $case));

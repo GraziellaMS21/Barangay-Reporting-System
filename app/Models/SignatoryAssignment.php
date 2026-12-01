@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasConfirmation;
+use App\Support\BarangayPosition;
 use Database\Factories\SignatoryAssignmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,7 +17,8 @@ class SignatoryAssignment extends Model
     protected $fillable = [
         'document_type',
         'role_label',
-        'position_id',
+        'user_id',
+        'position',
         'sort_order',
         'is_confirmed',
     ];
@@ -29,8 +31,13 @@ class SignatoryAssignment extends Model
         ];
     }
 
-    public function position(): BelongsTo
+    public function user(): BelongsTo
     {
-        return $this->belongsTo(Position::class);
+        return $this->belongsTo(User::class);
+    }
+
+    public function getPositionLabelAttribute(): ?string
+    {
+        return BarangayPosition::label($this->position);
     }
 }

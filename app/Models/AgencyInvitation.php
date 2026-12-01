@@ -13,7 +13,7 @@ class AgencyInvitation extends Model
     use HasFactory;
 
     protected $fillable = [
-        'office_id',
+        'partner_agency_id',
         'email',
         'token_hash',
         'invited_by',
@@ -29,9 +29,9 @@ class AgencyInvitation extends Model
         ];
     }
 
-    public function office(): BelongsTo
+    public function partnerAgency(): BelongsTo
     {
-        return $this->belongsTo(Office::class);
+        return $this->belongsTo(PartnerAgency::class, 'partner_agency_id');
     }
 
     public function inviter(): BelongsTo

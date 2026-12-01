@@ -53,12 +53,9 @@ class RouteStubsTest extends TestCase
         $this->get("/admin/parties/{$party->id}")->assertOk();
         $this->get('/admin/settings/general')->assertOk();
         $this->get('/admin/settings/fiscal-years')->assertOk();
-        $this->get('/admin/settings/numbering')->assertOk();
         $this->get('/admin/settings/pending')->assertOk();
         $this->get('/admin/settings/templates')->assertOk();
         $this->get('/admin/settings/backups')->assertOk();
-        $this->get('/admin/personnel')->assertOk();
-        $this->get('/admin/positions')->assertOk();
         $this->get('/admin/signatories')->assertOk();
         $this->get('/admin/users')->assertOk();
         $this->get('/admin/reports-center')->assertOk();
@@ -76,7 +73,6 @@ class RouteStubsTest extends TestCase
 
         $this->get('/admin/settings/general')->assertStatus(403);
         $this->get('/admin/settings/fiscal-years')->assertStatus(403);
-        $this->get('/admin/settings/numbering')->assertStatus(403);
         $this->get('/admin/settings/backups')->assertStatus(403);
     }
 
@@ -85,7 +81,6 @@ class RouteStubsTest extends TestCase
         $this->actingAsAgency();
 
         $this->get('/admin/cases')->assertStatus(403);
-        $this->get('/admin/personnel')->assertStatus(403);
         $this->get('/admin/settings/general')->assertStatus(403);
         $this->get('/agency/referrals')->assertOk();
         $this->get('/agency/team')->assertOk();

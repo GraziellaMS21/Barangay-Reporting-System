@@ -3,7 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\AgencyRegistration;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -18,7 +18,7 @@ class AgencyRegistrationFactory extends Factory
     {
         return [
             'user_id' => User::factory()->create(['role' => 'agency']),
-            'office_id' => Office::first()?->id ?? null,
+            'partner_agency_id' => PartnerAgency::first()?->id ?? null,
             'agency_name_claimed' => fake()->company(),
             'position_title' => 'Liaison Officer',
             'contact_number' => '0918'.fake()->numerify('#######'),

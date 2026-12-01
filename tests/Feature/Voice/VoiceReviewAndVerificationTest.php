@@ -3,7 +3,7 @@
 namespace Tests\Feature\Voice;
 
 use App\Models\Category;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Purok;
 use App\Models\Report;
@@ -53,7 +53,7 @@ class VoiceReviewAndVerificationTest extends TestCase
             ['slug' => 'drainage'],
             ['name' => 'Drainage', 'is_active' => true]
         );
-        $this->office = Office::firstOrCreate(
+        $this->office = PartnerAgency::firstOrCreate(
             ['name' => 'Barangay Works & Drainage'],
             ['type' => 'internal', 'is_active' => true]
         );

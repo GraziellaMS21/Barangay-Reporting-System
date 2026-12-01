@@ -60,7 +60,7 @@ class BarangayCase extends Model
         'cfa_issued_at',
         'encoded_by',
         'assigned_to',
-        'pangkat_chairman_personnel_id',
+        'pangkat_chairman_user_id',
         'settled_on',
         'settlement_terms',
         'settlement_amount',
@@ -126,7 +126,7 @@ class BarangayCase extends Model
 
     public function pangkatChairman(): BelongsTo
     {
-        return $this->belongsTo(Personnel::class, 'pangkat_chairman_personnel_id');
+        return $this->belongsTo(User::class, 'pangkat_chairman_user_id');
     }
 
     public function caseParties(): HasMany

@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Purok;
 use App\Models\Report;
@@ -31,7 +31,7 @@ class NoActionStatusWorkflowTest extends TestCase
             Permission::firstOrCreate(['slug' => 'reports.view'], ['label' => 'View Resident Reports Queue', 'group' => 'reports'])->id,
         ]);
         $this->purok = Purok::factory()->create(['name' => 'Purok 1']);
-        $office = Office::create([
+        $office = PartnerAgency::create([
             'name' => 'Barangay Works',
             'type' => 'barangay',
             'is_internal' => true,

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\BoundaryDataset;
 use App\Models\Purok;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
@@ -18,7 +19,7 @@ class PurokController extends Controller
         protected AuditLogger $audit
     ) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
         $puroks = Purok::query()
             ->withCount('reports')
@@ -27,7 +28,21 @@ class PurokController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('admin.settings.puroks.index', compact('puroks'));
+        $activeDataset = BoundaryDataset::with(['activatedBy', 'createdBy'])
+            ->where('is_active', true)
+            ->first();
+
+        $datasets = BoundaryDataset::with(['activatedBy', 'createdBy'])
+            ->latest()
+            ->get();
+
+        $selectedDataset = $request->filled('dataset')
+            ? $datasets->firstWhere('id', (int) $request->input('dataset'))
+            : ($activeDataset ?? $datasets->first());
+
+        $tab = $request->input('tab', $request->filled('dataset') ? 'boundaries' : 'puroks');
+
+        return view('admin.settings.puroks.index', compact('puroks', 'activeDataset', 'datasets', 'selectedDataset', 'tab'));
     }
 
     public function store(Request $request): RedirectResponse

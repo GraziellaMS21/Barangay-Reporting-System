@@ -59,7 +59,7 @@
         </p>
         @if($hearing?->presidedBy)
             <p style="margin: 0.25rem 0 0; font-size: 0.85rem; color: #134e4a;">
-                Presiding: {{ $hearing->presidedBy->full_name }} ({{ $hearing->presidedBy->position?->name ?? 'Lupon Member' }})
+                Presiding: {{ $hearing->presidedBy->name }} ({{ $hearing->presidedBy->position_label ?? 'Lupon Member' }})
             </p>
         @endif
     </div>

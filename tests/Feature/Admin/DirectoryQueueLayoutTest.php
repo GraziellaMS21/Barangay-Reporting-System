@@ -8,7 +8,7 @@ use App\Models\Blotter;
 use App\Models\ComplaintIntake;
 use App\Models\FiscalYear;
 use App\Models\Hearing;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Referral;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -23,13 +23,13 @@ class DirectoryQueueLayoutTest extends TestCase
         $admin = User::factory()->admin()->create();
         $year = FiscalYear::factory()->create(['status' => 'active']);
         $case = BarangayCase::factory()->create();
-        $office = Office::create(['name' => 'Fixture agency', 'type' => 'external', 'is_external' => true]);
+        $office = PartnerAgency::create(['name' => 'Fixture agency', 'is_active' => true]);
         Hearing::factory()->count(21)->create([
             'case_id' => $case->id, 'scheduled_at' => now()->addDay(), 'venue' => 'QueueFixture Hall',
         ]);
         User::factory()->staff()->count(26)->create(['name' => 'QueueFixture Member']);
         AgencyRegistration::factory()->count(21)->create([
-            'office_id' => $office->id, 'agency_name_claimed' => 'QueueFixture Agency', 'status' => 'approved',
+            'partner_agency_id' => $office->id, 'agency_name_claimed' => 'QueueFixture Agency', 'status' => 'approved',
         ]);
         foreach (range(1, 21) as $number) {
             Blotter::create([
@@ -44,7 +44,7 @@ class DirectoryQueueLayoutTest extends TestCase
                 'what_happened' => 'Complaint narrative.', 'submitted_at' => now(),
             ]);
             Referral::create([
-                'reference_no' => 'QueueFixture-R-'.$number, 'office_id' => $office->id, 'case_id' => $case->id,
+                'reference_no' => 'QueueFixture-R-'.$number, 'partner_agency_id' => $office->id, 'case_id' => $case->id,
                 'fiscal_year_id' => $year->id, 'referral_text' => 'Queue fixture referral.', 'status' => 'sent', 'sent_at' => now(),
             ]);
         }

@@ -84,7 +84,7 @@ class CaseWorkflowController extends Controller
             'scheduled_date' => ['nullable', 'date'],
             'scheduled_time' => ['nullable', 'string'],
             'venue' => ['required', 'string', 'max:255'],
-            'presided_by' => ['nullable', 'exists:personnel,id'],
+            'presided_by' => ['nullable', 'exists:users,id'],
             'respondent_case_party_id' => [
                 'nullable',
                 'integer',
@@ -172,7 +172,7 @@ class CaseWorkflowController extends Controller
                 'scheduled_at' => $scheduledCarbon,
                 'venue' => $validated['venue'],
                 'status' => 'scheduled',
-                'presided_by_personnel_id' => $validated['presided_by'] ?? null,
+                'presided_by_user_id' => $validated['presided_by'] ?? null,
             ]);
 
             // 2. Create Summons #N linked 1:1 with Hearing #N

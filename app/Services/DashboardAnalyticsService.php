@@ -44,14 +44,6 @@ class DashboardAnalyticsService
             }
         }
 
-        if (filled($filters['office_id'] ?? null)) {
-            if ($filters['office_id'] === 'unassigned') {
-                $query->whereNull('reports.office_id');
-            } else {
-                $query->where('reports.office_id', $filters['office_id']);
-            }
-        }
-
         if (filled($filters['assigned_to'] ?? null)) {
             if ($filters['assigned_to'] === 'unassigned') {
                 $query->whereNull('reports.assigned_to');

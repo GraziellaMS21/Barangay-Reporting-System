@@ -5,13 +5,13 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\CaseType;
 use App\Models\EscalationDestination;
-use App\Models\Position;
 use App\Models\ReportTemplate;
 use App\Models\Setting;
 use App\Models\SignatoryAssignment;
 use App\Services\SettingsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -25,14 +25,12 @@ class PendingConfirmationController extends Controller
     public function index(): View
     {
         $pendingSettings = Setting::where('is_confirmed', false)->where('key', '!=', 'system.setup_completed')->get();
-        $pendingPositions = Position::where('is_confirmed', false)->get();
         $pendingCaseTypes = CaseType::where('is_confirmed', false)->get();
-        $pendingSignatories = SignatoryAssignment::with('position')->where('is_confirmed', false)->get();
+        $pendingSignatories = SignatoryAssignment::with('user')->where('is_confirmed', false)->get();
         $pendingDestinations = EscalationDestination::where('is_confirmed', false)->get();
         $pendingTemplates = ReportTemplate::where('is_confirmed', false)->get();
 
         $totalPending = $pendingSettings->count()
-            + $pendingPositions->count()
             + $pendingCaseTypes->count()
             + $pendingSignatories->count()
             + $pendingDestinations->count()
@@ -40,7 +38,6 @@ class PendingConfirmationController extends Controller
 
         return view('admin.settings.pending', compact(
             'pendingSettings',
-            'pendingPositions',
             'pendingCaseTypes',
             'pendingSignatories',
             'pendingDestinations',
@@ -52,7 +49,7 @@ class PendingConfirmationController extends Controller
     public function confirm(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'type' => ['required', 'string', 'in:setting,position,case_type,signatory,destination,template'],
+            'type' => ['required', 'string', 'in:setting,case_type,signatory,destination,template'],
             'id' => ['required'],
         ]);
 
@@ -60,7 +57,6 @@ class PendingConfirmationController extends Controller
 
         match ($validated['type']) {
             'setting' => $this->confirmModel(Setting::find($validated['id']), $user),
-            'position' => $this->confirmModel(Position::find($validated['id']), $user),
             'case_type' => $this->confirmModel(CaseType::find($validated['id']), $user),
             'signatory' => $this->confirmModel(SignatoryAssignment::find($validated['id']), $user),
             'destination' => $this->confirmModel(EscalationDestination::find($validated['id']), $user),
@@ -73,14 +69,13 @@ class PendingConfirmationController extends Controller
     public function confirmGroup(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'group' => ['required', 'string', 'in:settings,positions,case_types,signatories,destinations,templates'],
+            'group' => ['required', 'string', 'in:settings,case_types,signatories,destinations,templates'],
         ]);
 
         $user = $request->user();
 
         match ($validated['group']) {
             'settings' => Setting::where('is_confirmed', false)->where('key', '!=', 'system.setup_completed')->get()->each(fn ($m) => $this->confirmModel($m, $user)),
-            'positions' => Position::where('is_confirmed', false)->get()->each(fn ($m) => $this->confirmModel($m, $user)),
             'case_types' => CaseType::where('is_confirmed', false)->get()->each(fn ($m) => $this->confirmModel($m, $user)),
             'signatories' => SignatoryAssignment::where('is_confirmed', false)->get()->each(fn ($m) => $this->confirmModel($m, $user)),
             'destinations' => EscalationDestination::where('is_confirmed', false)->get()->each(fn ($m) => $this->confirmModel($m, $user)),
@@ -96,7 +91,6 @@ class PendingConfirmationController extends Controller
 
         DB::transaction(function () use ($user): void {
             Setting::where('is_confirmed', false)->where('key', '!=', 'system.setup_completed')->get()->each(fn ($m) => $this->confirmModel($m, $user));
-            Position::where('is_confirmed', false)->get()->each(fn ($m) => $this->confirmModel($m, $user));
             CaseType::where('is_confirmed', false)->get()->each(fn ($m) => $this->confirmModel($m, $user));
             SignatoryAssignment::where('is_confirmed', false)->get()->each(fn ($m) => $this->confirmModel($m, $user));
             EscalationDestination::where('is_confirmed', false)->get()->each(fn ($m) => $this->confirmModel($m, $user));
@@ -122,19 +116,17 @@ class PendingConfirmationController extends Controller
                 fputcsv($handle, ['Setting', $s->label ?? $s->key, $s->value, $s->source_question ?? 'N/A', $s->group ?? 'general']);
             }
 
-            // Positions
-            foreach (Position::where('is_confirmed', false)->get() as $p) {
-                fputcsv($handle, ['Position', $p->name, $p->code, 'Q14: Positions & Lupon', 'Governance']);
-            }
-
             // Case Types
             foreach (CaseType::where('is_confirmed', false)->get() as $c) {
                 fputcsv($handle, ['Case Type', $c->name, $c->slug, 'Q18: Dispute Categories', 'Cases']);
             }
 
             // Signatories
-            foreach (SignatoryAssignment::where('is_confirmed', false)->get() as $sa) {
-                fputcsv($handle, ['Signatory', $sa->document_type.' - '.$sa->role_label, $sa->position?->name ?? 'Unassigned', 'Q15: Official Signatories', 'Documents']);
+            foreach (SignatoryAssignment::with('user')->where('is_confirmed', false)->get() as $sa) {
+                $assigneeLabel = $sa->user
+                    ? $sa->user->name.($sa->user->position_label ? " ({$sa->user->position_label})" : '')
+                    : ($sa->position_label ? "Position: {$sa->position_label}" : 'Unassigned');
+                fputcsv($handle, ['Signatory', $sa->document_type.' - '.$sa->role_label, $assigneeLabel, 'Q15: Official Signatories', 'Documents']);
             }
 
             // Destinations
@@ -162,5 +154,9 @@ class PendingConfirmationController extends Controller
             'confirmed_by' => $user?->id,
             'confirmed_at' => now(),
         ]);
+
+        if ($model instanceof Setting) {
+            Cache::forget("setting.{$model->key}");
+        }
     }
 }

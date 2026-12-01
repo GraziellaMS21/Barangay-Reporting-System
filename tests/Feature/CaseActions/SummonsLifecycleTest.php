@@ -5,7 +5,6 @@ namespace Tests\Feature\CaseActions;
 use App\Models\BarangayCase;
 use App\Models\CaseParty;
 use App\Models\Party;
-use App\Models\Personnel;
 use App\Models\Summons;
 use App\Models\User;
 use App\Support\CaseStatus;
@@ -29,7 +28,7 @@ class SummonsLifecycleTest extends TestCase
             'party_id' => $party->id,
             'role' => 'respondent',
         ]);
-        $personnel = Personnel::factory()->create();
+        $server = User::factory()->create(['role' => 'staff', 'is_active' => true]);
         $summons = Summons::factory()->create([
             'case_id' => $case->id,
             'respondent_case_party_id' => $respondent->id,
@@ -39,7 +38,7 @@ class SummonsLifecycleTest extends TestCase
         $response = $this->actingAs($admin)->post(route('admin.cases.summons.service', [$case, $summons]), [
             'service_result' => 'received',
             'served_on' => now()->toDateString(),
-            'served_by_personnel_id' => $personnel->id,
+            'served_by_user_id' => $server->id,
             'remarks' => 'Served in person at residence.',
         ]);
 
@@ -47,7 +46,7 @@ class SummonsLifecycleTest extends TestCase
         $this->assertDatabaseHas('summons', [
             'id' => $summons->id,
             'service_result' => 'received',
-            'served_by_personnel_id' => $personnel->id,
+            'served_by_user_id' => $server->id,
             'remarks' => 'Served in person at residence.',
         ]);
     }

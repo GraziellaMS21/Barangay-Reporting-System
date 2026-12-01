@@ -20,7 +20,7 @@ class HearingFactory extends Factory
             'summons_id' => null,
             'scheduled_at' => now()->addDays(7),
             'venue' => 'Barangay Hall Mediation Room',
-            'presided_by_personnel_id' => null,
+            'presided_by_user_id' => null,
             'status' => 'scheduled',
             'outcome_note' => null,
         ];

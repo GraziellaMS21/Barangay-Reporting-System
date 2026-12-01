@@ -43,36 +43,9 @@ class SettingsManagementTest extends TestCase
         $this->assertSame('a4', setting('reports.paper_size'));
     }
 
-    public function test_admin_can_view_and_update_numbering_schemes(): void
+    public function test_numbering_schemes_routes_are_removed(): void
     {
-        $response = $this->get(route('admin.numbering.edit'));
-        $response->assertStatus(200);
-        $response->assertSee('Document Numbering Schemes');
-
-        $updateResponse = $this->post(route('admin.numbering.update'), [
-            'referral_format' => 'REF-{YEAR}-{SEQ:5}',
-            'case_format' => '{MM}-{SEQ:4}-{YEAR}',
-            'blotter_format' => 'BLOT-{YEAR}-{SEQ:3}',
-            'complaint_format' => 'CMP-{YEAR}-{SEQ:4}',
-            'summons_format' => 'SUM-{YEAR}-{SEQ:4}',
-        ]);
-
-        $updateResponse->assertRedirect(route('admin.numbering.edit'));
-        $this->assertSame('REF-{YEAR}-{SEQ:5}', setting('numbering.referral.format'));
-        $this->assertSame('{MM}-{SEQ:4}-{YEAR}', setting('numbering.case.format'));
-    }
-
-    public function test_numbering_scheme_validation_rejects_missing_sequence_token(): void
-    {
-        $response = $this->post(route('admin.numbering.update'), [
-            'referral_format' => 'REF-{YEAR}',
-            'case_format' => '{MM}-{SEQ:4}-{YEAR}',
-            'blotter_format' => 'BLOT-{YEAR}-{SEQ:3}',
-            'complaint_format' => 'CMP-{YEAR}-{SEQ:4}',
-            'summons_format' => 'SUM-{YEAR}-{SEQ:4}',
-        ]);
-
-        $response->assertSessionHasErrors(['referral_format']);
+        $this->get('/admin/settings/numbering')->assertNotFound();
     }
 
     public function test_admin_can_manage_calendar_holidays(): void

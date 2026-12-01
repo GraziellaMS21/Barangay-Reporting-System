@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\BarangayPosition;
 use App\Support\UserRole;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -9,7 +10,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -23,8 +23,15 @@ class User extends Authenticatable implements MustVerifyEmail
         'email',
         'password',
         'role',
+        'position',
+        'contact_number',
+        'term_start',
+        'term_end',
+        'is_signatory',
+        'signature_path',
+        'notes',
         'is_active',
-        'office_id',
+        'partner_agency_id',
         'must_change_password',
         'last_login_at',
     ];
@@ -44,6 +51,9 @@ class User extends Authenticatable implements MustVerifyEmail
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'term_start' => 'date',
+            'term_end' => 'date',
+            'is_signatory' => 'boolean',
             'is_active' => 'boolean',
             'must_change_password' => 'boolean',
             'last_login_at' => 'datetime',
@@ -60,11 +70,6 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->role === UserRole::STAFF || $this->role === UserRole::ADMIN;
     }
 
-    public function isPersonnel(): bool
-    {
-        return $this->role === UserRole::STAFF || $this->personnel()->exists();
-    }
-
     public function isAgency(): bool
     {
         return $this->role === UserRole::AGENCY;
@@ -72,20 +77,17 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function hasPosition(string $code): bool
     {
-        if ($this->relationLoaded('personnel') && $this->personnel?->relationLoaded('position')) {
-            return $this->personnel?->position?->code === $code;
-        }
+        return $this->position === $code;
+    }
 
-        if ($this->relationLoaded('position') && $this->position !== null) {
-            return $this->position->code === $code;
-        }
-
-        return $this->personnel()->whereHas('position', fn ($q) => $q->where('code', $code))->exists();
+    public function getPositionLabelAttribute(): ?string
+    {
+        return BarangayPosition::label($this->position);
     }
 
     public function isSecretary(): bool
     {
-        if ($this->hasPosition('barangay_secretary')) {
+        if ($this->hasPosition(BarangayPosition::BARANGAY_SECRETARY)) {
             return true;
         }
 
@@ -116,26 +118,9 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->belongsToMany(Permission::class, 'permission_user');
     }
 
-    public function personnel(): HasOne
+    public function partnerAgency(): BelongsTo
     {
-        return $this->hasOne(Personnel::class);
-    }
-
-    public function position(): HasOneThrough
-    {
-        return $this->hasOneThrough(
-            Position::class,
-            Personnel::class,
-            'user_id',
-            'id',
-            'id',
-            'position_id'
-        );
-    }
-
-    public function office(): BelongsTo
-    {
-        return $this->belongsTo(Office::class);
+        return $this->belongsTo(PartnerAgency::class, 'partner_agency_id');
     }
 
     public function agencyRegistration(): HasOne

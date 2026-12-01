@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\People\UpdateSignatoriesRequest;
-use App\Models\Position;
 use App\Models\SignatoryAssignment;
+use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\SignatoryResolver;
+use App\Support\BarangayPosition;
+use App\Support\UserRole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -68,8 +70,14 @@ class SignatoryController extends Controller
     public function edit(): View
     {
         $definitions = self::documentMatrixDefinitions();
-        $positions = Position::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
-        $allAssignments = SignatoryAssignment::query()->with('position')->get();
+        $positions = BarangayPosition::options();
+        $signatoryUsers = User::query()
+            ->whereIn('role', [UserRole::ADMIN, UserRole::STAFF])
+            ->where('is_active', true)
+            ->orderByDesc('is_signatory')
+            ->orderBy('name')
+            ->get(['id', 'name', 'position', 'is_signatory']);
+        $allAssignments = SignatoryAssignment::query()->with('user')->get();
 
         $matrixRows = [];
         $resolvedPreviews = [];
@@ -109,6 +117,7 @@ class SignatoryController extends Controller
         return view('admin.signatories.edit', compact(
             'matrixRows',
             'positions',
+            'signatoryUsers',
             'resolvedPreviews',
             'unconfirmedCount'
         ));
@@ -138,7 +147,7 @@ class SignatoryController extends Controller
                     continue;
                 }
 
-                foreach ($roles as $roleKey => $positionId) {
+                foreach ($roles as $roleKey => $selection) {
                     $humanLabel = $roleLabels[$roleKey] ?? ucwords(str_replace('_', ' ', (string) $roleKey));
 
                     $existing = SignatoryAssignment::query()
@@ -151,7 +160,7 @@ class SignatoryController extends Controller
                         ]))
                         ->first();
 
-                    if (empty($positionId)) {
+                    if (empty($selection)) {
                         if ($existing) {
                             $old = $existing->toArray();
                             $existing->delete();
@@ -161,11 +170,14 @@ class SignatoryController extends Controller
                         continue;
                     }
 
+                    [$userId, $positionCode] = $this->parseSelection((string) $selection);
+
                     if ($existing) {
                         $old = $existing->toArray();
                         $existing->update([
                             'role_label' => $humanLabel,
-                            'position_id' => (int) $positionId,
+                            'user_id' => $userId,
+                            'position' => $positionCode,
                             'sort_order' => $roleSortOrder[$roleKey] ?? 1,
                             'is_confirmed' => $confirmAll ? true : $existing->is_confirmed,
                         ]);
@@ -174,7 +186,8 @@ class SignatoryController extends Controller
                         $created = SignatoryAssignment::create([
                             'document_type' => $docType,
                             'role_label' => $humanLabel,
-                            'position_id' => (int) $positionId,
+                            'user_id' => $userId,
+                            'position' => $positionCode,
                             'sort_order' => $roleSortOrder[$roleKey] ?? 1,
                             'is_confirmed' => $confirmAll,
                         ]);
@@ -185,5 +198,33 @@ class SignatoryController extends Controller
         });
 
         return redirect()->route('admin.signatories.edit')->with('success', 'Signatories matrix updated.');
+    }
+
+    /**
+     * Parse a selection string into [user_id, position].
+     *
+     * @return array{0: int|null, 1: string|null}
+     */
+    private function parseSelection(string $selection): array
+    {
+        if (str_starts_with($selection, 'user:')) {
+            $uid = (int) substr($selection, 5);
+            $user = User::query()->find($uid);
+
+            return [$uid, $user?->position];
+        }
+
+        if (str_starts_with($selection, 'pos:')) {
+            return [null, substr($selection, 4)];
+        }
+
+        if (ctype_digit($selection)) {
+            $uid = (int) $selection;
+            $user = User::query()->find($uid);
+
+            return [$uid, $user?->position];
+        }
+
+        return [null, $selection];
     }
 }

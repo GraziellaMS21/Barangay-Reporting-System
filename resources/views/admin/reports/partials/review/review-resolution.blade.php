@@ -27,7 +27,7 @@
           {{-- Active Work Header Strip --}}
           <div class="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 flex flex-wrap items-center justify-between gap-2">
             <div class="text-xs text-slate-800">
-              <div class="font-bold text-sm text-slate-900">{{ $report->office?->name ?? 'Office not assigned' }}</div>
+              <div class="font-bold text-sm text-slate-900">{{ $report->assignee?->position_label ?? 'Barangay Staff' }}</div>
               <div>Assigned to: <strong>{{ $report->assignee?->name ?? 'Unassigned' }}</strong> · {{ $report->category?->name ?? 'Uncategorized' }} · {{ $report->urgency ?? 'Normal' }}</div>
             </div>
             <div class="flex items-center gap-2">
@@ -51,8 +51,8 @@
                   <label for="reassign-person" class="block text-sm font-semibold">New assignee</label>
                   <select id="reassign-person" name="assigned_to" required class="w-full rounded-lg border border-slate-300 p-2 text-sm">
                     <option value="">Select an assignee</option>
-                    @foreach($staffUsers->where('office_id', $report->office_id)->where('id', '!=', $report->assigned_to) as $member)
-                      <option value="{{ $member->id }}">{{ $member->name }}</option>
+                    @foreach($staffUsers->where('id', '!=', $report->assigned_to) as $member)
+                      <option value="{{ $member->id }}">{{ $member->name }}@if($member->position_label) ({{ $member->position_label }})@endif</option>
                     @endforeach
                   </select>
                   <label for="reassign-reason" class="block text-sm font-semibold">Reason for reassignment</label>
@@ -87,7 +87,7 @@
           @elseif($report->status === 'referred' || $report->activeReferral)
             @php
               $referral = $report->activeReferral;
-              $referralOffice = $referral?->agency ?? $referral?->office;
+              $referralOffice = $referral?->partnerAgency;
               $isAgencyDeactivated = $referral && $referral->isInSystem() && ! $referral->hasActiveLinkedAccount();
               $isUnacknowledgedDue = $referral && $referral->isInSystem() && ! $referral->acknowledged_at && $referral->sent_at && $referral->sent_at->addDays(3)->isPast();
               $isOverdue = $referral && $referral->expected_completion_date && $referral->expected_completion_date->isPast() && in_array($referral->status, ['sent', 'acknowledged', 'action_taken', 'on_hold']);

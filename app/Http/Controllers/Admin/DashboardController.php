@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BarangayCase;
 use App\Models\Category;
 use App\Models\DuplicateSuggestion;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Purok;
 use App\Models\Referral;
 use App\Models\Report;
@@ -58,14 +58,6 @@ class DashboardController extends Controller
                     $request->input('purok_id') === 'unassigned',
                     [Rule::in(['unassigned'])],
                     ['integer', Rule::exists('puroks', 'id')]
-                ),
-            ],
-            'office_id' => [
-                'nullable',
-                Rule::when(
-                    $request->input('office_id') === 'unassigned',
-                    [Rule::in(['unassigned'])],
-                    ['integer', Rule::exists('offices', 'id')]
                 ),
             ],
             'assigned_to' => [
@@ -169,7 +161,7 @@ class DashboardController extends Controller
         $pendingReferrals = $canManageReferrals
             ? Referral::query()
                 ->needsAttention()
-                ->with(['report:id,tracking_code', 'case:id,case_number', 'office:id,name'])
+                ->with(['report:id,tracking_code', 'case:id,case_number', 'partnerAgency:id,name'])
                 ->orderByRaw('CASE WHEN follow_up_at IS NOT NULL AND follow_up_at < ? THEN 0 ELSE 1 END', [$asOf->toDateTimeString()])
                 ->latest('id')
                 ->limit(5)
@@ -236,7 +228,7 @@ class DashboardController extends Controller
         );
         $filterCategories = Category::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']);
         $filterPuroks = Purok::query()->orderBy('name')->get(['id', 'name']);
-        $filterOffices = Office::query()->orderBy('name')->get(['id', 'name']);
+        $filterOffices = PartnerAgency::query()->orderBy('name')->get(['id', 'name']);
         $filterAssignees = $canViewReports
             ? User::query()
                 ->whereIn('role', ['admin', 'staff'])

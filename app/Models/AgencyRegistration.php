@@ -14,7 +14,7 @@ class AgencyRegistration extends Model
 
     protected $fillable = [
         'user_id',
-        'office_id',
+        'partner_agency_id',
         'agency_name_claimed',
         'position_title',
         'contact_number',
@@ -39,9 +39,9 @@ class AgencyRegistration extends Model
         return $this->belongsTo(User::class);
     }
 
-    public function office(): BelongsTo
+    public function partnerAgency(): BelongsTo
     {
-        return $this->belongsTo(Office::class);
+        return $this->belongsTo(PartnerAgency::class, 'partner_agency_id');
     }
 
     public function reviewer(): BelongsTo

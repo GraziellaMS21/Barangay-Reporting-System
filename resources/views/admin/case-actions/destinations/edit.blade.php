@@ -27,15 +27,15 @@
                 >
             </x-ui.form-field>
 
-            <x-ui.form-field label="Linked Partner Office (Optional)" name="office_id">
+            <x-ui.form-field label="Linked Partner Agency (Optional)" name="partner_agency_id">
                 <select
-                    name="office_id"
+                    name="partner_agency_id"
                     class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                 >
                     <option value="">None / External</option>
-                    @foreach($offices as $office)
-                        <option value="{{ $office->id }}" @selected(old('office_id', $destination->office_id) == $office->id)>
-                            {{ $office->name }}
+                    @foreach($partnerAgencies as $agency)
+                        <option value="{{ $agency->id }}" @selected(old('partner_agency_id', $destination->partner_agency_id) == $agency->id)>
+                            {{ $agency->name }}
                         </option>
                     @endforeach
                 </select>

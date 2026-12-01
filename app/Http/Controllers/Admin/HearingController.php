@@ -80,7 +80,7 @@ class HearingController extends Controller
         $validated = $request->validate([
             'scheduled_at' => ['required', 'date'],
             'venue' => ['nullable', 'string', 'max:255'],
-            'presided_by_personnel_id' => ['nullable', 'integer', Rule::exists('personnel', 'id')],
+            'presided_by_user_id' => ['nullable', 'integer', Rule::exists('users', 'id')],
             'summons_id' => [
                 'nullable',
                 'integer',
@@ -92,7 +92,7 @@ class HearingController extends Controller
             'case_id' => $case->id,
             'scheduled_at' => $validated['scheduled_at'],
             'venue' => $validated['venue'] ?? 'Barangay Hall Mediation Room',
-            'presided_by_personnel_id' => $validated['presided_by_personnel_id'] ?? null,
+            'presided_by_user_id' => $validated['presided_by_user_id'] ?? null,
             'summons_id' => $validated['summons_id'] ?? null,
             'status' => 'scheduled',
         ]);
@@ -125,16 +125,16 @@ class HearingController extends Controller
         $validated = $request->validate([
             'scheduled_at' => ['required', 'date'],
             'venue' => ['nullable', 'string', 'max:255'],
-            'presided_by_personnel_id' => ['nullable', 'integer', Rule::exists('personnel', 'id')],
+            'presided_by_user_id' => ['nullable', 'integer', Rule::exists('users', 'id')],
             'status' => ['nullable', 'string', Rule::in(['scheduled', 'held', 'cancelled', 'reset'])],
         ]);
 
-        $old = $hearing->only(['scheduled_at', 'venue', 'presided_by_personnel_id', 'status']);
+        $old = $hearing->only(['scheduled_at', 'venue', 'presided_by_user_id', 'status']);
 
         $hearing->update([
             'scheduled_at' => $validated['scheduled_at'],
             'venue' => $validated['venue'] ?? $hearing->venue,
-            'presided_by_personnel_id' => $validated['presided_by_personnel_id'] ?? $hearing->presided_by_personnel_id,
+            'presided_by_user_id' => $validated['presided_by_user_id'] ?? $hearing->presided_by_user_id,
             'status' => $validated['status'] ?? $hearing->status,
         ]);
 
@@ -143,7 +143,7 @@ class HearingController extends Controller
             'case.hearing_updated',
             $case,
             $old,
-            $hearing->only(['scheduled_at', 'venue', 'presided_by_personnel_id', 'status'])
+            $hearing->only(['scheduled_at', 'venue', 'presided_by_user_id', 'status'])
         );
 
         return redirect()->route('admin.cases.show', ['case' => $case, 'tab' => 'hearings'])

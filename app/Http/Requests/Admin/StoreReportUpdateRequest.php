@@ -30,12 +30,6 @@ class StoreReportUpdateRequest extends FormRequest
         }
 
         if ($user->role === 'staff') {
-            /** @var Report|null $report */
-            $report = $this->route('report');
-            if ($report && isset($user->office_id) && $user->office_id && $report->office_id) {
-                return (int) $user->office_id === (int) $report->office_id;
-            }
-
             return true;
         }
 

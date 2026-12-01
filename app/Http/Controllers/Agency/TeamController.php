@@ -21,15 +21,15 @@ class TeamController extends Controller
             abort(403, 'Only agency office administrators can access team management.');
         }
 
-        $officeId = $user->office_id;
+        $partnerAgencyId = $user->partner_agency_id;
 
         $members = User::where('role', 'agency')
-            ->where('office_id', $officeId)
+            ->where('partner_agency_id', $partnerAgencyId)
             ->with('agencyRegistration')
             ->orderBy('name')
             ->get();
 
-        $invitations = AgencyInvitation::where('office_id', $officeId)
+        $invitations = AgencyInvitation::where('partner_agency_id', $partnerAgencyId)
             ->whereNull('accepted_at')
             ->where('expires_at', '>', now())
             ->latest()
@@ -53,7 +53,7 @@ class TeamController extends Controller
 
         DB::transaction(function () use ($user, $validated, $rawToken, $auditLogger) {
             $invitation = AgencyInvitation::create([
-                'office_id' => $user->office_id,
+                'partner_agency_id' => $user->partner_agency_id,
                 'email' => $validated['email'],
                 'token_hash' => hash('sha256', $rawToken),
                 'invited_by' => $user->id,
@@ -84,7 +84,7 @@ class TeamController extends Controller
         ]);
 
         $invitation = AgencyInvitation::where('id', $validated['invitation_id'])
-            ->where('office_id', $user->office_id)
+            ->where('partner_agency_id', $user->partner_agency_id)
             ->firstOrFail();
 
         $invitation->delete();
@@ -116,7 +116,7 @@ class TeamController extends Controller
         }
 
         $targetUser = User::where('id', $validated['user_id'])
-            ->where('office_id', $user->office_id)
+            ->where('partner_agency_id', $user->partner_agency_id)
             ->firstOrFail();
 
         $targetUser->update(['is_active' => false]);

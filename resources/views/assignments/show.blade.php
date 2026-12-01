@@ -117,7 +117,7 @@
                                 <span>{{ $report->category?->name ?? 'Unclassified' }}</span>
                             </div>
                             <div class="text-[11px] text-slate-500">
-                                Office: <strong>{{ $report->office?->name ?? 'Barangay Office' }}</strong>
+                                Assigned to: <strong>{{ $report->assignee?->name ?? 'Barangay Staff' }}</strong>
                             </div>
                         </div>
 

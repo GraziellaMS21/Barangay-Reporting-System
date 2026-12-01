@@ -6,11 +6,11 @@ use App\Models\CaseFieldConfig;
 use App\Models\CaseType;
 use App\Models\EscalationDestination;
 use App\Models\Permission;
-use App\Models\Position;
 use App\Models\ReportTemplate;
 use App\Models\Setting;
 use App\Models\SignatoryAssignment;
 use App\Services\PriorityService;
+use App\Support\BarangayPosition;
 use Illuminate\Database\Seeder;
 
 class RequiredDataSeeder extends Seeder
@@ -22,7 +22,7 @@ class RequiredDataSeeder extends Seeder
             PurokSeeder::class,
             CategorySeeder::class,
             CategoryQuestionSeeder::class,
-            OfficeSeeder::class,
+            PartnerAgencySeeder::class,
             RoutingRuleSeeder::class,
             EmergencyContactSeeder::class,
             ResponseTemplateSeeder::class,
@@ -34,7 +34,6 @@ class RequiredDataSeeder extends Seeder
             ['slug' => 'fiscal_year.manage', 'label' => 'Manage Fiscal Years', 'group' => 'settings'],
             ['slug' => 'templates.manage', 'label' => 'Manage Response Templates', 'group' => 'settings'],
             ['slug' => 'backups.manage', 'label' => 'Manage Backups', 'group' => 'settings'],
-            ['slug' => 'personnel.manage', 'label' => 'Manage Personnel & Positions', 'group' => 'personnel'],
             ['slug' => 'users.manage', 'label' => 'Manage User Accounts', 'group' => 'users'],
             ['slug' => 'reports.view', 'label' => 'View Resident Reports Queue', 'group' => 'reports'],
             ['slug' => 'reports.assign', 'label' => 'Assign & Reassign Concerns', 'group' => 'reports'],
@@ -179,46 +178,6 @@ class RequiredDataSeeder extends Seeder
                 'description' => 'City Social Welfare and Development Office child protection desk.',
                 'source_question' => 'Local CSWDO',
                 'is_confirmed' => true,
-            ],
-            [
-                'key' => 'numbering.referral.format',
-                'value' => 'REF-{YEAR}-{SEQ:4}',
-                'type' => 'string',
-                'group' => 'numbering',
-                'label' => 'Referral Number Format',
-                'description' => 'Numbering scheme for external referrals.',
-                'source_question' => 'Q8: Referral numbering scheme',
-                'is_confirmed' => false,
-            ],
-            [
-                'key' => 'numbering.case.format',
-                'value' => '{MM}-{SEQ:3}-{YEAR}',
-                'type' => 'string',
-                'group' => 'numbering',
-                'label' => 'Case Number Format',
-                'description' => 'Numbering scheme for blotter / conciliation cases.',
-                'source_question' => 'Q9: Case numbering scheme',
-                'is_confirmed' => false,
-            ],
-            [
-                'key' => 'numbering.blotter.format',
-                'value' => '{MM}-{SEQ:3}-{YEAR}',
-                'type' => 'string',
-                'group' => 'numbering',
-                'label' => 'Blotter Entry Number Format',
-                'description' => 'Numbering scheme for incident blotter records.',
-                'source_question' => 'Q9: Blotter numbering scheme',
-                'is_confirmed' => false,
-            ],
-            [
-                'key' => 'numbering.summons.format',
-                'value' => 'SUM-{YEAR}-{SEQ:4}',
-                'type' => 'string',
-                'group' => 'numbering',
-                'label' => 'Summons Number Format',
-                'description' => 'Numbering scheme for summons notices.',
-                'source_question' => 'Q10: Summons numbering scheme',
-                'is_confirmed' => false,
             ],
             [
                 'key' => 'calendar.holidays',
@@ -382,49 +341,34 @@ class RequiredDataSeeder extends Seeder
             );
         }
 
-        // 3. Positions (is_confirmed = false)
-        $positions = [
-            ['name' => 'Punong Barangay', 'code' => 'punong_barangay', 'sort_order' => 1, 'is_signatory_default' => true, 'is_confirmed' => false],
-            ['name' => 'Barangay Secretary', 'code' => 'barangay_secretary', 'sort_order' => 2, 'is_signatory_default' => true, 'is_confirmed' => false],
-            ['name' => 'Lupon Member / Conciliator', 'code' => 'lupon_member', 'sort_order' => 3, 'is_signatory_default' => false, 'is_confirmed' => false],
-            ['name' => 'Barangay Tanod / Peace Officer', 'code' => 'barangay_tanod', 'sort_order' => 4, 'is_signatory_default' => false, 'is_confirmed' => false],
-            ['name' => 'Barangay Kagawad (Peace & Order)', 'code' => 'kagawad_peace_order', 'sort_order' => 5, 'is_signatory_default' => false, 'is_confirmed' => false],
+        // 3. Signatory assignments resolved by User Account position (is_confirmed = false)
+        $pb = BarangayPosition::PUNONG_BARANGAY;
+        $sec = BarangayPosition::BARANGAY_SECRETARY;
+
+        $assignments = [
+            ['document_type' => 'summons', 'role_label' => 'Prepared by', 'position' => $sec, 'sort_order' => 1, 'is_confirmed' => false],
+            ['document_type' => 'summons', 'role_label' => 'Presided by', 'position' => $pb, 'sort_order' => 2, 'is_confirmed' => false],
+            ['document_type' => 'case_endorsement', 'role_label' => 'Prepared by', 'position' => $sec, 'sort_order' => 1, 'is_confirmed' => false],
+            ['document_type' => 'case_endorsement', 'role_label' => 'Approved by', 'position' => $pb, 'sort_order' => 2, 'is_confirmed' => false],
+            ['document_type' => 'referral_letter', 'role_label' => 'Prepared by', 'position' => $sec, 'sort_order' => 1, 'is_confirmed' => false],
+            ['document_type' => 'referral_letter', 'role_label' => 'Approved by', 'position' => $pb, 'sort_order' => 2, 'is_confirmed' => false],
+            ['document_type' => 'settlement_agreement', 'role_label' => 'Attested by', 'position' => $pb, 'sort_order' => 1, 'is_confirmed' => false],
+            ['document_type' => 'settlement_agreement', 'role_label' => 'Approved by', 'position' => $pb, 'sort_order' => 2, 'is_confirmed' => false],
+            ['document_type' => 'certificate_to_file_action', 'role_label' => 'Prepared by', 'position' => $sec, 'sort_order' => 1, 'is_confirmed' => false],
+            ['document_type' => 'certificate_to_file_action', 'role_label' => 'Approved by', 'position' => $pb, 'sort_order' => 2, 'is_confirmed' => false],
+            ['document_type' => 'blotter_extract', 'role_label' => 'Prepared by', 'position' => $sec, 'sort_order' => 1, 'is_confirmed' => false],
+            ['document_type' => 'blotter_extract', 'role_label' => 'Approved by', 'position' => $pb, 'sort_order' => 2, 'is_confirmed' => false],
+            ['document_type' => 'complaint', 'role_label' => 'Prepared by', 'position' => $sec, 'sort_order' => 1, 'is_confirmed' => false],
+            ['document_type' => 'complaint', 'role_label' => 'Approved by', 'position' => $pb, 'sort_order' => 2, 'is_confirmed' => false],
+            ['document_type' => 'conciliation_notice', 'role_label' => 'Prepared by', 'position' => $sec, 'sort_order' => 1, 'is_confirmed' => false],
+            ['document_type' => 'conciliation_notice', 'role_label' => 'Approved by', 'position' => $pb, 'sort_order' => 2, 'is_confirmed' => false],
         ];
 
-        foreach ($positions as $pos) {
-            Position::firstOrCreate(['code' => $pos['code']], $pos);
-        }
-
-        // 4. Signatory assignments (is_confirmed = false)
-        $pb = Position::where('code', 'punong_barangay')->first();
-        $sec = Position::where('code', 'barangay_secretary')->first();
-
-        if ($pb && $sec) {
-            $assignments = [
-                ['document_type' => 'summons', 'role_label' => 'Prepared by', 'position_id' => $sec->id, 'sort_order' => 1, 'is_confirmed' => false],
-                ['document_type' => 'summons', 'role_label' => 'Presided by', 'position_id' => $pb->id, 'sort_order' => 2, 'is_confirmed' => false],
-                ['document_type' => 'case_endorsement', 'role_label' => 'Prepared by', 'position_id' => $sec->id, 'sort_order' => 1, 'is_confirmed' => false],
-                ['document_type' => 'case_endorsement', 'role_label' => 'Approved by', 'position_id' => $pb->id, 'sort_order' => 2, 'is_confirmed' => false],
-                ['document_type' => 'referral_letter', 'role_label' => 'Prepared by', 'position_id' => $sec->id, 'sort_order' => 1, 'is_confirmed' => false],
-                ['document_type' => 'referral_letter', 'role_label' => 'Approved by', 'position_id' => $pb->id, 'sort_order' => 2, 'is_confirmed' => false],
-                ['document_type' => 'settlement_agreement', 'role_label' => 'Attested by', 'position_id' => $pb->id, 'sort_order' => 1, 'is_confirmed' => false],
-                ['document_type' => 'settlement_agreement', 'role_label' => 'Approved by', 'position_id' => $pb->id, 'sort_order' => 2, 'is_confirmed' => false],
-                ['document_type' => 'certificate_to_file_action', 'role_label' => 'Prepared by', 'position_id' => $sec->id, 'sort_order' => 1, 'is_confirmed' => false],
-                ['document_type' => 'certificate_to_file_action', 'role_label' => 'Approved by', 'position_id' => $pb->id, 'sort_order' => 2, 'is_confirmed' => false],
-                ['document_type' => 'blotter_extract', 'role_label' => 'Prepared by', 'position_id' => $sec->id, 'sort_order' => 1, 'is_confirmed' => false],
-                ['document_type' => 'blotter_extract', 'role_label' => 'Approved by', 'position_id' => $pb->id, 'sort_order' => 2, 'is_confirmed' => false],
-                ['document_type' => 'complaint', 'role_label' => 'Prepared by', 'position_id' => $sec->id, 'sort_order' => 1, 'is_confirmed' => false],
-                ['document_type' => 'complaint', 'role_label' => 'Approved by', 'position_id' => $pb->id, 'sort_order' => 2, 'is_confirmed' => false],
-                ['document_type' => 'conciliation_notice', 'role_label' => 'Prepared by', 'position_id' => $sec->id, 'sort_order' => 1, 'is_confirmed' => false],
-                ['document_type' => 'conciliation_notice', 'role_label' => 'Approved by', 'position_id' => $pb->id, 'sort_order' => 2, 'is_confirmed' => false],
-            ];
-
-            foreach ($assignments as $assign) {
-                SignatoryAssignment::firstOrCreate(
-                    ['document_type' => $assign['document_type'], 'role_label' => $assign['role_label']],
-                    $assign
-                );
-            }
+        foreach ($assignments as $assign) {
+            SignatoryAssignment::firstOrCreate(
+                ['document_type' => $assign['document_type'], 'role_label' => $assign['role_label']],
+                $assign
+            );
         }
 
         // 5. Case types (is_confirmed = false)
@@ -501,8 +445,8 @@ class RequiredDataSeeder extends Seeder
                 'title' => 'External Referrals Tracking Report',
                 'description' => 'Status and SLA follow-up report for cases referred to outside agencies.',
                 'source' => 'referrals',
-                'columns' => ['reference_no', 'office', 'status', 'sent_at', 'follow_up_at'],
-                'filters' => ['office_id', 'status'],
+                'columns' => ['reference_no', 'partner_agency', 'status', 'sent_at', 'follow_up_at'],
+                'filters' => ['partner_agency_id', 'status'],
                 'orientation' => 'landscape',
                 'signatory_document_type' => 'referral_letter',
                 'is_active' => true,

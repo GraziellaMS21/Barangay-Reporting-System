@@ -84,24 +84,10 @@ return [
             'section' => 'Operations',
             'items' => [
                 [
-                    'label' => 'Personnel',
-                    'route' => 'admin.personnel.index',
-                    'icon' => 'fa-solid fa-id-badge',
-                    'permission' => 'personnel.manage',
-                    'active_pattern' => 'admin.personnel.*',
-                ],
-                [
-                    'label' => 'Positions',
-                    'route' => 'admin.positions.index',
-                    'icon' => 'fa-solid fa-user-tie',
-                    'permission' => 'personnel.manage',
-                    'active_pattern' => 'admin.positions.*',
-                ],
-                [
                     'label' => 'Signatories',
                     'route' => 'admin.signatories.edit',
                     'icon' => 'fa-solid fa-signature',
-                    'permission' => 'personnel.manage',
+                    'permission' => 'settings.manage',
                     'active_pattern' => 'admin.signatories.*',
                 ],
                 [
@@ -173,13 +159,6 @@ return [
                     'active_pattern' => 'admin.fiscal-years.*',
                 ],
                 [
-                    'label' => 'Numbering Schemes',
-                    'route' => 'admin.numbering.edit',
-                    'icon' => 'fa-solid fa-hashtag',
-                    'permission' => 'settings.manage',
-                    'active_pattern' => 'admin.numbering.*',
-                ],
-                [
                     'label' => 'Response Templates',
                     'route' => 'admin.templates.index',
                     'icon' => 'fa-solid fa-file-lines',
@@ -208,27 +187,12 @@ return [
                     'active_pattern' => 'admin.puroks.*',
                 ],
                 [
-                    'label' => 'Offices',
-                    'route' => 'admin.settings.offices.index',
-                    'icon' => 'fa-solid fa-building',
-                    'permission' => 'settings.manage',
-                    'admin_only' => true,
-                    'active_pattern' => 'admin.settings.offices.*',
-                ],
-                [
                     'label' => 'Categories',
                     'route' => 'admin.settings.categories.index',
                     'icon' => 'fa-solid fa-tags',
                     'permission' => 'settings.manage',
                     'admin_only' => true,
                     'active_pattern' => 'admin.settings.categories.*',
-                ],
-                [
-                    'label' => 'Boundary Datasets',
-                    'route' => 'admin.boundaries.index',
-                    'icon' => 'fa-solid fa-draw-polygon',
-                    'permission' => 'settings.manage',
-                    'active_pattern' => 'admin.boundaries.*',
                 ],
                 [
                     'label' => 'Legacy Imports',

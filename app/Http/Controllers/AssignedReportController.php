@@ -125,7 +125,7 @@ class AssignedReportController extends Controller
 
     public function show(Request $request, Report $report, ReportAssignmentLifecycle $lifecycle): View
     {
-        $report->load(['category', 'office', 'purok', 'residentPurok', 'photos']);
+        $report->load(['category', 'purok', 'residentPurok', 'photos']);
         $timeline = $report->statusLogs()
             ->where(fn ($logs) => $logs->where('visible_to_resident', true)->whereNotNull('note')
                 ->orWhere('notify_user_id', $request->user()->id)

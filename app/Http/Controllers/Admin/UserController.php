@@ -8,18 +8,19 @@ use App\Http\Requests\Admin\People\UpdateUserPermissionsRequest;
 use App\Models\AgencyRegistration;
 use App\Models\BarangayCase;
 use App\Models\ComplaintIntake;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
-use App\Models\Position;
 use App\Models\Report;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\PermissionService;
+use App\Support\BarangayPosition;
 use App\Support\UserRole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -33,7 +34,7 @@ class UserController extends Controller
     public function index(Request $request): View
     {
         $query = User::query()
-            ->with(['permissions', 'personnel.position', 'office'])
+            ->with(['permissions', 'partnerAgency'])
             ->orderByDesc('is_active')
             ->orderBy('role')
             ->orderBy('name');
@@ -63,8 +64,8 @@ class UserController extends Controller
             'presets' => config('permission_presets.presets', []),
             'permissionGroups' => Permission::query()->orderBy('group')->orderBy('label')->get()->groupBy('group'),
             'selectedSlugs' => config('permission_presets.presets.staff_full.permissions', []),
-            'positions' => Position::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(),
-            'externalOffices' => Office::query()->where(fn ($q) => $q->where('is_external', true)->orWhere('type', 'external'))->where('is_active', true)->orderBy('name')->get(),
+            'positions' => BarangayPosition::options(),
+            'partnerAgencies' => PartnerAgency::query()->where('is_active', true)->orderBy('name')->get(),
         ]);
     }
 
@@ -75,13 +76,27 @@ class UserController extends Controller
             ? $validated['password']
             : Str::password(12);
 
-        $user = DB::transaction(function () use ($validated, $plainPassword, $request): User {
+        $signaturePath = null;
+        if ($request->hasFile('signature')) {
+            $signaturePath = $request->file('signature')->storeAs('signatures', Str::uuid().'.png', 'private');
+        }
+
+        $user = DB::transaction(function () use ($validated, $plainPassword, $signaturePath, $request): User {
+            $isAgency = $validated['role'] === UserRole::AGENCY;
+
             $created = User::create([
                 'name' => $validated['name'],
                 'email' => $validated['email'],
                 'password' => Hash::make($plainPassword),
                 'role' => $validated['role'],
-                'office_id' => $validated['role'] === UserRole::AGENCY ? ($validated['office_id'] ?? null) : null,
+                'position' => $isAgency ? null : ($validated['position'] ?? null),
+                'contact_number' => $validated['contact_number'] ?? null,
+                'term_start' => $isAgency ? null : ($validated['term_start'] ?? null),
+                'term_end' => $isAgency ? null : ($validated['term_end'] ?? null),
+                'is_signatory' => $isAgency ? false : $request->boolean('is_signatory'),
+                'signature_path' => $isAgency ? null : $signaturePath,
+                'notes' => $validated['notes'] ?? null,
+                'partner_agency_id' => $isAgency ? ($validated['partner_agency_id'] ?? null) : null,
                 'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
                 'email_verified_at' => now(),
                 'must_change_password' => $request->has('must_change_password')
@@ -99,10 +114,10 @@ class UserController extends Controller
                 AgencyRegistration::updateOrCreate(
                     ['user_id' => $created->id],
                     [
-                        'office_id' => $created->office_id,
-                        'agency_name_claimed' => $created->office?->name ?? 'Partner Agency',
+                        'partner_agency_id' => $created->partner_agency_id,
+                        'agency_name_claimed' => $created->partnerAgency?->name ?? 'Partner Agency',
                         'position_title' => 'Agency Representative',
-                        'contact_number' => 'N/A',
+                        'contact_number' => $created->contact_number ?: 'N/A',
                         'id_document_path' => 'system/admin_created.pdf',
                         'status' => 'approved',
                         'is_office_admin' => true,
@@ -113,21 +128,12 @@ class UserController extends Controller
                 );
             }
 
-            if (! empty($validated['position_id']) && $created->role !== UserRole::AGENCY) {
-                $created->personnel()->create([
-                    'position_id' => $validated['position_id'],
-                    'full_name' => $created->name,
-                    'email' => $created->email,
-                    'term_start' => now()->toDateString(),
-                    'is_active' => true,
-                ]);
-            }
-
             $this->audit->log($request->user(), 'user.created', $created, [], [
                 'id' => $created->id,
                 'name' => $created->name,
                 'email' => $created->email,
                 'role' => $created->role,
+                'position' => $created->position,
             ]);
 
             return $created;
@@ -141,15 +147,15 @@ class UserController extends Controller
 
     public function edit(User $user): View
     {
-        $user->load(['permissions', 'personnel.position', 'office']);
+        $user->load(['permissions', 'partnerAgency']);
 
         return view('admin.users.form', [
             'user' => $user,
             'presets' => config('permission_presets.presets', []),
             'permissionGroups' => Permission::query()->orderBy('group')->orderBy('label')->get()->groupBy('group'),
             'selectedSlugs' => $user->permissions->pluck('slug')->all(),
-            'positions' => Position::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(),
-            'externalOffices' => Office::query()->where(fn ($q) => $q->where('is_external', true)->orWhere('type', 'external'))->where('is_active', true)->orderBy('name')->get(),
+            'positions' => BarangayPosition::options(),
+            'partnerAgencies' => PartnerAgency::query()->where('is_active', true)->orderBy('name')->get(),
         ]);
     }
 
@@ -179,16 +185,51 @@ class UserController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
                 'role' => $user->role,
+                'position' => $user->position,
                 'is_active' => $user->is_active,
             ];
+
+            $isAgency = $newRole === UserRole::AGENCY;
 
             $updates = [
                 'name' => $validated['name'],
                 'email' => $validated['email'],
                 'role' => $newRole,
-                'office_id' => $newRole === UserRole::AGENCY ? ($validated['office_id'] ?? null) : null,
+                'position' => $isAgency ? null : (array_key_exists('position', $validated) ? $validated['position'] : $user->position),
+                'partner_agency_id' => $isAgency ? ($validated['partner_agency_id'] ?? null) : null,
                 'is_active' => $newActive,
             ];
+
+            if (array_key_exists('contact_number', $validated)) {
+                $updates['contact_number'] = $validated['contact_number'];
+            }
+            if (! $isAgency) {
+                if (array_key_exists('term_start', $validated)) {
+                    $updates['term_start'] = $validated['term_start'];
+                }
+                if (array_key_exists('term_end', $validated)) {
+                    $updates['term_end'] = $validated['term_end'];
+                }
+                if ($request->has('is_signatory')) {
+                    $updates['is_signatory'] = $request->boolean('is_signatory');
+                }
+                if (array_key_exists('notes', $validated)) {
+                    $updates['notes'] = $validated['notes'];
+                }
+
+                if ($request->boolean('remove_signature') && $user->signature_path) {
+                    Storage::disk('private')->delete($user->signature_path);
+                    $updates['signature_path'] = null;
+                }
+                if ($request->hasFile('signature')) {
+                    if ($user->signature_path) {
+                        Storage::disk('private')->delete($user->signature_path);
+                    }
+                    $updates['signature_path'] = $request->file('signature')->storeAs('signatures', Str::uuid().'.png', 'private');
+                }
+            } else {
+                $updates['is_signatory'] = false;
+            }
 
             if (! empty($validated['password'])) {
                 $updates['password'] = Hash::make($validated['password']);
@@ -209,10 +250,10 @@ class UserController extends Controller
                 AgencyRegistration::updateOrCreate(
                     ['user_id' => $user->id],
                     [
-                        'office_id' => $user->office_id,
-                        'agency_name_claimed' => $user->office?->name ?? 'Partner Agency',
+                        'partner_agency_id' => $user->partner_agency_id,
+                        'agency_name_claimed' => $user->partnerAgency?->name ?? 'Partner Agency',
                         'position_title' => 'Agency Representative',
-                        'contact_number' => 'N/A',
+                        'contact_number' => $user->contact_number ?: 'N/A',
                         'id_document_path' => 'system/admin_created.pdf',
                         'status' => 'approved',
                         'is_office_admin' => true,
@@ -223,34 +264,11 @@ class UserController extends Controller
                 );
             }
 
-            // Sync position via Personnel
-            if ($newRole === UserRole::AGENCY) {
-                if ($user->personnel) {
-                    $user->personnel->update(['position_id' => null]);
-                }
-            } else {
-                $posId = $validated['position_id'] ?? null;
-                if ($posId) {
-                    if ($user->personnel) {
-                        $user->personnel->update(['position_id' => $posId]);
-                    } else {
-                        $user->personnel()->create([
-                            'position_id' => $posId,
-                            'full_name' => $user->name,
-                            'email' => $user->email,
-                            'term_start' => now()->toDateString(),
-                            'is_active' => true,
-                        ]);
-                    }
-                } elseif (array_key_exists('position_id', $validated) && $user->personnel) {
-                    $user->personnel->update(['position_id' => null]);
-                }
-            }
-
             $this->audit->log($request->user(), 'user.updated', $user, $old, [
                 'name' => $user->name,
                 'email' => $user->email,
                 'role' => $user->role,
+                'position' => $user->position,
                 'is_active' => $user->is_active,
             ]);
         });
@@ -334,12 +352,18 @@ class UserController extends Controller
 
             if ($totalActive > 0 && ! $request->boolean('confirm_reassignment')) {
                 $details = [];
-                if ($activeReportsCount > 0) $details[] = "{$activeReportsCount} report(s)";
-                if ($activeCasesCount > 0) $details[] = "{$activeCasesCount} case(s)";
-                if ($pendingIntakesCount > 0) $details[] = "{$pendingIntakesCount} pending complaint review(s)";
+                if ($activeReportsCount > 0) {
+                    $details[] = "{$activeReportsCount} report(s)";
+                }
+                if ($activeCasesCount > 0) {
+                    $details[] = "{$activeCasesCount} case(s)";
+                }
+                if ($pendingIntakesCount > 0) {
+                    $details[] = "{$pendingIntakesCount} pending complaint review(s)";
+                }
 
                 return redirect()->route('admin.users.index')
-                    ->with('warning', "User {$user->name} has {$totalActive} active assignment(s) (" . implode(', ', $details) . "). Confirm deactivation to proceed.")
+                    ->with('warning', "User {$user->name} has {$totalActive} active assignment(s) (".implode(', ', $details).'). Confirm deactivation to proceed.')
                     ->with('requires_reassignment_confirm', $user->id);
             }
         }

@@ -16,7 +16,7 @@ class AuditLogger
         $modelName = is_string($subject) ? $subject : get_class($subject);
         $modelId = ($subject instanceof Model) ? $subject->getKey() : null;
 
-        $resolvedRole = $role ?? ($by ? ($by->personnel?->position?->name ?? ($by->role ? (is_object($by->role) && enum_exists(get_class($by->role)) ? $by->role->value : (string) $by->role) : 'staff')) : 'system');
+        $resolvedRole = $role ?? ($by ? ($by->position_label ?? ($by->role ? (is_object($by->role) && enum_exists(get_class($by->role)) ? $by->role->value : (string) $by->role) : 'staff')) : 'system');
         $resolvedReason = $reason ?? ($new['reason'] ?? ($old['reason'] ?? null));
 
         AuditLog::create([

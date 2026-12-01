@@ -2,8 +2,8 @@
 
 namespace Database\Factories;
 
-use App\Models\Position;
 use App\Models\SignatoryAssignment;
+use App\Support\BarangayPosition;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -18,7 +18,8 @@ class SignatoryAssignmentFactory extends Factory
         return [
             'document_type' => fake()->randomElement(['summons', 'endorsement', 'resolution', 'certificate']),
             'role_label' => fake()->randomElement(['Prepared by', 'Presided by', 'Approved by', 'Attested by']),
-            'position_id' => Position::factory(),
+            'user_id' => null,
+            'position' => fake()->randomElement(BarangayPosition::values()),
             'sort_order' => 1,
             'is_confirmed' => false,
         ];

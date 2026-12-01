@@ -8,7 +8,8 @@ use App\Services\AuditLogger;
 use App\Services\BoundaryImportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class BoundaryDatasetController extends Controller
 {
@@ -18,53 +19,95 @@ class BoundaryDatasetController extends Controller
     ) {}
 
     /**
-     * Display a listing of boundary datasets and current active boundary state.
+     * Download a valid sample CSV boundary template (WKT format).
      */
-    public function index(): View
+    public function templateCsv(): StreamedResponse
     {
-        $activeDataset = BoundaryDataset::with(['activatedBy', 'createdBy'])
-            ->where('is_active', true)
-            ->first();
+        $headers = [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="purok-boundaries-template.csv"',
+        ];
 
-        $datasets = BoundaryDataset::with(['activatedBy', 'createdBy'])
-            ->latest()
-            ->paginate(15);
-
-        return view('admin.settings.boundaries.index', compact('activeDataset', 'datasets'));
+        return response()->streamDownload(function (): void {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['purok_name', 'zone_code', 'boundary_wkt']);
+            fputcsv($out, [
+                'Purok 1',
+                'purok-1',
+                'POLYGON((122.0250 6.9150, 122.0280 6.9150, 122.0280 6.9180, 122.0250 6.9180, 122.0250 6.9150))',
+            ]);
+            fclose($out);
+        }, 'purok-boundaries-template.csv', $headers);
     }
 
     /**
-     * Show form to upload a new GeoJSON boundary dataset.
+     * Download a valid sample GeoJSON boundary template (RFC 7946 [lng, lat] order).
      */
-    public function create(): View
+    public function templateGeojson(): StreamedResponse
     {
-        return view('admin.settings.boundaries.create');
+        $payload = [
+            'type' => 'FeatureCollection',
+            'features' => [
+                [
+                    'type' => 'Feature',
+                    'properties' => [
+                        'purok_name' => 'Purok 1',
+                        'zone_code' => 'purok-1',
+                    ],
+                    'geometry' => [
+                        'type' => 'Polygon',
+                        'coordinates' => [
+                            [
+                                [122.0250, 6.9150],
+                                [122.0280, 6.9150],
+                                [122.0280, 6.9180],
+                                [122.0250, 6.9180],
+                                [122.0250, 6.9150],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        return response()->streamDownload(function () use ($payload): void {
+            echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        }, 'purok-boundaries-template.geojson', [
+            'Content-Type' => 'application/geo+json; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="purok-boundaries-template.geojson"',
+        ]);
     }
 
     /**
-     * Validate and process GeoJSON upload.
+     * Validate and process GeoJSON or CSV boundary upload.
      */
     public function store(Request $request): RedirectResponse
     {
+        $fileKey = $request->hasFile('boundary_file') ? 'boundary_file' : 'geojson_file';
+
         $request->validate([
-            'version' => ['required', 'string', 'max:64', 'unique:boundary_datasets,version'],
-            'source_authority' => ['required', 'string', 'max:150'],
-            'received_date' => ['required', 'date'],
-            'geojson_file' => ['required', 'file', 'max:10240'], // 10MB max
+            'version' => ['nullable', 'string', 'max:64', 'unique:boundary_datasets,version'],
+            'source_authority' => ['nullable', 'string', 'max:150'],
+            'received_date' => ['nullable', 'date'],
+            $fileKey => ['required', 'file', 'max:10240'], // 10MB max
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $file = $request->file('geojson_file');
-        $rawJson = file_get_contents($file->getRealPath());
+        $file = $request->file($fileKey);
+        $rawContent = (string) file_get_contents($file->getRealPath());
+
+        $version = $request->string('version')->trim()->value() ?: 'v'.now()->format('Ymd-His');
+        $sourceAuthority = $request->string('source_authority')->trim()->value() ?: 'Barangay Calarian GIS';
+        $receivedDate = $request->string('received_date')->value() ?: now()->toDateString();
 
         $dataset = $this->boundaryImportService->processUpload(
             metadata: [
-                'version' => $request->string('version')->trim()->value(),
-                'source_authority' => $request->string('source_authority')->trim()->value(),
-                'received_date' => $request->string('received_date')->value(),
+                'version' => $version,
+                'source_authority' => $sourceAuthority,
+                'received_date' => $receivedDate,
                 'notes' => $request->string('notes')->trim()->value() ?: null,
             ],
-            rawJson: $rawJson,
+            rawContent: $rawContent,
             filename: $file->getClientOriginalName(),
             actor: $request->user(),
         );
@@ -76,25 +119,16 @@ class BoundaryDatasetController extends Controller
             'is_valid' => $dataset->isValid(),
         ]);
 
+        $redirect = redirect()->route('admin.puroks.index', [
+            'tab' => 'boundaries',
+            'dataset' => $dataset->id,
+        ]);
+
         if ($dataset->hasBlockingErrors()) {
-            return redirect()->route('admin.boundaries.show', $dataset)
-                ->with('warning', 'Boundary dataset uploaded but has blocking validation errors. It cannot be activated until resolved.');
+            return $redirect->with('warning', 'Boundary file uploaded but has blocking validation errors. Review the error details below.');
         }
 
-        return redirect()->route('admin.boundaries.show', $dataset)
-            ->with('success', 'Boundary dataset successfully parsed and validated. Ready for review and activation.');
-    }
-
-    /**
-     * Show dataset validation report, feature list, and activation controls.
-     */
-    public function show(BoundaryDataset $boundary): View
-    {
-        $boundary->load(['activatedBy', 'createdBy']);
-
-        return view('admin.settings.boundaries.show', [
-            'dataset' => $boundary,
-        ]);
+        return $redirect->with('success', 'Boundary file parsed and validated. Preview it below and click Activate to apply.');
     }
 
     /**
@@ -103,24 +137,30 @@ class BoundaryDatasetController extends Controller
     public function activate(BoundaryDataset $boundary, Request $request): RedirectResponse
     {
         if ($boundary->hasBlockingErrors()) {
-            return redirect()->back()
+            return redirect()->route('admin.puroks.index', ['tab' => 'boundaries', 'dataset' => $boundary->id])
                 ->with('error', 'Cannot activate this boundary dataset because it contains blocking validation errors.');
         }
 
+        $validated = $request->validate([
+            'unmatched_action' => ['nullable', Rule::in(['skip', 'create'])],
+        ]);
+        $unmatchedAction = $validated['unmatched_action'] ?? 'skip';
+
         try {
-            $this->boundaryImportService->activate($boundary, $request->user());
+            $this->boundaryImportService->activate($boundary, $request->user(), $unmatchedAction);
 
             $this->audit->log($request->user(), 'boundary.activated', $boundary, ['is_active' => false], [
                 'is_active' => true,
                 'version' => $boundary->version,
                 'feature_count' => $boundary->feature_count,
+                'unmatched_action' => $unmatchedAction,
             ]);
 
-            return redirect()->route('admin.boundaries.show', $boundary)
-                ->with('success', "Boundary dataset '{$boundary->version}' has been officially activated! Canonical purok geometries were atomically updated.");
+            return redirect()->route('admin.puroks.index', ['tab' => 'boundaries', 'dataset' => $boundary->id])
+                ->with('success', "Boundary dataset '{$boundary->version}' activated and applied to Puroks & Zones.");
         } catch (\Throwable $e) {
-            return redirect()->back()
-                ->with('error', 'Activation failed: ' . $e->getMessage());
+            return redirect()->route('admin.puroks.index', ['tab' => 'boundaries', 'dataset' => $boundary->id])
+                ->with('error', 'Activation failed: '.$e->getMessage());
         }
     }
 
@@ -130,7 +170,7 @@ class BoundaryDatasetController extends Controller
     public function rollback(BoundaryDataset $boundary, Request $request): RedirectResponse
     {
         if ($boundary->hasBlockingErrors()) {
-            return redirect()->back()
+            return redirect()->route('admin.puroks.index', ['tab' => 'boundaries', 'dataset' => $boundary->id])
                 ->with('error', 'Cannot rollback to this dataset because it has blocking errors.');
         }
 
@@ -141,11 +181,25 @@ class BoundaryDatasetController extends Controller
                 'target_version' => $boundary->version,
             ]);
 
-            return redirect()->route('admin.boundaries.show', $boundary)
-                ->with('success', "Successfully rolled back official boundaries to dataset '{$boundary->version}'.");
+            return redirect()->route('admin.puroks.index', ['tab' => 'boundaries', 'dataset' => $boundary->id])
+                ->with('success', "Rolled back official boundaries to dataset '{$boundary->version}'.");
         } catch (\Throwable $e) {
-            return redirect()->back()
-                ->with('error', 'Rollback failed: ' . $e->getMessage());
+            return redirect()->route('admin.puroks.index', ['tab' => 'boundaries', 'dataset' => $boundary->id])
+                ->with('error', 'Rollback failed: '.$e->getMessage());
         }
+    }
+
+    /**
+     * Delete a boundary dataset.
+     */
+    public function destroy(BoundaryDataset $boundary, Request $request): RedirectResponse
+    {
+        $version = $boundary->version;
+        $this->boundaryImportService->deleteDataset($boundary);
+
+        $this->audit->log($request->user(), 'boundary.deleted', $boundary, ['version' => $version], []);
+
+        return redirect()->route('admin.puroks.index', ['tab' => 'boundaries'])
+            ->with('success', "Boundary dataset '{$version}' deleted.");
     }
 }

@@ -101,9 +101,9 @@
             <td data-label="Name" class="px-4 py-3 font-semibold text-slate-900">
                 {{ $u->name }}
                 @if($u->role === 'agency')
-                    <div class="text-xs font-normal text-purple-700">{{ $u->office?->name ?? 'External Agency' }}</div>
-                @elseif($u->personnel?->position)
-                    <div class="text-xs font-normal text-slate-500">{{ $u->personnel->position->name }}</div>
+                    <div class="text-xs font-normal text-purple-700">{{ $u->partnerAgency?->name ?? 'External Agency' }}</div>
+                @elseif($u->position)
+                    <div class="text-xs font-normal text-slate-500">{{ $u->position_label }}</div>
                 @endif
             </td>
             <td data-label="Email" class="px-4 py-3 text-slate-700">{{ $u->email }}</td>

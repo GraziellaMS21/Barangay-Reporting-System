@@ -58,12 +58,7 @@
   $reviewedInitialCount = ($finalCategoryId ? 1 : 0) + ($finalUrgency ? 1 : 0) + ($descriptionReviewed ? 1 : 0);
   $selectedCategoryId = (int) $finalCategoryId;
   $routingDecision = $routingDecisions[$selectedCategoryId] ?? null;
-  $candidateOfficeDefault = $alreadyReviewed
-      ? ($report->office_id ?? $routingDecision['office_id'] ?? '')
-      : ($routingDecision['office_id'] ?? $report->office_id ?? '');
-  $selectedInternalOffice = $offices->firstWhere('id', (int) $candidateOfficeDefault);
-  $officeDefault = old('office_id', $selectedInternalOffice ? $selectedInternalOffice->id : '');
-  $assignedDefault = old('assigned_to', $report->assigned_to ?? $selectedInternalOffice?->default_assignee_id ?? '');
+  $assignedDefault = old('assigned_to', $report->assigned_to ?? ($routingDecision['default_assignee_id'] ?? ''));
   $defaultMessage = old('review_note', '');
   $isOverdue = $report->due_at !== null
       && $report->due_at->isPast()

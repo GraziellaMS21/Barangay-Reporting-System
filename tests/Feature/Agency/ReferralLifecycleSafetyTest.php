@@ -4,7 +4,7 @@ namespace Tests\Feature\Agency;
 
 use App\Mail\ReferralUpdateMail;
 use App\Models\FiscalYear;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\ReferralUpdate;
 use App\Models\Report;
 use App\Models\User;
@@ -21,7 +21,7 @@ class ReferralLifecycleSafetyTest extends TestCase
 
     private User $staff;
 
-    private Office $agency;
+    private PartnerAgency $agency;
 
     protected function setUp(): void
     {
@@ -29,11 +29,8 @@ class ReferralLifecycleSafetyTest extends TestCase
         FiscalYear::first() ?? FiscalYear::factory()->create(['status' => 'active', 'year' => 2026]);
         $this->service = app(ReferralService::class);
         $this->staff = User::factory()->staff()->create();
-        $this->agency = Office::create([
+        $this->agency = PartnerAgency::create([
             'name' => 'City Health Office',
-            'type' => 'city',
-            'is_internal' => false,
-            'is_external' => true,
             'is_active' => true,
         ]);
     }

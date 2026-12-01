@@ -6,7 +6,7 @@
 @section('content')
 <div class="page-heading">
   <h2>Category routing and jurisdiction</h2>
-  <p>Each category can have one responsible office and a jurisdiction decision for staff to review.</p>
+  <p>Each category can have a default staff assignee (within barangay) or partner agency (external) and a jurisdiction decision for staff to review.</p>
   <a class="btn btn-gold btn-small" href="{{ route('admin.settings.routing-rules.create') }}">
     <i class="fa-solid fa-plus" aria-hidden="true"></i> Add routing rule
   </a>
@@ -20,7 +20,7 @@
       <thead>
         <tr>
           <th scope="col">Category</th>
-          <th scope="col">Office</th>
+          <th scope="col">Destination / Assignee</th>
           <th scope="col">Within authority</th>
           <th scope="col">Jurisdiction note</th>
           <th scope="col">Action</th>
@@ -30,7 +30,13 @@
         @forelse($routingRules as $routingRule)
           <tr>
             <td data-label="Category">{{ $routingRule->category?->name ?? 'Category unavailable' }}</td>
-            <td data-label="Office">{{ $routingRule->office?->name ?? 'Office unavailable' }}</td>
+            <td data-label="Destination / Assignee">
+              @if($routingRule->within_authority)
+                {{ $routingRule->defaultAssignee?->name ?? 'Barangay Staff (Auto/Manual)' }}
+              @else
+                {{ $routingRule->partnerAgency?->name ?? 'Partner agency unavailable' }}
+              @endif
+            </td>
             <td data-label="Within authority">{{ $routingRule->within_authority ? 'Yes' : 'No' }}</td>
             <td data-label="Jurisdiction note">{{ $routingRule->jurisdiction_note ?: 'No note' }}</td>
             <td data-label="Action">

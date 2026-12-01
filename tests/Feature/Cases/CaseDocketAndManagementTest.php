@@ -8,7 +8,6 @@ use App\Models\Category;
 use App\Models\ComplaintIntake;
 use App\Models\FiscalYear;
 use App\Models\Permission;
-use App\Models\Personnel;
 use App\Models\Purok;
 use App\Models\Report;
 use App\Models\User;
@@ -207,8 +206,9 @@ class CaseDocketAndManagementTest extends TestCase
             'status' => CaseStatus::FILED,
         ]);
 
-        Personnel::factory()->create([
-            'full_name' => 'Hon. Maria Clara',
+        User::factory()->create([
+            'name' => 'Hon. Maria Clara',
+            'role' => 'staff',
             'is_active' => true,
         ]);
 

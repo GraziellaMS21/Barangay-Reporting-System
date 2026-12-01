@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Referral;
 use App\Models\Report;
@@ -162,13 +162,13 @@ class ReportQueueTest extends TestCase
 
     public function test_workload_includes_referred_concerns_and_scopes_unassigned_counts_by_staff_office(): void
     {
-        $officeA = Office::create([
+        $officeA = PartnerAgency::create([
             'name' => 'Office A',
             'type' => 'internal',
             'is_internal' => true,
             'is_active' => true,
         ]);
-        $officeB = Office::create([
+        $officeB = PartnerAgency::create([
             'name' => 'Office B',
             'type' => 'internal',
             'is_internal' => true,
@@ -194,7 +194,7 @@ class ReportQueueTest extends TestCase
             'assigned_to' => $staffA->id,
             'office_id' => $officeA->id,
         ]);
-        $agency = Office::create([
+        $agency = PartnerAgency::create([
             'name' => 'External Agency',
             'type' => 'external',
             'is_external' => true,

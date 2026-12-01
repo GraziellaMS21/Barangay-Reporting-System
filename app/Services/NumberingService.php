@@ -13,9 +13,30 @@ use Illuminate\Support\Facades\DB;
 
 class NumberingService
 {
+    public const FORMAT_REFERRAL = 'REF-{YEAR}-{SEQ:4}';
+
+    public const FORMAT_CASE = '{MM}-{SEQ:3}-{YEAR}';
+
+    public const FORMAT_BLOTTER = '{MM}-{SEQ:3}-{YEAR}';
+
+    public const FORMAT_SUMMONS = 'SUM-{YEAR}-{SEQ:4}';
+
+    public const FORMAT_COMPLAINT = 'CMP-{YEAR}-{SEQ:4}';
+
+    public const FORMAT_CFA = 'CFA-{YEAR}-{SEQ:4}';
+
+    /** @var array<string, string> */
+    public const FORMATS = [
+        'referral' => self::FORMAT_REFERRAL,
+        'case' => self::FORMAT_CASE,
+        'blotter' => self::FORMAT_BLOTTER,
+        'summons' => self::FORMAT_SUMMONS,
+        'complaint' => self::FORMAT_COMPLAINT,
+        'cfa' => self::FORMAT_CFA,
+    ];
+
     public function __construct(
-        protected FiscalYearService $fiscalYearService,
-        protected SettingsService $settings
+        protected FiscalYearService $fiscalYearService
     ) {}
 
     public function next(string $type, ?FiscalYear $fy = null): string
@@ -62,30 +83,9 @@ class NumberingService
         return $this->formatNumber($format, $fiscalYear, $previewNumber);
     }
 
-    protected function getFormat(string $type): string
+    public function getFormat(string $type): string
     {
-        $default = match ($type) {
-            'referral' => 'REF-{YEAR}-{SEQ:4}',
-            'case' => '{MM}-{SEQ:3}-{YEAR}',
-            'blotter' => 'BLOT-{YEAR}-{SEQ:4}',
-            'complaint' => 'CMP-{YEAR}-{SEQ:4}',
-            'summons' => 'SUM-{YEAR}-{SEQ:4}',
-            default => strtoupper($type).'-{YEAR}-{SEQ:4}',
-        };
-
-        return (string) $this->settings->get("numbering.{$type}.format", $default);
-    }
-
-    public function isValidFormat(string $format): bool
-    {
-        if (! preg_match('/\{SEQ:([1-8])\}/', $format)) {
-            return false;
-        }
-
-        // Must not contain invalid characters
-        $stripped = preg_replace('/\{(YEAR|YY|MM|SEQ:[1-8])\}/', '', $format);
-
-        return preg_match('/^[a-zA-Z0-9_\-\.\/]*$/', $stripped) === 1;
+        return self::FORMATS[$type] ?? strtoupper($type).'-{YEAR}-{SEQ:4}';
     }
 
     protected function numberExists(string $type, string $number): bool

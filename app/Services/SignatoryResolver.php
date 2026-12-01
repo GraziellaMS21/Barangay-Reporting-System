@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Models\BarangayCase;
-use App\Models\Personnel;
 use App\Models\SignatoryAssignment;
+use App\Models\User;
+use App\Support\BarangayPosition;
+use App\Support\UserRole;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Storage;
 
@@ -35,7 +37,7 @@ class SignatoryResolver
         };
 
         $assignments = SignatoryAssignment::query()
-            ->with('position')
+            ->with('user')
             ->where('document_type', $normalizedType)
             ->orderBy('sort_order')
             ->orderBy('id')
@@ -43,7 +45,7 @@ class SignatoryResolver
 
         if ($assignments->isEmpty() && $normalizedType !== $documentType) {
             $assignments = SignatoryAssignment::query()
-                ->with('position')
+                ->with('user')
                 ->where('document_type', $documentType)
                 ->orderBy('sort_order')
                 ->orderBy('id')
@@ -58,24 +60,25 @@ class SignatoryResolver
         $resolved = [];
 
         foreach ($assignments as $assignment) {
-            $position = $assignment->position;
-            if (! $position) {
+            if (! $assignment->user_id && empty($assignment->position)) {
                 continue;
             }
 
             $label = self::ROLE_LABELS[strtolower($assignment->role_label)] ?? $assignment->role_label;
-            $person = $this->resolvePersonnelForAssignment($normalizedType, $assignment, $date, $case);
+            $signer = $this->resolveUserForAssignment($normalizedType, $assignment, $date, $case);
 
             $signatureDataUri = null;
-            if ($person && ! empty($person->signature_path)) {
-                $signatureDataUri = $this->encodeSignatureBase64($person->signature_path);
+            if ($signer && ! empty($signer->signature_path)) {
+                $signatureDataUri = $this->encodeSignatureBase64($signer->signature_path);
             }
+
+            $positionTitle = BarangayPosition::label($signer?->position ?? $assignment->position) ?? 'Barangay Official';
 
             $resolved[] = [
                 'label' => $label,
-                'name' => $person?->full_name ?? '____________________',
-                'position' => $position->name,
-                'signature_path' => $person?->signature_path,
+                'name' => $signer?->name ?? '____________________',
+                'position' => $positionTitle,
+                'signature_path' => $signer?->signature_path,
                 'signature_data_uri' => $signatureDataUri,
                 'is_confirmed' => (bool) $assignment->is_confirmed,
             ];
@@ -84,34 +87,45 @@ class SignatoryResolver
         return $resolved;
     }
 
-    protected function resolvePersonnelForAssignment(
+    protected function resolveUserForAssignment(
         string $documentType,
         SignatoryAssignment $assignment,
         string $date,
         ?BarangayCase $case
-    ): ?Personnel {
+    ): ?User {
         // Case-specific Pangkat Chairman override for Certificate to File Action (REVISION_2 5.4, PLACEHOLDERS B2)
         if (
             $documentType === 'certificate_to_file_action'
             && $case !== null
-            && ! empty($case->pangkat_chairman_personnel_id)
-            && (
-                $assignment->position?->code === 'pangkat_chairman'
-                || in_array(strtolower($assignment->role_label), ['approved_by', 'approved by'], true)
-            )
+            && ! empty($case->pangkat_chairman_user_id)
+            && in_array(strtolower($assignment->role_label), ['approved_by', 'approved by'], true)
         ) {
-            $caseChairman = Personnel::query()
-                ->with('position')
-                ->find($case->pangkat_chairman_personnel_id);
+            $caseChairman = User::query()->find($case->pangkat_chairman_user_id);
 
             if ($caseChairman) {
                 return $caseChairman;
             }
         }
 
+        // Direct user account assignment takes precedence when configured
+        if ($assignment->user_id) {
+            $assignedUser = $assignment->relationLoaded('user')
+                ? $assignment->user
+                : User::query()->find($assignment->user_id);
+
+            if ($assignedUser && $assignedUser->is_active) {
+                return $assignedUser;
+            }
+        }
+
+        if (empty($assignment->position)) {
+            return null;
+        }
+
         // Active incumbent whose term covers $date
-        $incumbent = Personnel::query()
-            ->where('position_id', $assignment->position_id)
+        $incumbent = User::query()
+            ->whereIn('role', [UserRole::ADMIN, UserRole::STAFF])
+            ->where('position', $assignment->position)
             ->where('is_active', true)
             ->where(function ($query) use ($date): void {
                 $query->whereNull('term_start')->orWhereDate('term_start', '<=', $date);
@@ -128,9 +142,10 @@ class SignatoryResolver
             return $incumbent;
         }
 
-        // Fallback to any active personnel holding the position
-        return Personnel::query()
-            ->where('position_id', $assignment->position_id)
+        // Fallback to any active user holding the position
+        return User::query()
+            ->whereIn('role', [UserRole::ADMIN, UserRole::STAFF])
+            ->where('position', $assignment->position)
             ->where('is_active', true)
             ->orderByDesc('is_signatory')
             ->orderByDesc('id')

@@ -10,9 +10,7 @@ use App\Models\Category;
 use App\Models\ComplaintIntake;
 use App\Models\FiscalYear;
 use App\Models\GeneratedReport;
-use App\Models\Office;
-use App\Models\Personnel;
-use App\Models\Position;
+use App\Models\PartnerAgency;
 use App\Models\Purok;
 use App\Models\Referral;
 use App\Models\Report;
@@ -22,7 +20,9 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\FiscalYearContext;
 use App\Services\SignatoryResolver;
+use App\Support\BarangayPosition;
 use App\Support\CaseStatus;
+use App\Support\UserRole;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -287,7 +287,7 @@ class ReportGeneratorService
                     ['key' => 'status', 'label' => 'Status', 'type' => 'badge', 'align' => 'center'],
                 ],
                 'filters' => [
-                    ['key' => 'position_id', 'type' => 'select', 'source' => 'positions'],
+                    ['key' => 'position', 'type' => 'select', 'source' => 'positions'],
                     ['key' => 'status', 'type' => 'select', 'source' => 'personnel_statuses'],
                 ],
                 'is_active' => true,
@@ -990,8 +990,10 @@ class ReportGeneratorService
         if (! empty($filters['date_to'])) {
             $query->whereDate('created_at', '<=', $filters['date_to']);
         }
-        if (! empty($filters['office_id'])) {
-            $query->where('office_id', (int) $filters['office_id']);
+        if (! empty($filters['partner_agency_id'])) {
+            $query->where('partner_agency_id', (int) $filters['partner_agency_id']);
+        } elseif (! empty($filters['office_id'])) {
+            $query->where('partner_agency_id', (int) $filters['office_id']);
         }
         if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
@@ -1014,7 +1016,7 @@ class ReportGeneratorService
             ->first();
 
         $referrals = (clone $query)
-            ->with(['office:id,name', 'report.category:id,name'])
+            ->with(['partnerAgency:id,name', 'report.category:id,name'])
             ->orderByDesc('id')
             ->get();
         $rows = [];
@@ -1023,7 +1025,7 @@ class ReportGeneratorService
                 'reference_no' => $referral->reference_no ?? 'Not assigned',
                 'date_prepared' => $referral->created_at?->format('Y-m-d') ?? '',
                 'date_sent' => $referral->sent_at?->format('Y-m-d') ?? 'Not sent',
-                'office' => $referral->office?->name ?? 'Unassigned',
+                'office' => $referral->agencyDisplayName(),
                 'category' => $referral->report?->category?->name ?? 'Unassigned',
                 'status' => Referral::STATUSES[$referral->status] ?? ucfirst($referral->status),
                 'outcome' => $referral->outcome ? (Referral::OUTCOMES[$referral->outcome] ?? ucfirst($referral->outcome)) : 'Pending',
@@ -1161,26 +1163,26 @@ class ReportGeneratorService
 
     protected function buildPersonnelList(array $filters, User $user): array
     {
-        abort_unless($user->hasPermission('personnel.manage'), 403);
+        abort_unless($user->hasPermission('users.manage'), 403);
 
-        $query = Personnel::query()
-            ->with('position')
+        $query = User::query()
+            ->whereIn('role', [UserRole::ADMIN, UserRole::STAFF])
             ->orderByDesc('is_active')
-            ->orderBy('full_name');
+            ->orderBy('name');
 
-        if (! empty($filters['position_id'])) {
-            $query->where('position_id', (int) $filters['position_id']);
+        if (! empty($filters['position'])) {
+            $query->where('position', (string) $filters['position']);
         }
         if (isset($filters['status']) && $filters['status'] !== '') {
             $query->where('is_active', $filters['status'] === 'active');
         }
 
-        $personnel = $query->get();
+        $officials = $query->get();
         $rows = [];
-        foreach ($personnel as $person) {
+        foreach ($officials as $person) {
             $rows[] = [
-                'full_name' => $person->full_name,
-                'position' => $person->position?->name ?? 'Unassigned',
+                'full_name' => $person->name,
+                'position' => $person->position_label ?? 'Unassigned',
                 'term_start' => $person->term_start?->format('Y-m-d') ?? '—',
                 'term_end' => $person->term_end?->format('Y-m-d') ?? 'Present',
                 'signatory' => $person->is_signatory ? 'Yes' : 'No',
@@ -1192,9 +1194,9 @@ class ReportGeneratorService
             'rows' => $rows,
             'totals' => [],
             'summary' => [
-                'Total Personnel' => $personnel->count(),
-                'Active' => $personnel->where('is_active', true)->count(),
-                'Authorized Signatories' => $personnel->where('is_signatory', true)->where('is_active', true)->count(),
+                'Total Officials' => $officials->count(),
+                'Active' => $officials->where('is_active', true)->count(),
+                'Authorized Signatories' => $officials->where('is_signatory', true)->where('is_active', true)->count(),
             ],
         ];
     }
@@ -1308,11 +1310,13 @@ class ReportGeneratorService
         if (! empty($filters['case_type_id'])) {
             $described['Case Type'] = CaseType::find((int) $filters['case_type_id'])?->name ?? (string) $filters['case_type_id'];
         }
-        if (! empty($filters['office_id'])) {
-            $described['Office'] = Office::find((int) $filters['office_id'])?->name ?? (string) $filters['office_id'];
+        if (! empty($filters['partner_agency_id'])) {
+            $described['Partner Agency'] = PartnerAgency::find((int) $filters['partner_agency_id'])?->name ?? (string) $filters['partner_agency_id'];
+        } elseif (! empty($filters['office_id'])) {
+            $described['Partner Agency'] = PartnerAgency::find((int) $filters['office_id'])?->name ?? (string) $filters['office_id'];
         }
-        if (! empty($filters['position_id'])) {
-            $described['Position'] = Position::find((int) $filters['position_id'])?->name ?? (string) $filters['position_id'];
+        if (! empty($filters['position'])) {
+            $described['Position'] = BarangayPosition::label((string) $filters['position']) ?? (string) $filters['position'];
         }
         if (! empty($filters['recorded_by'])) {
             $described['Recording officer'] = User::find((int) $filters['recorded_by'])?->name ?? (string) $filters['recorded_by'];

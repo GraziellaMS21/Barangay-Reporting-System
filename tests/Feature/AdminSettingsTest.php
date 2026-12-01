@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AuditLog;
 use App\Models\Category;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Report;
 use App\Models\RoutingRule;
 use App\Models\SensitivePlace;
@@ -50,14 +50,13 @@ class AdminSettingsTest extends TestCase
             'risk_weight' => 3,
             'is_active' => true,
         ]);
-        $office = Office::query()->create([
+        $office = PartnerAgency::query()->create([
             'name' => 'City Engineering',
-            'type' => 'City office',
-            'is_internal' => false,
+            'is_active' => true,
         ]);
         $routingRule = RoutingRule::query()->create([
             'category_id' => $category->id,
-            'office_id' => $office->id,
+            'partner_agency_id' => $office->id,
             'within_authority' => false,
             'jurisdiction_note' => 'City responsibility.',
         ]);
@@ -74,9 +73,7 @@ class AdminSettingsTest extends TestCase
             'admin.settings.categories.index',
             route('admin.settings.categories.create'),
             route('admin.settings.categories.edit', $category),
-            'admin.settings.offices.index',
-            route('admin.settings.offices.create'),
-            route('admin.settings.offices.edit', $office),
+            'admin.agencies.index',
             'admin.settings.routing-rules.index',
             route('admin.settings.routing-rules.create'),
             route('admin.settings.routing-rules.edit', $routingRule),
@@ -102,26 +99,27 @@ class AdminSettingsTest extends TestCase
     public function test_admin_can_create_and_update_categories_with_audit_entries(): void
     {
         $admin = User::factory()->admin()->create();
-        $office = Office::query()->create([
-            'name' => 'Drainage Committee',
-            'type' => 'Barangay committee',
-            'is_internal' => true,
+        $office = PartnerAgency::query()->create([
+            'name' => 'City Engineering Partner',
+            'is_active' => true,
         ]);
+
+        $initialCategoriesCount = Category::query()->count();
 
         $this->actingAs($admin)
             ->post(route('admin.settings.categories.store'), [
                 'name' => 'Invalid category',
                 'risk_weight' => '1001',
-                'default_office_id' => '',
+                'default_partner_agency_id' => '',
                 'is_active' => '1',
             ])->assertSessionHasErrors(['risk_weight']);
 
-        $this->assertDatabaseCount('categories', 0);
+        $this->assertDatabaseCount('categories', $initialCategoriesCount);
 
         $this->post(route('admin.settings.categories.store'), [
             'name' => 'Drainage and flooding',
             'risk_weight' => '12',
-            'default_office_id' => (string) $office->id,
+            'default_partner_agency_id' => (string) $office->id,
             'is_active' => '1',
         ])
             ->assertRedirect(route('admin.settings.categories.index'))
@@ -130,13 +128,13 @@ class AdminSettingsTest extends TestCase
         $category = Category::query()->where('slug', 'drainage-and-flooding')->firstOrFail();
         $this->assertModelExists($category);
         $this->assertSame(12, $category->risk_weight);
-        $this->assertSame($office->id, $category->default_office_id);
+        $this->assertSame($office->id, $category->default_partner_agency_id);
         $this->assertSame($admin->id, AuditLog::query()->firstOrFail()->user_id);
 
         $this->put(route('admin.settings.categories.update', $category), [
             'name' => 'Drainage',
             'risk_weight' => '18',
-            'default_office_id' => '',
+            'default_partner_agency_id' => '',
             'is_active' => '0',
         ])->assertRedirect(route('admin.settings.categories.index'))
             ->assertSessionHas('success', 'Category updated.');
@@ -149,7 +147,7 @@ class AdminSettingsTest extends TestCase
         $this->assertSame('drainage', $updatedAudit->new_values['slug']);
     }
 
-    public function test_admin_routing_rule_changes_the_recommended_office_and_is_audited(): void
+    public function test_admin_routing_rule_changes_the_recommended_agency_and_is_audited(): void
     {
         $admin = User::factory()->admin()->create();
         $category = Category::query()->create([
@@ -158,16 +156,15 @@ class AdminSettingsTest extends TestCase
             'risk_weight' => 3,
             'is_active' => true,
         ]);
-        $office = Office::query()->create([
+        $office = PartnerAgency::query()->create([
             'name' => 'City Engineering',
-            'type' => 'City office',
-            'is_internal' => false,
+            'is_active' => true,
         ]);
 
         $this->actingAs($admin)
             ->post(route('admin.settings.routing-rules.store'), [
                 'category_id' => (string) $category->id,
-                'office_id' => (string) $office->id,
+                'partner_agency_id' => (string) $office->id,
                 'within_authority' => '0',
                 'jurisdiction_note' => 'Refer city-maintained roads to City Engineering.',
             ])
@@ -175,13 +172,13 @@ class AdminSettingsTest extends TestCase
             ->assertSessionHas('success', 'Routing rule added.');
 
         $routingRule = RoutingRule::query()->firstOrFail();
-        $this->assertSame($office->id, app(RoutingService::class)->recommendedOffice($category)->id);
+        $this->assertSame($office->id, app(RoutingService::class)->recommendedPartnerAgency($category)->id);
         $this->assertFalse($routingRule->within_authority);
         $this->assertSame('Refer city-maintained roads to City Engineering.', $routingRule->jurisdiction_note);
 
         $this->put(route('admin.settings.routing-rules.update', $routingRule), [
             'category_id' => (string) $category->id,
-            'office_id' => (string) $office->id,
+            'partner_agency_id' => (string) $office->id,
             'within_authority' => '1',
             'jurisdiction_note' => 'Handled by the barangay.',
         ])->assertRedirect(route('admin.settings.routing-rules.index'));
@@ -189,41 +186,6 @@ class AdminSettingsTest extends TestCase
         $updatedAudit = AuditLog::query()->where('action', 'updated')->firstOrFail();
         $this->assertSame(false, $updatedAudit->old_values['within_authority']);
         $this->assertSame(true, $updatedAudit->new_values['within_authority']);
-    }
-
-    public function test_admin_can_manage_offices_and_cannot_delete_an_office_in_use(): void
-    {
-        $admin = User::factory()->admin()->create();
-
-        $this->actingAs($admin)
-            ->post(route('admin.settings.offices.store'), [
-                'name' => 'Barangay Engineering',
-                'type' => 'Barangay committee',
-                'is_internal' => '1',
-                'contact' => 'Local 12',
-            ])
-            ->assertRedirect(route('admin.settings.offices.index'));
-
-        $office = Office::query()->where('name', 'Barangay Engineering')->firstOrFail();
-        $category = Category::query()->create([
-            'name' => 'Streetlight',
-            'slug' => 'streetlight',
-            'risk_weight' => 2,
-            'default_office_id' => $office->id,
-            'is_active' => true,
-        ]);
-
-        $this->delete(route('admin.settings.offices.destroy', $office))
-            ->assertSessionHasErrors(['office']);
-        $this->assertModelExists($office);
-
-        $category->update(['default_office_id' => null]);
-        $this->delete(route('admin.settings.offices.destroy', $office))
-            ->assertRedirect(route('admin.settings.offices.index'))
-            ->assertSessionHas('success', 'Office deleted.');
-
-        $this->assertDatabaseMissing('offices', ['id' => $office->id]);
-        $this->assertSame('deleted', AuditLog::query()->latest('id')->value('action'));
     }
 
     public function test_sensitive_place_coordinates_are_validated_and_changes_are_audited(): void

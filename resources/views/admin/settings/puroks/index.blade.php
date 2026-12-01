@@ -7,7 +7,7 @@
 <div class="w-full min-w-0 space-y-6">
     <x-ui.page-header
         title="Puroks & Zones"
-        subtitle="Manage the official barangay puroks, zones, or sitios selectable on community reports and case dockets.">
+        subtitle="Manage the official barangay puroks, zones, and GIS boundary polygons used on reports and maps.">
         <x-slot:actions>
             <x-ui.button type="button" variant="primary" onclick="document.getElementById('modal-add-purok').showModal()">
                 <i class="fa-solid fa-plus text-xs mr-1.5"></i>
@@ -26,6 +26,35 @@
         </div>
     @endif
 
+    @php
+        $activeTab = $tab ?? 'puroks';
+        $activeDataset = $activeDataset ?? null;
+        $datasets = $datasets ?? collect();
+        $selectedDataset = $selectedDataset ?? null;
+    @endphp
+
+    {{-- Section Tabs --}}
+    <div class="flex items-center gap-1 border-b border-slate-200" role="tablist">
+        <button type="button" role="tab"
+            data-purok-tab="puroks"
+            aria-selected="{{ $activeTab === 'puroks' ? 'true' : 'false' }}"
+            class="purok-tab-btn px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors {{ $activeTab === 'puroks' ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-800' }}">
+            <i class="fa-solid fa-map-pin mr-1.5 text-xs"></i> Puroks &amp; Zones ({{ $puroks->count() }})
+        </button>
+        <button type="button" role="tab"
+            data-purok-tab="boundaries"
+            aria-selected="{{ $activeTab === 'boundaries' ? 'true' : 'false' }}"
+            class="purok-tab-btn px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors {{ $activeTab === 'boundaries' ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-800' }}">
+            <i class="fa-solid fa-draw-polygon mr-1.5 text-xs"></i> Boundary Data
+            @if($activeDataset)
+                <span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">{{ $activeDataset->version }}</span>
+            @else
+                <span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Provisional</span>
+            @endif
+        </button>
+    </div>
+
+    <div id="panel-puroks" class="{{ $activeTab !== 'puroks' ? 'hidden' : '' }}">
     <x-ui.card>
         <div class="overflow-hidden">
             <table class="w-full text-left border-collapse text-sm responsive-card-table">
@@ -66,9 +95,15 @@
                                 {{-- "Provisional" = geometry is present but sourced from mock prototype.
                                      Official GIS boundaries will activate via TR6.3 dataset import. --}}
                                 @if($purok->has_boundary)
-                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200" title="Provisional GIS geometry (TR2 prototype)">
-                                        <i class="fa-solid fa-draw-polygon text-amber-600"></i> Provisional
-                                    </span>
+                                    @if($activeDataset)
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200" title="Official boundary from {{ $activeDataset->version }}">
+                                            <i class="fa-solid fa-draw-polygon text-emerald-600"></i> Official
+                                        </span>
+                                    @else
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200" title="Provisional GIS geometry">
+                                            <i class="fa-solid fa-draw-polygon text-amber-600"></i> Provisional
+                                        </span>
+                                    @endif
                                 @else
                                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-500 border border-slate-200">
                                         <i class="fa-solid fa-ban text-slate-400"></i> None
@@ -123,6 +158,250 @@
             </table>
         </div>
     </x-ui.card>
+    </div>
+
+    {{-- Boundary Data Tab --}}
+    <div id="panel-boundaries" class="space-y-6 {{ $activeTab !== 'boundaries' ? 'hidden' : '' }}">
+        {{-- Active Status Banner --}}
+        <div class="rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3 {{ $activeDataset ? 'bg-emerald-50/70 border-emerald-200' : 'bg-amber-50/70 border-amber-200' }}">
+            <div class="flex items-start gap-3">
+                <div class="mt-0.5 flex h-9 w-9 items-center justify-center rounded-lg {{ $activeDataset ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white' }}">
+                    <i class="fa-solid {{ $activeDataset ? 'fa-shield-check' : 'fa-draw-polygon' }}"></i>
+                </div>
+                <div>
+                    @if($activeDataset)
+                        <div class="text-sm font-bold text-emerald-950">Active Boundary Dataset: {{ $activeDataset->version }}</div>
+                        <p class="text-xs text-emerald-800 m-0">
+                            Source: {{ $activeDataset->source_authority }} · {{ $activeDataset->feature_count }} feature(s) · Activated {{ $activeDataset->activated_at?->format('M d, Y h:i A') ?? '—' }}
+                        </p>
+                    @else
+                        <div class="text-sm font-bold text-amber-950">Provisional / Prototype Boundaries Active</div>
+                        <p class="text-xs text-amber-800 m-0">
+                            Upload a GeoJSON or CSV boundary dataset below and activate it to replace provisional polygons.
+                        </p>
+                    @endif
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="{{ route('admin.puroks.boundaries.template.csv') }}"
+                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 shadow-xs">
+                    <i class="fa-solid fa-file-csv text-emerald-600"></i> Download CSV Template
+                </a>
+                <a href="{{ route('admin.puroks.boundaries.template.geojson') }}"
+                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 shadow-xs">
+                    <i class="fa-solid fa-code text-indigo-600"></i> Download GeoJSON Template
+                </a>
+            </div>
+        </div>
+
+        {{-- Upload Form --}}
+        <x-ui.card>
+            <div class="border-b border-slate-100 pb-3 mb-4">
+                <h2 class="text-base font-bold text-slate-900">Upload Boundary Dataset</h2>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Accepts <strong>GeoJSON</strong> (<code>.geojson</code>, <code>.json</code>, WGS84 <code>[lng, lat]</code>) or <strong>CSV</strong> (<code>.csv</code>).
+                    CSV supports either <code>purok_name, zone_code, boundary_wkt</code> (WKT Polygon) or vertex rows <code>purok_name, vertex_order, latitude, longitude</code>.
+                </p>
+            </div>
+
+            <form action="{{ route('admin.puroks.boundaries.store') }}" method="POST" enctype="multipart/form-data" class="space-y-4">
+                @csrf
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div class="md:col-span-2">
+                        <label for="boundary_file" class="block text-xs font-bold text-slate-700 mb-1">Boundary File (.geojson, .json, .csv) <span class="text-rose-600">*</span></label>
+                        <input id="boundary_file" type="file" name="boundary_file" accept=".geojson,.json,.csv" required
+                               class="w-full text-xs text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 border border-slate-300 rounded-lg p-1 bg-white">
+                    </div>
+                    <div>
+                        <label for="boundary_version" class="block text-xs font-bold text-slate-700 mb-1">Version Label</label>
+                        <input id="boundary_version" type="text" name="version" value="{{ old('version') }}" placeholder="Auto (e.g. v{{ now()->format('Ymd') }})"
+                               class="w-full rounded-lg border-slate-300 text-xs">
+                    </div>
+                    <div>
+                        <label for="boundary_source" class="block text-xs font-bold text-slate-700 mb-1">Source Authority</label>
+                        <input id="boundary_source" type="text" name="source_authority" value="{{ old('source_authority', 'Barangay Calarian GIS') }}"
+                               class="w-full rounded-lg border-slate-300 text-xs">
+                    </div>
+                </div>
+                <div class="flex items-center justify-end gap-2">
+                    <x-ui.button type="submit" variant="primary">
+                        <i class="fa-solid fa-upload text-xs mr-1.5"></i> Upload &amp; Validate
+                    </x-ui.button>
+                </div>
+            </form>
+        </x-ui.card>
+
+        {{-- Preview & Validation Panel for Selected Dataset --}}
+        @if($selectedDataset)
+            @php
+                $report = $selectedDataset->validation_report ?? [];
+                $blocking = $report['blocking_errors'] ?? [];
+                $warnings = $report['warnings'] ?? [];
+                $summary = $selectedDataset->features_summary ?? [];
+                $unmatchedCount = (int) ($report['unmatched_purok_count'] ?? 0);
+            @endphp
+            <x-ui.card>
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3 mb-4">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">
+                            Preview: {{ $selectedDataset->version }}
+                            <span class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold {{ $selectedDataset->is_active ? 'bg-emerald-100 text-emerald-800' : ($selectedDataset->hasBlockingErrors() ? 'bg-rose-100 text-rose-800' : 'bg-blue-100 text-blue-800') }}">
+                                {{ $selectedDataset->is_active ? 'Active' : ($selectedDataset->hasBlockingErrors() ? 'Invalid' : ucfirst(str_replace('_', ' ', $selectedDataset->status))) }}
+                            </span>
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            File: {{ $selectedDataset->source_filename }} · {{ $selectedDataset->feature_count }} feature(s) · Matched: {{ $report['matched_purok_count'] ?? 0 }} · Unmatched: {{ $unmatchedCount }}
+                        </p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        @if(! $selectedDataset->is_active && ! $selectedDataset->hasBlockingErrors())
+                            @if($selectedDataset->status === 'superseded')
+                                <form method="POST" action="{{ route('admin.puroks.boundaries.rollback', $selectedDataset) }}">
+                                    @csrf
+                                    <x-ui.button type="submit" variant="secondary">
+                                        <i class="fa-solid fa-rotate-left text-xs mr-1"></i> Rollback to This Version
+                                    </x-ui.button>
+                                </form>
+                            @else
+                                <form method="POST" action="{{ route('admin.puroks.boundaries.activate', $selectedDataset) }}" class="flex flex-wrap items-center gap-2">
+                                    @csrf
+                                    @if($unmatchedCount > 0)
+                                        <select name="unmatched_action" class="rounded-lg border-slate-300 text-xs py-1.5">
+                                            <option value="skip">Skip {{ $unmatchedCount }} unmatched purok(s)</option>
+                                            <option value="create">Create new Purok(s) for unmatched</option>
+                                        </select>
+                                    @endif
+                                    <x-ui.button type="submit" variant="primary">
+                                        <i class="fa-solid fa-check text-xs mr-1"></i> Activate &amp; Apply Boundaries
+                                    </x-ui.button>
+                                </form>
+                            @endif
+                        @endif
+
+                        <form method="POST" action="{{ route('admin.puroks.boundaries.destroy', $selectedDataset) }}"
+                              onsubmit="return confirm('Delete boundary dataset {{ $selectedDataset->version }}?')">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 border border-rose-200 hover:bg-rose-50">
+                                <i class="fa-solid fa-trash-can mr-1"></i> Delete
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                @if(! empty($blocking))
+                    <div class="mb-4 rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-900">
+                        <div class="font-bold mb-1"><i class="fa-solid fa-circle-xmark mr-1"></i> Blocking Validation Errors</div>
+                        <ul class="list-disc list-inside space-y-0.5 m-0">
+                            @foreach($blocking as $err)
+                                <li>{{ $err }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
+                @if(! empty($warnings))
+                    <div class="mb-4 rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900">
+                        <div class="font-bold mb-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i> Warnings</div>
+                        <ul class="list-disc list-inside space-y-0.5 m-0">
+                            @foreach($warnings as $warn)
+                                <li>{{ $warn }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div>
+                        <div id="boundary-preview-map" class="w-full h-72 rounded-xl border border-slate-200 bg-slate-50"
+                             data-geojson="{{ $selectedDataset->hasBlockingErrors() ? '' : $selectedDataset->raw_geojson }}"></div>
+                    </div>
+                    <div class="overflow-x-auto max-h-72 border border-slate-200 rounded-xl">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                                <tr>
+                                    <th class="py-2 px-3">Feature</th>
+                                    <th class="py-2 px-3">Matched Purok</th>
+                                    <th class="py-2 px-3">Type</th>
+                                    <th class="py-2 px-3 text-right">Vertices</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @forelse($summary as $feat)
+                                    <tr>
+                                        <td class="py-2 px-3 font-medium text-slate-800">{{ $feat['declared_name'] ?? $feat['declared_code'] ?? '#'.$feat['index'] }}</td>
+                                        <td class="py-2 px-3">
+                                            @if(! empty($feat['matched_purok_name']))
+                                                <span class="text-emerald-700 font-semibold">{{ $feat['matched_purok_name'] }}</span>
+                                            @else
+                                                <span class="text-amber-700 italic">Unmatched</span>
+                                            @endif
+                                        </td>
+                                        <td class="py-2 px-3 text-slate-500">{{ $feat['geometry_type'] ?? '—' }}</td>
+                                        <td class="py-2 px-3 text-right font-mono text-slate-600">{{ $feat['vertex_count'] ?? 0 }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="4" class="py-6 text-center text-slate-400">No valid features parsed.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </x-ui.card>
+        @endif
+
+        {{-- Dataset History --}}
+        @if($datasets->isNotEmpty())
+            <x-ui.card>
+                <h3 class="text-sm font-bold text-slate-900 mb-3">Uploaded Boundary Datasets</h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold">
+                            <tr>
+                                <th class="py-2.5 px-3">Version</th>
+                                <th class="py-2.5 px-3">File</th>
+                                <th class="py-2.5 px-3">Features</th>
+                                <th class="py-2.5 px-3">Status</th>
+                                <th class="py-2.5 px-3">Uploaded</th>
+                                <th class="py-2.5 px-3 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @foreach($datasets as $ds)
+                                <tr class="hover:bg-slate-50 {{ $selectedDataset && $selectedDataset->id === $ds->id ? 'bg-blue-50/40' : '' }}">
+                                    <td class="py-2.5 px-3 font-bold text-slate-900">{{ $ds->version }}</td>
+                                    <td class="py-2.5 px-3 text-slate-600">{{ $ds->source_filename }}</td>
+                                    <td class="py-2.5 px-3">{{ $ds->feature_count }}</td>
+                                    <td class="py-2.5 px-3">
+                                        @if($ds->is_active)
+                                            <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">Active</span>
+                                        @elseif($ds->hasBlockingErrors())
+                                            <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-semibold">Invalid</span>
+                                        @else
+                                            <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">{{ ucfirst(str_replace('_', ' ', $ds->status)) }}</span>
+                                        @endif
+                                    </td>
+                                    <td class="py-2.5 px-3 text-slate-500">{{ $ds->created_at?->format('M d, Y') }}</td>
+                                    <td class="py-2.5 px-3 text-right space-x-2">
+                                        <a href="{{ route('admin.puroks.index', ['tab' => 'boundaries', 'dataset' => $ds->id]) }}"
+                                           class="font-semibold text-blue-600 hover:underline">Preview</a>
+                                        <form method="POST" action="{{ route('admin.puroks.boundaries.destroy', $ds) }}" class="inline"
+                                              onsubmit="return confirm('Delete dataset {{ $ds->version }}?')">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="font-semibold text-rose-600 hover:underline">Delete</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </x-ui.card>
+        @endif
+    </div>
 </div>
 
 <!-- Add Modal -->
@@ -188,5 +467,59 @@ function openEditPurok(id, name, code) {
     document.getElementById('edit-purok-code').value = code || '';
     document.getElementById('modal-edit-purok').showModal();
 }
+
+document.addEventListener('DOMContentLoaded', function () {
+    const tabBtns = document.querySelectorAll('.purok-tab-btn');
+    const panelPuroks = document.getElementById('panel-puroks');
+    const panelBoundaries = document.getElementById('panel-boundaries');
+    let mapInitialized = false;
+
+    function initBoundaryPreviewMap() {
+        if (mapInitialized) return;
+        const el = document.getElementById('boundary-preview-map');
+        if (!el || typeof window.L === 'undefined') return;
+        const raw = el.dataset.geojson;
+        if (!raw) return;
+
+        try {
+            const fc = JSON.parse(raw);
+            const map = window.L.map(el).setView([6.9165, 122.0265], 14);
+            window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(map);
+            const layer = window.L.geoJSON(fc, {
+                style: { color: '#2563eb', weight: 2, fillOpacity: 0.18 }
+            }).addTo(map);
+            if (layer.getBounds().isValid()) {
+                map.fitBounds(layer.getBounds(), { padding: [16, 16] });
+            }
+            mapInitialized = true;
+        } catch (e) {}
+    }
+
+    tabBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const target = btn.dataset.purokTab;
+            tabBtns.forEach((b) => {
+                const active = b.dataset.purokTab === target;
+                b.setAttribute('aria-selected', active ? 'true' : 'false');
+                b.classList.toggle('border-blue-600', active);
+                b.classList.toggle('text-blue-700', active);
+                b.classList.toggle('border-transparent', !active);
+                b.classList.toggle('text-slate-500', !active);
+            });
+            panelPuroks?.classList.toggle('hidden', target !== 'puroks');
+            panelBoundaries?.classList.toggle('hidden', target !== 'boundaries');
+            if (target === 'boundaries') {
+                setTimeout(initBoundaryPreviewMap, 50);
+            }
+        });
+    });
+
+    if (!panelBoundaries?.classList.contains('hidden')) {
+        initBoundaryPreviewMap();
+    }
+});
 </script>
 @endsection

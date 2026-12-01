@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Purok;
 use App\Models\Report;
@@ -23,7 +23,7 @@ class ReportProgressUpdateTest extends TestCase
 
     private Purok $purok;
 
-    private Office $office;
+    private PartnerAgency $office;
 
     protected function setUp(): void
     {
@@ -39,7 +39,7 @@ class ReportProgressUpdateTest extends TestCase
             'slug' => 'garbage-sanitation',
             'is_active' => true,
         ]);
-        $this->office = Office::create([
+        $this->office = PartnerAgency::create([
             'name' => 'Barangay Sanitation Office',
             'type' => 'barangay committee',
             'is_internal' => true,

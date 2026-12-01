@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\DuplicateSuggestion;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Purok;
 use App\Models\Report;
@@ -35,7 +35,7 @@ class RecoveryAndDirectTransitionsTest extends TestCase
         ]);
         $this->resident = User::factory()->create(['role' => 'resident']);
         $this->purok = Purok::factory()->create(['name' => 'Purok 1']);
-        $office = Office::create([
+        $office = PartnerAgency::create([
             'name' => 'Barangay Works',
             'type' => 'barangay',
             'is_internal' => true,

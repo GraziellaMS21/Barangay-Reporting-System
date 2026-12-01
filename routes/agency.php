@@ -65,10 +65,10 @@ Route::middleware(['auth', 'role:agency', 'agency.active'])->prefix('agency')->n
 // Admin side agency management
 Route::middleware(['auth', 'role:staff', 'permission:agencies.manage'])->prefix('admin/agencies')->name('admin.agencies.')->group(function () {
     Route::get('/', [AgencyManagementController::class, 'index'])->name('index');
-    Route::post('/offices', [AgencyManagementController::class, 'storeAgency'])->name('offices.store');
-    Route::patch('/offices/{office}', [AgencyManagementController::class, 'updateAgency'])->name('offices.update');
-    Route::post('/offices/{office}/toggle', [AgencyManagementController::class, 'toggleAgency'])->name('offices.toggle');
-    Route::post('/offices/{office}/users', [AgencyManagementController::class, 'storeUser'])->name('users.store');
+    Route::post('/partners', [AgencyManagementController::class, 'storeAgency'])->name('partners.store');
+    Route::patch('/partners/{agency}', [AgencyManagementController::class, 'updateAgency'])->name('partners.update');
+    Route::post('/partners/{agency}/toggle', [AgencyManagementController::class, 'toggleAgency'])->name('partners.toggle');
+    Route::post('/partners/{agency}/users', [AgencyManagementController::class, 'storeUser'])->name('users.store');
     Route::patch('/users/{user}', [AgencyManagementController::class, 'updateUser'])->name('users.update');
     Route::post('/users/{user}/toggle', [AgencyManagementController::class, 'toggleUser'])->name('users.toggle');
     Route::post('/users/{user}/reset-password', [AgencyManagementController::class, 'resetUserPassword'])->name('users.reset-password');

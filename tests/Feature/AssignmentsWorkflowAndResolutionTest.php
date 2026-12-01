@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
-use App\Models\Office;
 use App\Models\Report;
 use App\Models\User;
 use App\Services\PermissionService;
@@ -24,21 +23,12 @@ class AssignmentsWorkflowAndResolutionTest extends TestCase
 
     private User $kagawad;
 
-    private Office $office;
-
     private Category $category;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->seed(RequiredDataSeeder::class);
-
-        $this->office = Office::create([
-            'name' => 'Committee on Infrastructure',
-            'type' => 'internal',
-            'is_internal' => true,
-            'is_active' => true,
-        ]);
 
         $this->admin = User::factory()->admin()->create(['name' => 'Admin Punong Barangay']);
 
@@ -52,7 +42,6 @@ class AssignmentsWorkflowAndResolutionTest extends TestCase
         $this->kagawad = User::factory()->create([
             'name' => 'Hon. Kagawad Infra',
             'role' => UserRole::STAFF,
-            'office_id' => $this->office->id,
             'is_active' => true,
         ]);
         app(PermissionService::class)->applyPreset($this->kagawad, 'office_staff');
@@ -93,7 +82,6 @@ class AssignmentsWorkflowAndResolutionTest extends TestCase
     {
         $report = Report::factory()->create([
             'status' => 'routed',
-            'office_id' => $this->office->id,
             'assigned_to' => $this->kagawad->id,
             'category_id' => $this->category->id,
         ]);
@@ -149,7 +137,6 @@ class AssignmentsWorkflowAndResolutionTest extends TestCase
 
         $report = Report::factory()->create([
             'status' => 'in_progress',
-            'office_id' => $this->office->id,
             'assigned_to' => $this->kagawad->id,
             'category_id' => $this->category->id,
             'reviewed_by' => $this->tanod->id,

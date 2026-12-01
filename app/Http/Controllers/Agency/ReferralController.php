@@ -31,7 +31,7 @@ class ReferralController extends Controller
     private function assignedReferrals(Request $request): Builder
     {
         $user = $request->user();
-        abort_if(! $user->office_id || ! $user->office?->is_active, 403);
+        abort_if(! $user->partner_agency_id || ! $user->partnerAgency?->is_active, 403);
 
         return AssignmentWorkspace::visibleItems(Referral::query(), $user)->where('status', '!=', 'prepared');
     }
@@ -121,10 +121,10 @@ class ReferralController extends Controller
     public function show(Request $request, Referral $referral, AuditLogger $auditLogger): View
     {
         $user = $request->user();
-        abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
+        abort_if(! $user->partner_agency_id || ! $user->partnerAgency?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
 
         // Enforce agency scoping
-        if ($referral->office_id !== $user->office_id && $referral->agency_id !== $user->office_id) {
+        if ($referral->partner_agency_id !== $user->partner_agency_id) {
             abort(403, 'Unauthorized access to this referral.');
         }
 
@@ -144,9 +144,9 @@ class ReferralController extends Controller
     public function update(Request $request, Referral $referral, AuditLogger $auditLogger, ReferralService $referralService): RedirectResponse
     {
         $user = $request->user();
-        abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
+        abort_if(! $user->partner_agency_id || ! $user->partnerAgency?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
 
-        if ($referral->office_id !== $user->office_id && $referral->agency_id !== $user->office_id) {
+        if ($referral->partner_agency_id !== $user->partner_agency_id) {
             abort(403, 'Unauthorized access to this referral.');
         }
 
@@ -505,9 +505,9 @@ class ReferralController extends Controller
     public function message(Request $request, Referral $referral, AuditLogger $auditLogger): RedirectResponse
     {
         $user = $request->user();
-        abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
+        abort_if(! $user->partner_agency_id || ! $user->partnerAgency?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
 
-        if ($referral->office_id !== $user->office_id && $referral->agency_id !== $user->office_id) {
+        if ($referral->partner_agency_id !== $user->partner_agency_id) {
             abort(403, 'Unauthorized access to this referral.');
         }
 
@@ -562,9 +562,9 @@ class ReferralController extends Controller
     public function downloadAttachment(Request $request, Referral $referral, ReferralAttachment $attachment): StreamedResponse
     {
         $user = $request->user();
-        abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
+        abort_if(! $user->partner_agency_id || ! $user->partnerAgency?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
 
-        if (($referral->office_id !== $user->office_id && $referral->agency_id !== $user->office_id) || $attachment->referral_id !== $referral->id) {
+        if ($referral->partner_agency_id !== $user->partner_agency_id || $attachment->referral_id !== $referral->id) {
             abort(403, 'Unauthorized access to this attachment.');
         }
 
@@ -578,9 +578,9 @@ class ReferralController extends Controller
     public function uploadAttachment(Request $request, Referral $referral, AuditLogger $auditLogger): RedirectResponse
     {
         $user = $request->user();
-        abort_if(! $user->office_id || ! $user->office?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
+        abort_if(! $user->partner_agency_id || ! $user->partnerAgency?->is_active, 403, 'Your partner agency account is inactive or unassigned.');
 
-        if ($referral->office_id !== $user->office_id && $referral->agency_id !== $user->office_id) {
+        if ($referral->partner_agency_id !== $user->partner_agency_id) {
             abort(403, 'Unauthorized access to this referral.');
         }
 

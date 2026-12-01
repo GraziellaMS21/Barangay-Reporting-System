@@ -17,10 +17,7 @@ final class AssignmentWorkspace
     public static function visibleItems(Builder $query, User $user): Builder
     {
         if ($query->getModel() instanceof Referral) {
-            return $query->where(function ($q) use ($user) {
-                $q->where('office_id', $user->office_id)
-                  ->orWhere('agency_id', $user->office_id);
-            });
+            return $query->where('partner_agency_id', $user->partner_agency_id);
         }
 
         return $query->assignedWorkspaceVisibleTo($user);
@@ -29,19 +26,22 @@ final class AssignmentWorkspace
     public static function canCoordinate(User $user): bool
     {
         return $user->is_active && $user->isStaff() && $user->hasPermission('reports.view')
-            && $user->personnel?->position?->code !== 'kagawad_peace_order';
+            && $user->position !== BarangayPosition::KAGAWAD_PEACE_ORDER;
     }
 
     public static function appliesTo(?User $user): bool
     {
         if (! $user || $user->role !== UserRole::STAFF || ! $user->is_active || ! $user->hasPermission('reports.view')
-            || $user->hasPermission('reports.assign') || $user->hasPermission('reports.log_phone')) {
+            || $user->hasPermission('reports.assign') || $user->hasPermission('reports.log_phone')
+            || $user->hasPermission('referrals.manage') || $user->hasPermission('agencies.manage')
+            || $user->hasPermission('cases.view_confidential') || $user->hasPermission('reports_center.view')
+            || $user->hasPermission('cases.view')) {
             return false;
         }
 
-        $position = $user->personnel?->position?->code;
+        $position = $user->position;
 
-        return $position !== 'kagawad_peace_order'
-            && ($position === 'lupon_member' || $user->office?->is_internal);
+        return $position !== BarangayPosition::KAGAWAD_PEACE_ORDER
+            && ($position === BarangayPosition::LUPON_MEMBER || $position === BarangayPosition::BARANGAY_TANOD || $position === null);
     }
 }

@@ -4,9 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\AgencyRegistration;
 use App\Models\Category;
-use App\Models\Office;
-use App\Models\Permission;
-use App\Models\Referral;
+use App\Models\PartnerAgency;
 use App\Models\Report;
 use App\Models\RoutingRule;
 use App\Models\User;
@@ -21,6 +19,7 @@ class ControlledReferenceDataTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private User $staff;
 
     protected function setUp(): void
@@ -63,70 +62,41 @@ class ControlledReferenceDataTest extends TestCase
         $this->assertDatabaseHas('categories', ['id' => $category->id]);
     }
 
-    public function test_referenced_office_deletion_is_blocked(): void
-    {
-        $this->actingAs($this->admin);
-
-        $office = Office::firstOrFail();
-        Report::factory()->create(['office_id' => $office->id]);
-
-        $response = $this->delete(route('admin.settings.offices.destroy', $office));
-        $response->assertSessionHasErrors(['office']);
-
-        $this->assertDatabaseHas('offices', ['id' => $office->id]);
-    }
-
-    public function test_routing_service_skips_inactive_office(): void
+    public function test_routing_service_skips_inactive_partner_agency(): void
     {
         $category = Category::firstOrFail();
-        $inactiveOffice = Office::create([
-            'name' => 'Defunct Inspection Office',
-            'type' => 'internal',
-            'is_internal' => true,
+        $inactiveAgency = PartnerAgency::create([
+            'name' => 'Defunct Inspection Agency',
             'is_active' => false,
         ]);
 
-        // Point routing rule to inactive office
+        // Point routing rule to inactive partner agency
         RoutingRule::updateOrCreate(
             ['category_id' => $category->id],
             [
-                'office_id' => $inactiveOffice->id,
-                'within_authority' => true,
-                'jurisdiction_note' => 'Rule pointing to inactive office',
+                'partner_agency_id' => $inactiveAgency->id,
+                'within_authority' => false,
+                'jurisdiction_note' => 'Rule pointing to inactive agency',
             ]
         );
 
-        $activeDefaultOffice = Office::create([
-            'name' => 'Active Backup Office',
-            'type' => 'internal',
-            'is_internal' => true,
+        $activeDefaultAgency = PartnerAgency::create([
+            'name' => 'Active Backup Agency',
             'is_active' => true,
         ]);
-        $category->update(['default_office_id' => $activeDefaultOffice->id]);
+        $category->update(['default_partner_agency_id' => $activeDefaultAgency->id]);
 
         $routingService = app(RoutingService::class);
         $decision = $routingService->decisionForCategory($category);
 
-        // Inactive rule office must NOT be recommended; fallback to active default office
-        $this->assertNotNull($decision['office']);
-        $this->assertEquals($activeDefaultOffice->id, $decision['office']->id);
+        // Inactive rule agency must NOT be recommended; fallback to active default agency
+        $this->assertNotNull($decision['partner_agency']);
+        $this->assertEquals($activeDefaultAgency->id, $decision['partner_agency']->id);
     }
 
     public function test_numbering_scheme_concurrency_and_complaint_intake_support(): void
     {
         $this->actingAs($this->admin);
-
-        // Save numbering formats including complaint format
-        $response = $this->post(route('admin.numbering.update'), [
-            'referral_format' => 'REF-{YEAR}-{SEQ:4}',
-            'case_format' => 'CASE-{YEAR}-{SEQ:5}',
-            'blotter_format' => 'BLOT-{YEAR}-{SEQ:4}',
-            'complaint_format' => 'CMP-{YEAR}-{SEQ:4}',
-            'summons_format' => 'SUM-{YEAR}-{SEQ:4}',
-        ]);
-
-        $response->assertRedirect(route('admin.numbering.edit'));
-        $response->assertSessionHas('success');
 
         $numberingService = app(NumberingService::class);
 
@@ -139,7 +109,7 @@ class ControlledReferenceDataTest extends TestCase
         $this->assertEquals("CMP-{$year}-0002", $num2);
     }
 
-    public function test_agency_approval_binds_office_and_creates_audited_directory_identity(): void
+    public function test_agency_approval_binds_partner_agency_and_creates_audited_directory_identity(): void
     {
         $this->actingAs($this->admin);
 
@@ -148,16 +118,14 @@ class ControlledReferenceDataTest extends TestCase
             'is_active' => false,
         ]);
 
-        $partnerOffice = Office::create([
+        $partnerAgency = PartnerAgency::create([
             'name' => 'City Social Welfare and Development Office',
-            'type' => 'welfare',
-            'is_internal' => false,
             'is_active' => true,
         ]);
 
         $registration = AgencyRegistration::create([
             'user_id' => $agencyUser->id,
-            'office_id' => null,
+            'partner_agency_id' => null,
             'agency_name_claimed' => 'CSWDO Calarian Help Desk',
             'position_title' => 'Liaison Officer',
             'contact_number' => '09171234567',
@@ -167,7 +135,7 @@ class ControlledReferenceDataTest extends TestCase
         ]);
 
         $response = $this->post(route('admin.agencies.approve', $registration), [
-            'office_id' => $partnerOffice->id,
+            'partner_agency_id' => $partnerAgency->id,
             'is_office_admin' => 1,
             'note' => 'Accredited partner agency desk.',
         ]);
@@ -177,10 +145,10 @@ class ControlledReferenceDataTest extends TestCase
         $agencyUser->refresh();
 
         $this->assertEquals('approved', $registration->status);
-        $this->assertEquals($partnerOffice->id, $registration->office_id);
+        $this->assertEquals($partnerAgency->id, $registration->partner_agency_id);
         $this->assertTrue($registration->is_office_admin);
         $this->assertTrue($agencyUser->is_active);
-        $this->assertEquals($partnerOffice->id, $agencyUser->office_id);
+        $this->assertEquals($partnerAgency->id, $agencyUser->partner_agency_id);
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'agency.approved',

@@ -4,13 +4,11 @@ namespace Tests\Feature\Admin;
 
 use App\Models\BarangayCase;
 use App\Models\ComplaintIntake;
-use App\Models\Office;
 use App\Models\Permission;
-use App\Models\Personnel;
-use App\Models\Position;
 use App\Models\Report;
 use App\Models\User;
 use App\Services\PermissionService;
+use App\Support\BarangayPosition;
 use App\Support\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -21,13 +19,13 @@ class UserAccountSafetyTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private User $staff;
 
     protected function setUp(): void
     {
         parent::setUp();
         Permission::firstOrCreate(['slug' => 'users.manage'], ['label' => 'Manage Users', 'group' => 'users']);
-        Permission::firstOrCreate(['slug' => 'personnel.manage'], ['label' => 'Manage Personnel', 'group' => 'personnel']);
         Permission::firstOrCreate(['slug' => 'cases.view'], ['label' => 'View Cases', 'group' => 'cases']);
         Permission::firstOrCreate(['slug' => 'cases.create'], ['label' => 'Create Cases', 'group' => 'cases']);
         Permission::firstOrCreate(['slug' => 'cases.edit'], ['label' => 'Edit Cases', 'group' => 'cases']);
@@ -142,35 +140,34 @@ class UserAccountSafetyTest extends TestCase
         $this->assertEquals(UserRole::ADMIN, $this->admin->fresh()->role);
     }
 
-    public function test_deactivating_personnel_with_active_assignments_warns_and_requires_confirmation(): void
+    public function test_deactivating_user_with_active_case_warns_and_requires_confirmation(): void
     {
-        $position = Position::create(['name' => 'Barangay Tanod', 'code' => 'tanod', 'is_active' => true]);
-        $staffUser = User::factory()->create(['role' => 'staff', 'is_active' => true]);
-        $personnel = Personnel::factory()->create([
-            'user_id' => $staffUser->id,
-            'position_id' => $position->id,
+        $staffUser = User::factory()->create([
+            'role' => 'staff',
+            'position' => BarangayPosition::BARANGAY_TANOD,
             'is_active' => true,
         ]);
 
         BarangayCase::factory()->create(['assigned_to' => $staffUser->id, 'status' => 'hearing_scheduled']);
 
         // Attempt deactivation without confirm_reassignment
-        $response = $this->post(route('admin.personnel.deactivate', $personnel), [
+        $response = $this->post(route('admin.users.deactivate', $staffUser), [
             'note' => 'Official term completed.',
         ]);
 
-        $response->assertRedirect(route('admin.personnel.index'));
+        $response->assertRedirect(route('admin.users.index'));
         $response->assertSessionHas('warning');
-        $this->assertTrue($personnel->fresh()->is_active);
+        $this->assertTrue($staffUser->fresh()->is_active);
 
         // With confirm_reassignment
-        $confirmResponse = $this->post(route('admin.personnel.deactivate', $personnel), [
+        $confirmResponse = $this->post(route('admin.users.deactivate', $staffUser), [
             'note' => 'Official term completed with handoff confirmed.',
             'confirm_reassignment' => '1',
         ]);
 
-        $confirmResponse->assertRedirect(route('admin.personnel.index'));
+        $confirmResponse->assertRedirect(route('admin.users.index'));
         $confirmResponse->assertSessionHas('success');
+        $this->assertFalse($staffUser->fresh()->is_active);
     }
 
     public function test_blotter_officer_preset_can_be_applied_and_grants_least_privilege_access(): void
@@ -189,13 +186,11 @@ class UserAccountSafetyTest extends TestCase
         $this->assertFalse($user->hasPermission('settings.manage'));
     }
 
-    public function test_unauthorized_user_cannot_access_user_or_personnel_management(): void
+    public function test_unauthorized_user_cannot_access_user_management(): void
     {
         $this->actingAs($this->staff);
 
         $this->get(route('admin.users.index'))->assertForbidden();
         $this->get(route('admin.users.create'))->assertForbidden();
-        $this->get(route('admin.personnel.index'))->assertForbidden();
-        $this->get(route('admin.personnel.create'))->assertForbidden();
     }
 }

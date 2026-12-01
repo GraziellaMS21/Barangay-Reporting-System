@@ -9,7 +9,7 @@ use App\Models\Category;
 use App\Models\ComplaintIntake;
 use App\Models\DuplicateSuggestion;
 use App\Models\FiscalYear;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Purok;
 use App\Models\Referral;
@@ -33,7 +33,7 @@ class MonitoringAndReportsCenterAnalyticsTest extends TestCase
 
     private CaseType $caseType;
 
-    private Office $office;
+    private PartnerAgency $office;
 
     protected function setUp(): void
     {
@@ -71,10 +71,9 @@ class MonitoringAndReportsCenterAnalyticsTest extends TestCase
             'slug' => 'property-dispute',
             'is_active' => true,
         ]);
-        $this->office = Office::create([
+        $this->office = PartnerAgency::create([
             'name' => 'City Health Office',
-            'type' => 'city',
-            'is_internal' => false,
+            'is_active' => true,
         ]);
     }
 
@@ -107,7 +106,7 @@ class MonitoringAndReportsCenterAnalyticsTest extends TestCase
 
         Referral::create([
             'report_id' => $r1->id,
-            'office_id' => $this->office->id,
+            'partner_agency_id' => $this->office->id,
             'referral_text' => 'Please inspect this concern.',
             'status' => 'prepared',
         ]);
@@ -228,7 +227,7 @@ class MonitoringAndReportsCenterAnalyticsTest extends TestCase
 
         Referral::create([
             'reference_no' => 'REF-2026-0001',
-            'office_id' => $this->office->id,
+            'partner_agency_id' => $this->office->id,
             'referral_text' => 'Health inspection needed.',
             'status' => 'sent',
             'follow_up_at' => now()->subDay(), // overdue

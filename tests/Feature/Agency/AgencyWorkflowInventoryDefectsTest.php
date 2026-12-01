@@ -4,7 +4,7 @@ namespace Tests\Feature\Agency;
 
 use App\Models\BarangayCase;
 use App\Models\EscalationDestination;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Referral;
 use App\Models\Report;
 use App\Models\User;
@@ -21,7 +21,7 @@ class AgencyWorkflowInventoryDefectsTest extends TestCase
 
     private User $agencyUser;
 
-    private Office $externalOffice;
+    private PartnerAgency $externalOffice;
 
     private ReferralService $referralService;
 
@@ -31,12 +31,12 @@ class AgencyWorkflowInventoryDefectsTest extends TestCase
         $this->seed(RequiredDataSeeder::class);
 
         $this->admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
-        $this->externalOffice = Office::where('is_external', true)->where('is_active', true)->first()
-            ?? Office::create(['name' => 'City Social Welfare Office', 'type' => 'welfare', 'is_internal' => false, 'is_active' => true]);
+        $this->externalOffice = PartnerAgency::where('is_external', true)->where('is_active', true)->first()
+            ?? PartnerAgency::create(['name' => 'City Social Welfare Office', 'is_active' => true]);
 
         $this->agencyUser = User::factory()->create([
             'role' => 'agency',
-            'office_id' => $this->externalOffice->id,
+            'partner_agency_id' => $this->externalOffice->id,
             'is_active' => true,
         ]);
 
@@ -48,7 +48,7 @@ class AgencyWorkflowInventoryDefectsTest extends TestCase
         $case = BarangayCase::factory()->create();
         $destination = EscalationDestination::create([
             'name' => 'City Prosecutor Office',
-            'office_id' => $this->externalOffice->id,
+            'partner_agency_id' => $this->externalOffice->id,
             'sort_order' => 1,
             'is_active' => true,
         ]);
@@ -77,10 +77,8 @@ class AgencyWorkflowInventoryDefectsTest extends TestCase
 
     public function test_agency_cannot_access_or_update_referral_assigned_to_different_office(): void
     {
-        $otherOffice = Office::create([
+        $otherOffice = PartnerAgency::create([
             'name' => 'Department of Environment and Natural Resources',
-            'type' => 'environment',
-            'is_internal' => false,
             'is_active' => true,
         ]);
 

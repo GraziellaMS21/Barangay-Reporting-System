@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\EmergencyContact;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Report;
 use App\Models\ReportAiResult;
 use App\Models\RoutingRule;
@@ -24,7 +24,7 @@ class AuditLogController extends Controller
     private const AUDIT_MODELS = [
         Category::class => 'Category',
         EmergencyContact::class => 'Emergency contact',
-        Office::class => 'Office',
+        PartnerAgency::class => 'Partner agency',
         Report::class => 'Report',
         ReportAiResult::class => 'Report AI result',
         RoutingRule::class => 'Routing rule',

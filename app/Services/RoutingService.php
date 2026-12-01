@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Models\Category;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Referral;
 use App\Models\Report;
 use App\Models\RoutingRule;
@@ -14,21 +14,21 @@ class RoutingService
 {
     public function __construct(private readonly ReferralService $referralService) {}
 
-    public function recommendedOffice(Category $category): ?Office
+    public function recommendedPartnerAgency(Category $category): ?PartnerAgency
     {
         $rule = RoutingRule::query()
-            ->with('office')
+            ->with('partnerAgency')
             ->where('category_id', $category->id)
             ->first();
 
-        $ruleOffice = $rule?->office;
-        if ($ruleOffice && $ruleOffice->is_active) {
-            return $ruleOffice;
+        $ruleAgency = $rule?->partnerAgency;
+        if ($ruleAgency && $ruleAgency->is_active) {
+            return $ruleAgency;
         }
 
-        $defaultOffice = $category->defaultOffice;
-        if ($defaultOffice && $defaultOffice->is_active) {
-            return $defaultOffice;
+        $defaultAgency = $category->defaultPartnerAgency;
+        if ($defaultAgency && $defaultAgency->is_active) {
+            return $defaultAgency;
         }
 
         return null;
@@ -36,51 +36,60 @@ class RoutingService
 
     /**
      * @param  Collection<int, Category>  $categories
-     * @return array<int, array{office_id: int|null, office_name: string|null, within_authority: bool, reason: string, default_assignee_id: int|null}>
+     * @return array<int, array{partner_agency_id: int|null, partner_agency_name: string|null, within_authority: bool, reason: string, default_assignee_id: int|null}>
      */
     public function decisionsForCategories(Collection $categories): array
     {
         $rules = RoutingRule::query()
-            ->with('office')
+            ->with('partnerAgency')
             ->whereIn('category_id', $categories->modelKeys())
             ->get()
             ->keyBy('category_id');
 
         return $categories->mapWithKeys(function (Category $category) use ($rules): array {
             $rule = $rules->get($category->id);
-            $candidate = $rule?->office ?? $category->defaultOffice;
-            $office = ($candidate && $candidate->is_active)
+            $candidate = $rule?->partnerAgency ?? $category->defaultPartnerAgency;
+            $agency = ($candidate && $candidate->is_active)
                 ? $candidate
-                : (($category->defaultOffice && $category->defaultOffice->is_active) ? $category->defaultOffice : null);
+                : (($category->defaultPartnerAgency && $category->defaultPartnerAgency->is_active) ? $category->defaultPartnerAgency : null);
+
+            $withinAuthority = $rule !== null
+                ? (bool) $rule->within_authority
+                : ($agency === null);
 
             return [$category->id => [
-                'office_id' => $office?->id,
-                'office_name' => $office?->name,
-                'within_authority' => (bool) ($rule?->within_authority ?? true),
-                'reason' => $rule?->jurisdiction_note ?? 'Assigned to the category default office.',
-                'default_assignee_id' => $office?->default_assignee_id,
+                'partner_agency_id' => $agency?->id,
+                'partner_agency_name' => $agency?->name,
+                'within_authority' => $withinAuthority,
+                'reason' => $rule?->jurisdiction_note ?? ($withinAuthority ? 'Handled within Barangay Calarian.' : 'Referred to partner agency.'),
+                'default_assignee_id' => $rule?->default_assignee_id ?? $category->default_assignee_id,
             ]];
         })->all();
     }
 
     /**
-     * @return array{office: Office|null, within_authority: bool, jurisdiction_note: string}
+     * @return array{partner_agency: PartnerAgency|null, within_authority: bool, jurisdiction_note: string, default_assignee_id: int|null}
      */
     public function decisionForCategory(Category $category): array
     {
         $rule = RoutingRule::query()
-            ->with('office')
+            ->with('partnerAgency')
             ->where('category_id', $category->id)
             ->first();
-        $candidate = $rule?->office ?? $category->defaultOffice;
-        $office = ($candidate && $candidate->is_active)
+        $candidate = $rule?->partnerAgency ?? $category->defaultPartnerAgency;
+        $agency = ($candidate && $candidate->is_active)
             ? $candidate
-            : (($category->defaultOffice && $category->defaultOffice->is_active) ? $category->defaultOffice : null);
+            : (($category->defaultPartnerAgency && $category->defaultPartnerAgency->is_active) ? $category->defaultPartnerAgency : null);
+
+        $withinAuthority = $rule !== null
+            ? (bool) $rule->within_authority
+            : ($agency === null);
 
         return [
-            'office' => $office,
-            'within_authority' => (bool) ($rule?->within_authority ?? true),
-            'jurisdiction_note' => $rule?->jurisdiction_note ?? 'Assigned to the category default office.',
+            'partner_agency' => $agency,
+            'within_authority' => $withinAuthority,
+            'jurisdiction_note' => $rule?->jurisdiction_note ?? ($withinAuthority ? 'Handled within Barangay Calarian.' : 'Referred to partner agency.'),
+            'default_assignee_id' => $rule?->default_assignee_id ?? $category->default_assignee_id,
         ];
     }
 
@@ -89,9 +98,10 @@ class RoutingService
         $category = $report->category;
         if (! $category) {
             return [
-                'office' => null,
+                'partner_agency' => null,
                 'within_authority' => false,
                 'jurisdiction_note' => 'Category not yet assigned.',
+                'default_assignee_id' => null,
             ];
         }
 
@@ -102,14 +112,14 @@ class RoutingService
      * Legacy entry point for creating a referral. Delegates to ReferralService so
      * every referral gets a REF number, a real letter and the "prepared" status.
      */
-    public function createReferral(Report $report, ?Office $office = null, ?User $user = null): ?Referral
+    public function createReferral(Report $report, ?PartnerAgency $agency = null, ?User $user = null): ?Referral
     {
-        $office ??= $this->recommendedOffice($report->category ?? throw new \RuntimeException('Report must include a category to route.'));
+        $agency ??= $this->recommendedPartnerAgency($report->category ?? throw new \RuntimeException('Report must include a category to route.'));
 
-        if (! $office) {
+        if (! $agency) {
             return null;
         }
 
-        return $this->referralService->prepareReferral($report, $office, $user);
+        return $this->referralService->prepareReferral($report, $agency, $user);
     }
 }

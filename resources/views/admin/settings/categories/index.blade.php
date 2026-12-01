@@ -7,7 +7,7 @@
 <div class="page-heading">
   <div>
     <h2>Report categories</h2>
-    <p>Manage category risk values, default routing offices, and SLA response targets. Deactivate categories to remove them from new resident reports without affecting historical records.</p>
+    <p>Manage category risk values, default partner agencies, and SLA response targets. Deactivate categories to remove them from new resident reports without affecting historical records.</p>
   </div>
   <div>
     <a class="btn btn-gold btn-small" href="{{ route('admin.settings.categories.create') }}">
@@ -55,14 +55,14 @@
               <small class="text-muted" style="display:block;font-size:0.7rem;">resolution target</small>
             </div>
             <div style="grid-column:1 / -1;border-top:1px solid var(--line,#e2e8f0);padding-top:0.4rem;">
-              <span class="text-muted" style="display:block;font-size:0.73rem;text-transform:uppercase;letter-spacing:0.04em;font-weight:600;">Default office</span>
-              @if($category->defaultOffice)
+              <span class="text-muted" style="display:block;font-size:0.73rem;text-transform:uppercase;letter-spacing:0.04em;font-weight:600;">Default partner agency</span>
+              @if($category->defaultPartnerAgency)
                 <div style="display:flex;align-items:center;gap:0.4rem;margin-top:0.15rem;">
                   <i class="fa-solid fa-building" style="font-size:0.75rem;color:var(--blue,#2563eb);" aria-hidden="true"></i>
-                  <span style="font-weight:600;color:var(--ink,#0f172a);">{{ $category->defaultOffice->name }}</span>
+                  <span style="font-weight:600;color:var(--ink,#0f172a);">{{ $category->defaultPartnerAgency->name }}</span>
                 </div>
               @else
-                <span class="text-muted" style="font-style:italic;">Not set (routes via rules)</span>
+                <span class="text-muted" style="font-style:italic;">Within barangay / routes via rules</span>
               @endif
             </div>
           </div>

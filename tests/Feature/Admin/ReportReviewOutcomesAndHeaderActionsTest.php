@@ -5,7 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\ComplaintIntake;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Purok;
 use App\Models\Report;
 use App\Models\StatusLog;
@@ -122,7 +122,7 @@ class ReportReviewOutcomesAndHeaderActionsTest extends TestCase
     {
         $this->actingAsAdmin();
 
-        $office = Office::create(['name' => 'Peace and Order', 'type' => 'internal', 'is_internal' => true, 'is_active' => true]);
+        $office = PartnerAgency::create(['name' => 'Peace and Order', 'type' => 'internal', 'is_internal' => true, 'is_active' => true]);
         $worker = User::factory()->create(['role' => 'staff', 'is_active' => true]);
 
         $report = Report::factory()->create([
@@ -149,7 +149,7 @@ class ReportReviewOutcomesAndHeaderActionsTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
         $this->actingAs($admin);
 
-        $office = Office::create(['name' => 'Public Works', 'type' => 'internal', 'is_internal' => true, 'is_active' => true]);
+        $office = PartnerAgency::create(['name' => 'Public Works', 'type' => 'internal', 'is_internal' => true, 'is_active' => true]);
         $worker = User::factory()->create(['role' => 'staff', 'is_active' => true]);
 
         $report = Report::factory()->create([

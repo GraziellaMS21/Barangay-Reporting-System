@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BarangayCase;
 use App\Models\CaseEscalation;
 use App\Models\EscalationDestination;
-use App\Models\Personnel;
+use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\CaseStatusService;
 use App\Services\NumberingService;
@@ -14,6 +14,7 @@ use App\Services\OverdueService;
 use App\Services\ReferralService;
 use App\Services\SignatoryResolver;
 use App\Support\CaseStatus;
+use App\Support\UserRole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -38,7 +39,7 @@ class CaseEscalationController extends Controller
             ? "15 working days have not yet elapsed (Day {$overdue['day']} of 15). Mediation or conciliation period is still active. Complainant may request escalation early, and authorized officials decide whether to issue CFA."
             : null;
 
-        $hasNoPangkatWarning = empty($case->endorsed_to_pangkat_on) && empty($case->pangkat_chairman_personnel_id);
+        $hasNoPangkatWarning = empty($case->endorsed_to_pangkat_on) && empty($case->pangkat_chairman_user_id);
 
         $complainants = $case->caseParties()
             ->where('role', 'complainant')
@@ -51,9 +52,10 @@ class CaseEscalationController extends Controller
             ->orderBy('name')
             ->get();
 
-        $personnel = Personnel::query()
+        $officials = User::query()
+            ->whereIn('role', [UserRole::ADMIN, UserRole::STAFF])
             ->where('is_active', true)
-            ->orderBy('full_name')
+            ->orderBy('name')
             ->get();
 
         return view('admin.case-actions.escalation.create', [
@@ -64,7 +66,7 @@ class CaseEscalationController extends Controller
             'hasNoPangkatWarning' => $hasNoPangkatWarning,
             'complainants' => $complainants,
             'destinations' => $destinations,
-            'personnel' => $personnel,
+            'officials' => $officials,
         ]);
     }
 
@@ -79,8 +81,8 @@ class CaseEscalationController extends Controller
             'requested_on' => ['required', 'date'],
             'escalation_destination_id' => ['required', 'integer', Rule::exists('escalation_destinations', 'id')],
             'reason' => ['required', 'string', 'min:5'],
-            'decided_by_personnel_id' => ['nullable', 'integer', Rule::exists('personnel', 'id')],
-            'signed_by_personnel_id' => ['nullable', 'integer', Rule::exists('personnel', 'id')],
+            'decided_by_user_id' => ['nullable', 'integer', Rule::exists('users', 'id')],
+            'signed_by_user_id' => ['nullable', 'integer', Rule::exists('users', 'id')],
             'override_note' => ['nullable', 'string'],
         ]);
 
@@ -100,9 +102,9 @@ class CaseEscalationController extends Controller
             'requested_on' => $validated['requested_on'],
             'escalation_destination_id' => $destination->id,
             'escalated_by' => $request->user()->id,
-            'decided_by_personnel_id' => $validated['decided_by_personnel_id'] ?? null,
+            'decided_by_user_id' => $validated['decided_by_user_id'] ?? null,
             'cfa_number' => $cfaNumber,
-            'signed_by_personnel_id' => $validated['signed_by_personnel_id'] ?? null,
+            'signed_by_user_id' => $validated['signed_by_user_id'] ?? null,
             'reason' => $validated['reason'],
             'override_note' => $validated['override_note'] ?? null,
             'summons_count_at_time' => $summonsCount,

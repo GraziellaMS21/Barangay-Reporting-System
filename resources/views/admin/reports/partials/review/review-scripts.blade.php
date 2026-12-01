@@ -46,7 +46,6 @@
   const pollUrl = root.dataset.aiPollUrl;
   let aiState = root.dataset.aiState;
   let pollAttempts = 0;
-  let officeTouched = false;
   const defaultWorkspaceStep = Number(root.dataset.defaultStep || 1);
   let currentWorkspaceStep = defaultWorkspaceStep;
 
@@ -429,7 +428,6 @@
   const agencyHiddenInput = root.querySelector('[data-agency-hidden-input]');
   const blockWithin = root.querySelector('[data-mode-block="within"]');
   const blockBeyond = root.querySelector('[data-mode-block="beyond"]');
-  const officeSelect = root.querySelector('[data-office-select]');
   const agencySelect = root.querySelector('[data-agency-select]');
   const letterTextarea = root.querySelector('[data-referral-letter]');
   const residentMessageTextarea = root.querySelector('[data-resident-message]');
@@ -471,8 +469,7 @@
       if (referralSubmit) referralSubmit.disabled = hasUnverifiedAudio || missingCategory || missingUrgency || missingAgency;
     } else {
       if (referralSubmit) referralSubmit.disabled = true;
-      const missingOffice = Boolean(routeButton && !officeSelect?.value);
-      if (routeButton) routeButton.disabled = hasUnverifiedAudio || missingCategory || missingUrgency || missingOffice;
+      if (routeButton) routeButton.disabled = hasUnverifiedAudio || missingCategory || missingUrgency;
     }
 
     if (gateReason) {
@@ -681,8 +678,8 @@
     if (!summaryTextEl) return;
     const urgency = form?.querySelector('[name="urgency"]')?.value || 'not set';
     if (currentMode === 'within') {
-      const officeName = officeSelect?.selectedOptions[0]?.text || 'selected office';
-      summaryTextEl.textContent = `Route to: ${officeName} · ${urgency}`;
+      const assigneeName = assignedSelect?.value ? (assignedSelect?.selectedOptions[0]?.text || 'selected staff') : 'Unassigned';
+      summaryTextEl.textContent = `Route to: ${assigneeName} · ${urgency}`;
     } else {
       const customAgency = root.querySelector('#custom_agency_name');
       const agencyName = (agencySelect?.value ? agencySelect?.selectedOptions[0]?.text : (customAgency?.value || 'external agency'));
@@ -718,12 +715,11 @@
     if (modeBadge) modeBadge.textContent = within ? 'Within barangay authority' : 'Beyond barangay authority';
     if (modeNote) {
       modeNote.innerHTML = within
-        ? `Matched rule: <span data-matched-rule-text>${currentRuleText}</span>. Assign it to a committee and a member.`
+        ? `Matched rule: <span data-matched-rule-text>${currentRuleText}</span>. Assign it directly to a barangay staff member.`
         : 'External referral required. A referral letter is prepared and 3-day follow-up is tracked.';
     }
     if (blockWithin) blockWithin.hidden = !within;
     if (blockBeyond) blockBeyond.hidden = within;
-    if (officeSelect) officeSelect.disabled = !within;
     if (agencySelect) {
       agencySelect.disabled = within;
       if (!within && !agencySelect.value && agencySelect.options.length > 1) agencySelect.selectedIndex = 1;
@@ -742,23 +738,12 @@
 
   const assignedSelect = root.querySelector('[data-assigned-select]');
   let assignedTouched = false;
-  const updateCommitteeMembers = (useDefault = false) => {
-    if (!assignedSelect || !officeSelect) return;
-    const officeId = officeSelect.value;
-    const defaultId = officeSelect.selectedOptions[0]?.dataset.defaultAssignee || '';
-    Array.from(assignedSelect.options).forEach((option) => {
-      if (!option.value) return;
-      const eligible = Boolean(officeId) && option.dataset.officeId === officeId;
-      option.hidden = !eligible;
-      option.disabled = !eligible;
-    });
-    const defaultOption = Array.from(assignedSelect.options).find((option) => option.value === defaultId && !option.disabled);
-    if (defaultOption) assignedSelect.insertBefore(defaultOption, assignedSelect.options[1]);
-    if (useDefault || assignedSelect.selectedOptions[0]?.disabled) assignedSelect.value = defaultOption?.value || '';
+  assignedSelect?.addEventListener('change', () => {
+    assignedTouched = true;
     const note = root.querySelector('[data-unassigned-note]');
     if (note) note.style.display = assignedSelect.value ? 'none' : 'flex';
-  };
-  updateCommitteeMembers(!assignedSelect?.value);
+    updateStickySummary();
+  });
   assignedSelect?.addEventListener('change', () => {
     assignedTouched = true;
     const note = root.querySelector('[data-unassigned-note]');
@@ -896,12 +881,6 @@
     updateGate();
     updateStickySummary();
   });
-  officeSelect?.addEventListener('change', () => {
-    officeTouched = true;
-    updateCommitteeMembers(true);
-    updateStickySummary();
-    updateGate();
-  });
   root.querySelectorAll('.btn-quick-fill').forEach((btn) => {
     btn.addEventListener('click', () => {
       const targetArea = root.querySelector('#' + btn.dataset.chipTarget);
@@ -923,13 +902,14 @@
     const decision = routingMap[event.target.value];
     if (!decision) return;
     const ruleMode = decision.within_authority ? 'within' : 'beyond';
-    currentRuleText = decision.reason || `${decision.office_name || 'No office'}`;
-    if (routingReason) routingReason.textContent = `Rule: ${decision.office_name || 'No office'} — ${decision.reason}`;
-    if (decision.within_authority && officeSelect && !officeTouched && decision.office_id) {
-      officeSelect.value = String(decision.office_id);
-      updateCommitteeMembers(true);
-    } else if (!decision.within_authority && agencySelect && agencySelect.dataset.touched !== 'true' && decision.office_id) {
-      agencySelect.value = String(decision.office_id);
+    currentRuleText = decision.reason || `${decision.partner_agency_name || decision.default_assignee_name || 'Within barangay'}`;
+    if (routingReason) routingReason.textContent = `Rule: ${decision.partner_agency_name || decision.default_assignee_name || 'Within barangay'} — ${decision.reason}`;
+    if (decision.within_authority && assignedSelect && !assignedTouched && decision.default_assignee_id) {
+      assignedSelect.value = String(decision.default_assignee_id);
+      const note = root.querySelector('[data-unassigned-note]');
+      if (note) note.style.display = assignedSelect.value ? 'none' : 'flex';
+    } else if (!decision.within_authority && agencySelect && agencySelect.dataset.touched !== 'true' && decision.partner_agency_id) {
+      agencySelect.value = String(decision.partner_agency_id);
       if (agencyHiddenInput) agencyHiddenInput.value = agencySelect.value;
       applyLetterTemplate(agencySelect.value);
     }

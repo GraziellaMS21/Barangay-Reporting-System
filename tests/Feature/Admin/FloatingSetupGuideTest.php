@@ -4,9 +4,10 @@ namespace Tests\Feature\Admin;
 
 use App\Models\FiscalYear;
 use App\Models\Permission;
-use App\Models\Position;
 use App\Models\Setting;
+use App\Models\SignatoryAssignment;
 use App\Models\User;
+use App\Support\BarangayPosition;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -60,10 +61,10 @@ class FloatingSetupGuideTest extends TestCase
             'is_confirmed' => false,
         ]);
 
-        Position::create([
-            'name' => 'Barangay Health Aide',
-            'code' => 'BHA',
-            'is_active' => true,
+        SignatoryAssignment::create([
+            'document_type' => 'summons',
+            'role_label' => 'Prepared by',
+            'position' => BarangayPosition::BARANGAY_SECRETARY,
             'is_confirmed' => false,
         ]);
 
@@ -99,7 +100,7 @@ class FloatingSetupGuideTest extends TestCase
     public function test_floating_setup_guide_shows_all_confirmed_state_when_zero_pending(): void
     {
         Setting::query()->update(['is_confirmed' => true]);
-        Position::query()->update(['is_confirmed' => true]);
+        SignatoryAssignment::query()->update(['is_confirmed' => true]);
 
         $response = $this->actingAs($this->admin)->get(route('admin.dashboard'));
         $response->assertOk();

@@ -49,8 +49,7 @@ class Referral extends Model
         'case_id',
         'referralable_type',
         'referralable_id',
-        'office_id',
-        'agency_id',
+        'partner_agency_id',
         'agency_name',
         'contact_person',
         'reference_no',
@@ -84,12 +83,6 @@ class Referral extends Model
         static::creating(function (Referral $referral): void {
             if ($referral->follow_up_owner_id === null && $referral->prepared_by !== null) {
                 $referral->follow_up_owner_id = $referral->prepared_by;
-            }
-            if ($referral->agency_id === null && $referral->office_id !== null) {
-                $referral->agency_id = $referral->office_id;
-            }
-            if ($referral->office_id === null && $referral->agency_id !== null) {
-                $referral->office_id = $referral->agency_id;
             }
             if (empty($referral->mode)) {
                 $referral->mode = 'manual';
@@ -126,14 +119,14 @@ class Referral extends Model
         return $this->belongsTo(BarangayCase::class, 'case_id');
     }
 
-    public function office(): BelongsTo
+    public function partnerAgency(): BelongsTo
     {
-        return $this->belongsTo(Office::class, 'office_id');
+        return $this->belongsTo(PartnerAgency::class, 'partner_agency_id');
     }
 
     public function agency(): BelongsTo
     {
-        return $this->belongsTo(Office::class, 'agency_id');
+        return $this->belongsTo(PartnerAgency::class, 'partner_agency_id');
     }
 
     public function handler(): BelongsTo
@@ -153,13 +146,12 @@ class Referral extends Model
 
     public function agencyDisplayName(): string
     {
-        return $this->agency?->name ?? $this->agency_name ?? $this->office?->name ?? 'External Agency';
+        return $this->partnerAgency?->name ?? $this->agency_name ?? 'External Agency';
     }
 
     public function hasActiveLinkedAccount(): bool
     {
-        return ($this->agency && $this->agency->hasActiveAgencyAccount())
-            || ($this->office && $this->office->hasActiveAgencyAccount());
+        return (bool) ($this->partnerAgency && $this->partnerAgency->hasActiveAgencyAccount());
     }
 
     public function attachments(): HasMany

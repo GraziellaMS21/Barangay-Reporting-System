@@ -55,8 +55,8 @@
             <dd class="mt-1 font-bold text-slate-900">{{ $registration->agency_name_claimed }}</dd>
           </div>
           <div>
-            <dt class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Linked Partner Office</dt>
-            <dd class="mt-1 text-slate-800 font-medium">{{ $registration->office?->name ?? 'None selected' }}</dd>
+            <dt class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Linked Partner Agency</dt>
+            <dd class="mt-1 text-slate-800 font-medium">{{ $registration->partnerAgency?->name ?? 'None selected' }}</dd>
           </div>
           <div>
             <dt class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Representative Name</dt>
@@ -86,7 +86,7 @@
             </dd>
           </div>
           <div>
-            <dt class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Office Admin Role</dt>
+            <dt class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Agency Admin Role</dt>
             <dd class="mt-1">
               @if($registration->is_office_admin)
                 <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
@@ -158,12 +158,12 @@
           <form method="POST" action="{{ route('admin.agencies.approve', $registration) }}" class="space-y-4 mb-5">
             @csrf
             <div>
-              <label for="office_id" class="block text-xs font-bold text-slate-700 mb-1.5">Assign Partner Office</label>
-              <select id="office_id" name="office_id" class="w-full rounded-xl border-slate-200 shadow-sm text-sm py-2.5 px-3 focus:border-blue-500 focus:ring-blue-200" required>
-                <option value="">Select official office...</option>
-                @foreach($offices as $office)
-                  <option value="{{ $office->id }}" @selected(old('office_id', $registration->office_id) == $office->id)>
-                    {{ $office->name }}
+              <label for="partner_agency_id" class="block text-xs font-bold text-slate-700 mb-1.5">Assign Partner Agency</label>
+              <select id="partner_agency_id" name="partner_agency_id" class="w-full rounded-xl border-slate-200 shadow-sm text-sm py-2.5 px-3 focus:border-blue-500 focus:ring-blue-200" required>
+                <option value="">Select partner agency...</option>
+                @foreach($partnerAgencies as $agency)
+                  <option value="{{ $agency->id }}" @selected(old('partner_agency_id', $registration->partner_agency_id) == $agency->id)>
+                    {{ $agency->name }}
                   </option>
                 @endforeach
               </select>
@@ -173,7 +173,7 @@
               <input type="checkbox" name="is_office_admin" value="1"
                 class="rounded border-slate-300 text-blue-600 w-4 h-4"
                 @checked($registration->is_office_admin)>
-              <span class="text-xs font-medium text-slate-700">Designate as Agency Office Admin</span>
+              <span class="text-xs font-medium text-slate-700">Designate as Partner Agency Admin</span>
             </label>
 
             <button type="submit" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors shadow-sm cursor-pointer">

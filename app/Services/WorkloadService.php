@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Office;
 use App\Models\Referral;
 use App\Models\Report;
 use App\Models\User;
@@ -33,16 +32,9 @@ class WorkloadService
 
         $activeReports = Report::query()->whereNotIn('status', Report::WORKLOAD_CLOSED_STATUSES);
 
-        $unassignedQuery = (clone $activeReports)->whereNull('assigned_to');
-        if (! $isAdmin) {
-            if ($viewer->office_id === null) {
-                $unassignedQuery->whereRaw('1 = 0');
-            } else {
-                $unassignedQuery->where('office_id', $viewer->office_id);
-            }
-        }
-
-        $unassigned = $unassignedQuery->count();
+        $unassigned = $isAdmin
+            ? (clone $activeReports)->whereNull('assigned_to')->count()
+            : 0;
 
         $referralFollowUpsQuery = Referral::query()
             ->whereNotIn('status', ['closed'])
@@ -68,12 +60,6 @@ class WorkloadService
             ->groupBy('assigned_to')
             ->pluck('aggregate', 'assigned_to');
 
-        $officeCounts = (clone $activeReports)
-            ->whereNotNull('office_id')
-            ->select('office_id', DB::raw('count(*) as aggregate'))
-            ->groupBy('office_id')
-            ->pluck('aggregate', 'office_id');
-
         $staffQuery = User::query()
             ->whereIn('role', ['admin', 'staff'])
             ->where('is_active', true);
@@ -94,27 +80,6 @@ class WorkloadService
             ->values()
             ->all();
 
-        $officeQuery = Office::query()->active()->internal();
-
-        if (! $isAdmin) {
-            if ($viewer->office_id === null) {
-                $officeQuery->whereRaw('1 = 0');
-            } else {
-                $officeQuery->whereKey($viewer->office_id);
-            }
-        }
-
-        $offices = $officeQuery
-            ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn (Office $office): array => [
-                'id' => $office->id,
-                'name' => $office->name,
-                'count' => (int) $officeCounts->get($office->id, 0),
-            ])
-            ->values()
-            ->all();
-
         $own = $isAdmin
             ? null
             : [
@@ -127,7 +92,7 @@ class WorkloadService
         return [
             'is_admin' => $isAdmin,
             'staff' => $staff,
-            'offices' => $offices,
+            'offices' => [],
             'own' => $own,
             'unassigned' => $unassigned,
             'unassigned_referral_follow_ups' => $unassignedReferralFollowUps,

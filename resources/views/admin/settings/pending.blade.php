@@ -50,7 +50,7 @@
         <x-ui.card>
             <x-slot:headerActions>
                 <div class="flex items-center justify-between w-full">
-                    <span class="font-bold text-slate-900 text-sm">General & Numbering Settings ({{ $pendingSettings->count() }})</span>
+                    <span class="font-bold text-slate-900 text-sm">General Settings ({{ $pendingSettings->count() }})</span>
                     <form method="POST" action="{{ route('admin.pending.confirm-group') }}">
                         @csrf
                         <input type="hidden" name="group" value="settings">
@@ -102,27 +102,18 @@
         </x-ui.card>
     @endif
 
-    <!-- 2. Positions & Signatories -->
-    @if($pendingPositions->isNotEmpty() || $pendingSignatories->isNotEmpty())
-        <x-ui.card>
+    <!-- 2. Official Signatories -->
+    @if($pendingSignatories->isNotEmpty())
+        <x-ui.card id="group-signatories">
             <x-slot:headerActions>
                 <div class="flex items-center justify-between w-full">
-                    <span class="font-bold text-slate-900 text-sm">Positions & Signatory Roles</span>
+                    <span class="font-bold text-slate-900 text-sm">Official Signatories ({{ $pendingSignatories->count() }})</span>
                     <div class="flex items-center gap-2">
-                        @if($pendingPositions->isNotEmpty())
-                            <form method="POST" action="{{ route('admin.pending.confirm-group') }}">
-                                @csrf
-                                <input type="hidden" name="group" value="positions">
-                                <x-ui.button type="submit" variant="ghost" size="sm">Confirm Positions</x-ui.button>
-                            </form>
-                        @endif
-                        @if($pendingSignatories->isNotEmpty())
-                            <form method="POST" action="{{ route('admin.pending.confirm-group') }}">
-                                @csrf
-                                <input type="hidden" name="group" value="signatories">
-                                <x-ui.button type="submit" variant="ghost" size="sm">Confirm Signatories</x-ui.button>
-                            </form>
-                        @endif
+                        <form method="POST" action="{{ route('admin.pending.confirm-group') }}">
+                            @csrf
+                            <input type="hidden" name="group" value="signatories">
+                            <x-ui.button type="submit" variant="ghost" size="sm">Confirm Signatories</x-ui.button>
+                        </form>
                     </div>
                 </div>
             </x-slot:headerActions>
@@ -131,44 +122,29 @@
                 <table class="w-full text-left border-collapse text-sm table-fixed responsive-card-table">
                     <thead>
                         <tr class="border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase bg-slate-50/50">
-                            <th class="py-2.5 px-4 w-[28%]">Role / Assignment</th>
-                            <th class="py-2.5 px-4 w-[32%]">Assigned Position / Code</th>
+                            <th class="py-2.5 px-4 w-[28%]">Document &amp; Signatory Block</th>
+                            <th class="py-2.5 px-4 w-[32%]">Assigned User / Position</th>
                             <th class="py-2.5 px-4 w-[22%]">Scope</th>
                             <th class="py-2.5 px-4 w-[18%] text-right">Action</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @foreach($pendingPositions as $p)
-                            <tr class="hover:bg-slate-50/80">
-                                <td data-label="Role / Assignment" class="py-3 px-4 font-medium text-slate-900 text-xs">
-                                    Position: {{ $p->name }}
-                                </td>
-                                <td data-label="Assigned Position / Code" class="py-3 px-4 font-mono text-xs text-slate-700">
-                                    {{ $p->code }}
-                                </td>
-                                <td data-label="Scope" class="py-3 px-4 text-xs text-slate-500">
-                                    Official Position
-                                </td>
-                                <td data-label="Action" class="py-3 px-4 text-right">
-                                    <form method="POST" action="{{ route('admin.pending.confirm') }}" class="inline">
-                                        @csrf
-                                        <input type="hidden" name="type" value="position">
-                                        <input type="hidden" name="id" value="{{ $p->id }}">
-                                        <button type="submit" class="text-xs font-semibold text-emerald-600 hover:text-emerald-800 hover:underline">
-                                            Confirm
-                                        </button>
-                                    </form>
-                                </td>
-                            </tr>
-                        @endforeach
-
                         @foreach($pendingSignatories as $sa)
                             <tr class="hover:bg-slate-50/80">
-                                <td data-label="Role / Assignment" class="py-3 px-4 font-medium text-slate-900 text-xs">
+                                <td data-label="Document & Signatory Block" class="py-3 px-4 font-medium text-slate-900 text-xs">
                                     Signatory: {{ ucwords(str_replace('_', ' ', $sa->document_type)) }} ({{ $sa->role_label }})
                                 </td>
-                                <td data-label="Assigned Position / Code" class="py-3 px-4 text-xs text-blue-700 font-semibold">
-                                    {{ $sa->position?->name ?? 'Default PB / Secretary' }}
+                                <td data-label="Assigned User / Position" class="py-3 px-4 text-xs text-blue-700 font-semibold">
+                                    @if($sa->user)
+                                        {{ $sa->user->name }}
+                                        @if($sa->user->position_label)
+                                            <span class="text-slate-500 font-normal">({{ $sa->user->position_label }})</span>
+                                        @endif
+                                    @elseif($sa->position_label)
+                                        {{ $sa->position_label }} <span class="text-slate-400 font-normal">(auto-resolved from User Accounts)</span>
+                                    @else
+                                        Unassigned
+                                    @endif
                                 </td>
                                 <td data-label="Scope" class="py-3 px-4 text-xs text-slate-500">
                                     Legal Transmittal Signer
@@ -267,6 +243,60 @@
                                         @csrf
                                         <input type="hidden" name="type" value="destination">
                                         <input type="hidden" name="id" value="{{ $dest->id }}">
+                                        <button type="submit" class="text-xs font-semibold text-emerald-600 hover:text-emerald-800 hover:underline">
+                                            Confirm
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </x-ui.card>
+    @endif
+
+    <!-- 4. Report Templates -->
+    @if($pendingTemplates->isNotEmpty())
+        <x-ui.card id="group-templates">
+            <x-slot:headerActions>
+                <div class="flex items-center justify-between w-full">
+                    <span class="font-bold text-slate-900 text-sm">Report Templates</span>
+                    <form method="POST" action="{{ route('admin.pending.confirm-group') }}">
+                        @csrf
+                        <input type="hidden" name="group" value="templates">
+                        <x-ui.button type="submit" variant="ghost" size="sm">Confirm Templates</x-ui.button>
+                    </form>
+                </div>
+            </x-slot:headerActions>
+
+            <div class="overflow-hidden">
+                <table class="w-full text-left border-collapse text-sm table-fixed responsive-card-table">
+                    <thead>
+                        <tr class="border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase bg-slate-50/50">
+                            <th class="py-2.5 px-4 w-[28%]">Template</th>
+                            <th class="py-2.5 px-4 w-[32%]">Key</th>
+                            <th class="py-2.5 px-4 w-[22%]">Source</th>
+                            <th class="py-2.5 px-4 w-[18%] text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach($pendingTemplates as $tpl)
+                            <tr class="hover:bg-slate-50/80">
+                                <td data-label="Template" class="py-3 px-4 font-medium text-slate-900 text-xs">
+                                    {{ $tpl->title }}
+                                </td>
+                                <td data-label="Key" class="py-3 px-4 font-mono text-xs text-slate-600">
+                                    {{ $tpl->key }}
+                                </td>
+                                <td data-label="Source" class="py-3 px-4 text-xs text-slate-500">
+                                    {{ ucfirst($tpl->source) }}
+                                </td>
+                                <td data-label="Action" class="py-3 px-4 text-right">
+                                    <form method="POST" action="{{ route('admin.pending.confirm') }}" class="inline">
+                                        @csrf
+                                        <input type="hidden" name="type" value="template">
+                                        <input type="hidden" name="id" value="{{ $tpl->id }}">
                                         <button type="submit" class="text-xs font-semibold text-emerald-600 hover:text-emerald-800 hover:underline">
                                             Confirm
                                         </button>

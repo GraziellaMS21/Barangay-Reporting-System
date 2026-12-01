@@ -14,7 +14,6 @@
     'overdueCount' => 0,
     'puroks' => collect(),
     'categories' => collect(),
-    'offices' => collect(),
     'staffUsers' => collect(),
     'fiscalYears' => collect(),
     'aiStatusFilter' => null,
@@ -71,7 +70,6 @@
         'purok_id',
         'category_id',
         'current_category_id',
-        'office_id',
         'assigned_to',
         'status',
         'status_exact',
@@ -100,7 +98,6 @@
         'purok_id',
         'category_id',
         'current_category_id',
-        'office_id',
         'assigned_to',
         'status',
         'status_exact',
@@ -162,15 +159,6 @@
         $removableChips[] = [
             'label' => 'Current category: ' . $currentCategory,
             'url' => $buildFilterUrl([], ['current_category_id']),
-        ];
-    }
-    if (request()->filled('office_id')) {
-        $officeName = request('office_id') === 'unassigned'
-            ? 'Unassigned'
-            : ($offices->firstWhere('id', request('office_id'))?->name ?? request('office_id'));
-        $removableChips[] = [
-            'label' => 'Office: ' . $officeName,
-            'url' => $buildFilterUrl([], ['office_id']),
         ];
     }
     if (request()->filled('date_from') || request()->filled('date_to')) {
@@ -449,19 +437,6 @@
                             @foreach($categories as $category)
                                 <option value="{{ $category->id }}" @selected((string) request('category_id') === (string) $category->id)>
                                     {{ $category->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div>
-                        <label for="queue-filter-office" class="block font-semibold text-slate-700 mb-1">Office</label>
-                        <select id="queue-filter-office" name="office_id" class="w-full rounded border border-slate-300 p-1.5 text-xs bg-white text-slate-800">
-                            <option value="">All offices</option>
-                            <option value="unassigned" @selected(request('office_id') === 'unassigned')>Unassigned</option>
-                            @foreach($offices as $office)
-                                <option value="{{ $office->id }}" @selected((string) request('office_id') === (string) $office->id)>
-                                    {{ $office->name }}
                                 </option>
                             @endforeach
                         </select>

@@ -7,7 +7,7 @@
 
 @php
   $preservedFilters = request()->only([
-    'q', 'purok_id', 'category_id', 'current_category_id', 'office_id', 'assigned_to', 'status', 'status_exact',
+    'q', 'purok_id', 'category_id', 'current_category_id', 'assigned_to', 'status', 'status_exact',
     'emergency', 'attention', 'awaiting_review', 'awaiting_resident', 'non_emergency', 'date_from', 'date_to', 'urgency', 'sort', 'direction', 'pin', 'year',
   ]);
 
@@ -55,7 +55,6 @@
       'purok_id',
       'category_id',
       'current_category_id',
-      'office_id',
       'assigned_to',
       'status_exact',
       'attention',
@@ -155,7 +154,6 @@
   :overdue-count="$stageCounts->get('overdue', 0)"
   :puroks="$puroks"
   :categories="$categories"
-  :offices="$offices"
   :staff-users="$staffUsers"
   :fiscal-years="$fiscalYears"
   :ai-status-filter="$aiStatusFilter"

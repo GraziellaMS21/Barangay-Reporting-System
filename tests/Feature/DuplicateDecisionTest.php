@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\DuplicateSuggestion;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Permission;
 use App\Models\Report;
 use App\Models\ReportAiResult;
@@ -179,7 +179,7 @@ class DuplicateDecisionTest extends TestCase
 
     public function test_dismissing_suggestion_decreases_dashboard_pending_count_and_unblocks_bulk_confirm(): void
     {
-        $office = Office::create([
+        $office = PartnerAgency::create([
             'name' => 'Barangay Maintenance',
             'type' => 'internal',
             'is_internal' => true,

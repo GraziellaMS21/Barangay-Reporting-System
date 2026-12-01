@@ -95,7 +95,6 @@ class ReportStatusService
 
             $logData = array_merge([
                 'user_id' => $user?->id,
-                'office_id' => $extraAttributes['office_id'] ?? $report->office_id,
                 'from_status' => $fromStatus,
                 'to_status' => $toStatus,
                 'no_action_reason' => $toStatus === ReportStatus::NO_ACTION ? $extraAttributes['no_action_reason'] : null,

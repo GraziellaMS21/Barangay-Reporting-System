@@ -4,7 +4,7 @@ namespace Tests;
 
 use App\Models\AgencyRegistration;
 use App\Models\FiscalYear;
-use App\Models\Office;
+use App\Models\PartnerAgency;
 use App\Models\Report;
 use App\Models\Setting;
 use App\Models\User;
@@ -89,30 +89,29 @@ abstract class TestCase extends BaseTestCase
         return $this->actingAs($user);
     }
 
-    public function actingAsAgency(?Office $office = null, string $status = 'approved', bool $isOfficeAdmin = true): static
+    public function actingAsAgency(?PartnerAgency $agency = null, string $status = 'approved', bool $isAgencyAdmin = true): static
     {
-        $office ??= Office::first() ?? Office::create([
+        $agency ??= PartnerAgency::first() ?? PartnerAgency::create([
             'name' => 'City Social Welfare and Development Office',
-            'type' => 'welfare',
-            'is_internal' => false,
+            'is_active' => true,
         ]);
 
         $user = User::factory()->create([
             'role' => 'agency',
-            'office_id' => $office->id,
+            'partner_agency_id' => $agency->id,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
 
         AgencyRegistration::create([
             'user_id' => $user->id,
-            'office_id' => $office->id,
-            'agency_name_claimed' => $office->name,
+            'partner_agency_id' => $agency->id,
+            'agency_name_claimed' => $agency->name,
             'position_title' => 'Liaison Officer',
             'contact_number' => '09171234567',
             'id_document_path' => 'documents/id.jpg',
             'status' => $status,
-            'is_office_admin' => $isOfficeAdmin,
+            'is_office_admin' => $isAgencyAdmin,
         ]);
 
         return $this->actingAs($user);

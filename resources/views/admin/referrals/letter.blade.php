@@ -20,11 +20,11 @@
 
 <div style="margin-bottom: 2rem;">
     <p style="margin: 0; font-weight: bold; font-size: 1rem;">
-        TO: {{ strtoupper($office?->name ?? 'PARTNER AGENCY') }}
+        TO: {{ strtoupper($partnerAgency?->name ?? $referral->agencyDisplayName()) }}
     </p>
-    @if($office?->address)
+    @if($partnerAgency?->address)
         <p style="margin: 0.25rem 0 0; font-size: 0.875rem; color: #475569;">
-            {{ $office->address }}
+            {{ $partnerAgency->address }}
         </p>
     @endif
 </div>

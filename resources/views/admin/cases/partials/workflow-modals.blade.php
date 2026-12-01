@@ -1,6 +1,6 @@
 @php
     $respondents = $case->caseParties->where('role', 'respondent')->values();
-    $activePersonnel = \App\Models\Personnel::query()->where('is_active', true)->with('position')->orderBy('full_name')->get();
+    $activeOfficials = \App\Models\User::query()->whereIn('role', ['admin', 'staff'])->where('is_active', true)->orderBy('name')->get();
     $kpService = app(\App\Services\KatarungangPambarangayService::class);
     $holidaysJson = json_encode($kpService->getHolidays());
     $clockInfo = $nextStep['mediation_clock'] ?? null;
@@ -123,9 +123,9 @@
                     <label class="block font-bold text-slate-700 mb-1">Presiding Official</label>
                     <select name="presided_by" class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border">
                         <option value="">Punong Barangay (Default)</option>
-                        @foreach($activePersonnel as $personnel)
-                            <option value="{{ $personnel->id }}" @selected(old('presided_by') == $personnel->id)>
-                                {{ $personnel->full_name }} ({{ $personnel->position?->name ?? 'Lupon' }})
+                        @foreach($activeOfficials as $official)
+                            <option value="{{ $official->id }}" @selected(old('presided_by') == $official->id)>
+                                {{ $official->name }} ({{ $official->position_label ?? 'Lupon' }})
                             </option>
                         @endforeach
                     </select>
@@ -242,11 +242,11 @@
                     <label class="block font-bold text-slate-700 mb-1">Served By (Staff / Tanod) <span class="text-red-600">*</span></label>
                     <select name="served_by" id="served_by_select" onchange="toggleCustomServedBy(this.value)" required class="w-full text-xs rounded-lg border-slate-300 p-2.5 bg-white border">
                         <option value="">-- Choose Staff / Tanod --</option>
-                        @if($activePersonnel->isNotEmpty())
-                            <optgroup label="Barangay Personnel / Staff">
-                                @foreach($activePersonnel as $person)
-                                    <option value="{{ $person->full_name }} ({{ $person->position?->name ?? 'Staff' }})">
-                                        {{ $person->full_name }} — {{ $person->position?->name ?? 'Barangay Staff' }}
+                        @if($activeOfficials->isNotEmpty())
+                            <optgroup label="Barangay Officials / Staff">
+                                @foreach($activeOfficials as $person)
+                                    <option value="{{ $person->name }} ({{ $person->position_label ?? 'Staff' }})">
+                                        {{ $person->name }} — {{ $person->position_label ?? 'Barangay Staff' }}
                                     </option>
                                 @endforeach
                             </optgroup>
